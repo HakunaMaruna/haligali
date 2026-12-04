@@ -21,6 +21,10 @@ public class Msg {
     public String mediaLocalPath; // decrypted local file (cache) once available
     public String mediaKind;      // "image" | "voice" | "video" | "audio" | "file"
 
+    // transient UI state (not persisted)
+    public int uploadProgress = -1; // 0..100 while uploading, -1 = none
+    public boolean uploading = false;
+
     public Msg() {}
 
     public Msg(String peer, boolean outgoing, String text, boolean encrypted) {

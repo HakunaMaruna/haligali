@@ -266,6 +266,21 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
+    public static synchronized void updateUploadProgress(String msgId, int percent, boolean uploading) {
+        if (msgId == null) return;
+        boolean changed = false;
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (msgId.equals(m.id)) {
+                    m.uploadProgress = percent;
+                    m.uploading = uploading;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
     // ---- persistence ----
     private static void upsertConversationFor(String peer) {
         if (appCtx == null || peer == null) return;

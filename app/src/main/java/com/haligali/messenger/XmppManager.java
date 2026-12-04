@@ -769,6 +769,7 @@ public class XmppManager {
         if ("image".equals(kind)) out.imageUri = source.toString();
         if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
         com.haligali.messenger.data.ChatStore.addMessage(out);
+        com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 0, true);
         try {
             ensureConnectedBlocking();
             AbstractXMPPConnection c = conn;
@@ -782,10 +783,13 @@ public class XmppManager {
                 }
             }
             // Upload encrypted blob first (works over HTTP even if XMPP is flaky).
+            final String msgId = out.id;
             com.haligali.messenger.util.MediaStore.UploadResult up =
-                    com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source);
+                    com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source,
+                            pct -> com.haligali.messenger.data.ChatStore.updateUploadProgress(msgId, pct, true));
             out.mediaUrl = up.url;
             out.mediaKey = up.keyB64;
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 100, false);
             com.haligali.messenger.util.DiagLog.i("MEDIA", "uploaded kind=" + kind + " url=" + up.url);
 
             c = conn;
@@ -818,6 +822,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.e("SEND", "media failed: " + t);
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             emitError("Не отправлено: " + describe(t));
         }
         return out;

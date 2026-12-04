@@ -3,6 +3,9 @@ package com.haligali.messenger.ui;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -74,13 +77,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setText(m.text == null ? "" : m.text);
         }
 
-        String meta = fmt.format(new Date(m.timestamp));
-        if (out) {
-            if (m.status >= 2) meta += "  ✓✓";
-            else if (m.status == 1) meta += "  ✓✓";
-            else meta += "  ✓";
-        }
-        h.meta.setText(meta);
+        String time = fmt.format(new Date(m.timestamp));
+        setMeta(h.meta, time, m);
     }
 
     private void bindImage(H h, Msg m) {
@@ -96,21 +94,30 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
             }
         }
-        String meta = fmt.format(new Date(m.timestamp));
-        if (m.outgoing) meta += m.status >= 1 ? "  ✓✓" : "  ✓";
-        h.imageMeta.setText(meta);
+        bindProgress(h, m);
+        String time = fmt.format(new Date(m.timestamp));
         boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");
         if (hasCaption) {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(m.text);
             h.body.setPadding(dp(h,10), dp(h,6), dp(h,10), dp(h,0));
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setText(meta);
+            setMeta(h.meta, time, m);
             h.imageMeta.setVisibility(View.GONE);
         } else {
             h.imageMeta.setVisibility(View.VISIBLE);
+            setMeta(h.imageMeta, time, m);
         }
         h.image.setOnClickListener(v -> open(h, m));
+    }
+
+    private void bindProgress(H h, Msg m) {
+        boolean show = m.outgoing && m.uploading && m.uploadProgress >= 0;
+        h.progressWrap.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            h.progressBar.setProgress(Math.max(0, Math.min(100, m.uploadProgress)));
+            h.progressText.setText(m.uploadProgress + "%");
+        }
     }
 
     private static android.graphics.Bitmap decodeBitmapRespectExif(android.content.Context ctx, String src, int maxPx) {
@@ -291,15 +298,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     static class H extends RecyclerView.ViewHolder {
         final LinearLayout bubble, voiceRow, fileRow;
-        final android.widget.FrameLayout imageWrap;
+        final android.widget.FrameLayout imageWrap, progressWrap;
+        final android.widget.ProgressBar progressBar;
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
             imageWrap = v.findViewById(R.id.imageWrap);
+            progressWrap = v.findViewById(R.id.progressWrap);
+            progressBar = v.findViewById(R.id.progressBar);
+            progressText = v.findViewById(R.id.progressText);
             image = v.findViewById(R.id.image);
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
@@ -315,4 +326,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
+
+    private void setMeta(TextView tv, String time, Msg m) {
+        if (!m.outgoing) { tv.setText(time); return; }
+        String marks;
+        int color;
+        if (m.status >= 2) { // read
+            marks = " ✓✓";
+            color = Color.parseColor("#4FC3F7"); // green/blue-green tick
+        } else if (m.status == 1) { // delivered
+            marks = " ✓✓";
+            color = Color.parseColor("#9AA3AD"); // gray
+        } else { // sent
+            marks = " ✓";
+            color = Color.parseColor("#9AA3AD"); // gray
+        }
+        // Use real green for read as requested.
+        if (m.status >= 2) color = Color.parseColor("#4CAF50");
+        SpannableString ss = new SpannableString(time + marks);
+        ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        tv.setText(ss);
+    }
 }

@@ -42,6 +42,8 @@ public final class MediaStore {
 
     private MediaStore() {}
 
+    public interface ProgressListener { void onProgress(int percent); }
+
     public static final class UploadResult {
         public final String url;
         public final String keyB64;
@@ -49,11 +51,19 @@ public final class MediaStore {
     }
 
     public static UploadResult uploadEncrypted(Context ctx, Uri source) throws Exception {
+        return uploadEncrypted(ctx, source, null);
+    }
+
+    public static UploadResult uploadEncrypted(Context ctx, Uri source, ProgressListener progress) throws Exception {
+        if (progress != null) progress.onProgress(1);
         byte[] plain = readAll(ctx, source);
+        if (progress != null) progress.onProgress(10);
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
         byte[] cipher = encrypt(key, plain);
-        String url = httpPut(cipher);
+        if (progress != null) progress.onProgress(25);
+        String url = httpPut(cipher, progress);
+        if (progress != null) progress.onProgress(100);
         return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
     }
 
@@ -193,7 +203,9 @@ public final class MediaStore {
         return kind + "_" + System.currentTimeMillis() + ext;
     }
 
-    private static String httpPut(byte[] data) throws Exception {
+    private static String httpPut(byte[] data) throws Exception { return httpPut(data, null); }
+
+    private static String httpPut(byte[] data, ProgressListener progress) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(UPLOAD_URL).openConnection();
         c.setRequestMethod("POST");
         c.setDoOutput(true);
@@ -201,7 +213,20 @@ public final class MediaStore {
         c.setReadTimeout(60000);
         c.setRequestProperty("Content-Type", "application/octet-stream");
         c.setFixedLengthStreamingMode(data.length);
-        try (OutputStream os = c.getOutputStream()) { os.write(data); }
+        try (OutputStream os = c.getOutputStream()) {
+            int off = 0;
+            int chunk = 8192;
+            while (off < data.length) {
+                int n = Math.min(chunk, data.length - off);
+                os.write(data, off, n);
+                off += n;
+                if (progress != null) {
+                    int pct = 25 + (int) (70L * off / Math.max(1, data.length));
+                    progress.onProgress(Math.min(95, pct));
+                }
+            }
+            os.flush();
+        }
         int code = c.getResponseCode();
         InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
         String body = new String(readStream(is), "UTF-8").trim();
