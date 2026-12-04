@@ -276,8 +276,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void open(H h, Msg m) {
         try {
             String path = resolvePath(m);
-            Uri uri = path != null ? Uri.fromFile(new File(path))
-                    : (m.imageUri != null ? Uri.parse(m.imageUri) : null);
+            Uri uri = null;
+            if (path != null) {
+                File f = new File(path);
+                try {
+                    uri = androidx.core.content.FileProvider.getUriForFile(h.itemView.getContext(),
+                            h.itemView.getContext().getPackageName() + ".fileprovider", f);
+                } catch (Throwable t) {
+                    uri = Uri.fromFile(f);
+                }
+            } else if (m.imageUri != null) {
+                uri = Uri.parse(m.imageUri);
+            }
             if (uri == null) return;
             Intent i = new Intent(Intent.ACTION_VIEW);
             String mime = m.mime != null ? m.mime : ("video".equals(m.mediaKind) ? "video/*" : "image/*");

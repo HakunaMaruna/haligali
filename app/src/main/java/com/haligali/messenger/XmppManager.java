@@ -345,6 +345,7 @@ public class XmppManager {
                 try { setupOmemo(c); } catch (Throwable ignored) {}
                 emitConnected(ownBareJid());
                 try { syncMam(c); } catch (Throwable ignored) {}
+                try { resendFailedTextMessages(); } catch (Throwable ignored) {}
             }
         }
         @Override public void connectionClosed() {
@@ -699,15 +700,22 @@ public class XmppManager {
             }
             if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
             String peer = bare(toBareJid);
-            // 1) OMEMO disabled by default for delivery stability (can be re-enabled)
-            // try {
-            //     if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text)) {
-            //         com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, true));
-            //         return true;
-            //     }
-            // } catch (Throwable omemoErr) {
-            //     // OMEMO failed - fall back below
-            // }
+            // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
+            try {
+                if (com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                    String stanzaId = java.util.UUID.randomUUID().toString();
+                    Msg outOmemo = new Msg(peer, true, text, true);
+                    outOmemo.id = stanzaId;
+                    outOmemo.status = 0;
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId)) {
+                        com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
+                        com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
+                        return true;
+                    }
+                }
+            } catch (Throwable omemoErr) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO send failed, fallback: " + omemoErr);
+            }
             // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
             boolean encrypted = false;
             String body;
@@ -880,6 +888,24 @@ public class XmppManager {
             msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(state, "http://jabber.org/protocol/chatstates"));
             c.sendStanza(msg);
         } catch (Throwable ignored) {}
+    }
+
+    private void resendFailedTextMessages() {
+        new Thread(() -> {
+            try {
+                Thread.sleep(1500);
+                java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
+                int n = 0;
+                for (com.haligali.messenger.model.Msg m : failed) {
+                    if (n++ > 20) break;
+                    if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
+                    if (m == null || m.peer == null || m.text == null) continue;
+                    // remove failed copy then resend fresh
+                    com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
+                    sendMessage(m.peer, m.text);
+                }
+            } catch (Throwable ignored) {}
+        }, "resend-failed").start();
     }
 
     /** Send XEP-0333 chat marker: displayed. */

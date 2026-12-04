@@ -110,6 +110,20 @@ public final class ChatStore {
     public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); persistAll(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
     public static synchronized String getActivePeer() { return activePeer; }
+
+    public static synchronized List<Msg> failedOutgoingTextMessages() {
+        init(appCtx);
+        List<Msg> out = new ArrayList<>();
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (m != null && m.outgoing && m.status < 0 && (m.mediaKind == null || m.mediaKind.isEmpty())
+                        && m.text != null && !m.text.isEmpty() && !m.text.startsWith("HGMEDIA1:")) {
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
     public static synchronized void setTyping(String peer, boolean composing) {
         if (peer == null) return;
         if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);
