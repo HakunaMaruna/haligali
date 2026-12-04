@@ -1,0 +1,202 @@
+package com.haligali.messenger.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AbsListView;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.data.ShopSampleData;
+import com.haligali.messenger.model.Msg;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class ChatActivity extends Activity implements XmppManager.XmppListener, ChatStore.StoreListener {
+
+    public static final String EXTRA_PEER = "peer";
+    public static final String EXTRA_TITLE = "title";
+
+    private String peer;
+    private ListView messages;
+    private EditText input;
+    private MsgAdapter adapter;
+    private XmppManager xmpp;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_chat);
+
+        peer = getIntent().getStringExtra(EXTRA_PEER);
+        String title = getIntent().getStringExtra(EXTRA_TITLE);
+        if (title == null || title.isEmpty()) title = peer;
+
+        xmpp = XmppManager.get(this);
+
+        TextView titleView = findViewById(R.id.title);
+        TextView avatar = findViewById(R.id.avatar);
+        TextView secStatus = findViewById(R.id.secStatus);
+        titleView.setText(title);
+        avatar.setText(isShop() ? "🛍" : (title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault())));
+        updateSecStatus(secStatus);
+
+        messages = findViewById(R.id.messages);
+        input = findViewById(R.id.input);
+        adapter = new MsgAdapter(this);
+        messages.setAdapter(adapter);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.send).setOnClickListener(v -> send());
+        findViewById(R.id.attach).setOnClickListener(v -> toast("Вложения — в полной версии (фото/файлы по XMPP)"));
+        findViewById(R.id.mic).setOnClickListener(v -> toast("Голосовые сообщения — в полной версии"));
+        findViewById(R.id.video).setOnClickListener(v -> toast("Видеосвязь — в полной версии"));
+        findViewById(R.id.phone).setOnClickListener(v -> toast("Аудиосвязь — в полной версии"));
+        findViewById(R.id.emoji).setOnClickListener(v -> insert("🙂"));
+
+        View shopBtn = findViewById(R.id.shop);
+        shopBtn.setVisibility(isShop() ? View.VISIBLE : View.GONE);
+        shopBtn.setOnClickListener(v -> openStorefront());
+
+        ChatStore.ensureThread(peer, title);
+    }
+
+    private boolean isShop() {
+        return peer != null && (peer.toLowerCase(Locale.ROOT).startsWith("shop") || peer.contains("shop"));
+    }
+
+    private void openStorefront() {
+        Intent i = new Intent(this, StorefrontActivity.class);
+        i.putExtra(StorefrontActivity.EXTRA_SHOP_JID, peer);
+        startActivity(i);
+    }
+
+    private void updateSecStatus(TextView tv) {
+        boolean hasKey = xmpp.hasKeyFor(peer);
+        tv.setText(hasKey ? getString(R.string.encrypted_lock) : getString(R.string.not_encrypted));
+    }
+
+    private void insert(String s) {
+        input.getText().insert(input.getSelectionStart(), s);
+    }
+
+    private void send() {
+        String text = input.getText().toString().trim();
+        if (text.isEmpty()) return;
+        xmpp.sendMessage(peer, text);
+        input.setText("");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        xmpp.addListener(this);
+        ChatStore.add(this);
+        refresh();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        xmpp.removeListener(this);
+        ChatStore.remove(this);
+    }
+
+    private void refresh() {
+        List<Msg> msgs = ChatStore.messagesFor(peer);
+        adapter.clear();
+        adapter.addAll(msgs);
+        adapter.notifyDataSetChanged();
+        if (!msgs.isEmpty()) messages.setSelection(msgs.size() - 1);
+        View sec = findViewById(R.id.secStatus);
+        if (sec instanceof TextView) updateSecStatus((TextView) sec);
+    }
+
+    // ---- XmppListener ----
+    @Override public void onConnected(String ownBareJid) {}
+    @Override public void onDisconnected(String reason) {}
+    @Override public void onMessage(Msg msg) { if (peer.equals(msg.peer)) ui.post(this::refresh); }
+    @Override public void onKeyUpdate(String p) { if (peer.equals(p)) ui.post(this::refresh); }
+    @Override public void onError(String message) { ui.post(() -> toast(message)); }
+
+    @Override public void onStoreChanged() { ui.post(this::refresh); }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    // ---- bubble adapter (programmatic, Messenger style) ----
+    class MsgAdapter extends ArrayAdapter<Msg> {
+        MsgAdapter(Context ctx) { super(ctx, 0); }
+
+        @Override public View getView(int position, View convertView, ViewGroup parent) {
+            Msg m = getItem(position);
+            Context ctx = getContext();
+            float d = ctx.getResources().getDisplayMetrics().density;
+
+            LinearLayout row = new LinearLayout(ctx);
+            row.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(m.outgoing ? Gravity.END : Gravity.START);
+            row.setPadding((int)(8*d), (int)(3*d), (int)(8*d), (int)(3*d));
+
+            LinearLayout bubble = new LinearLayout(ctx);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bp.setMargins((int)(48*d * (m.outgoing ? 1 : 0)), 0, (int)(48*d * (m.outgoing ? 0 : 1)), 0);
+            bubble.setLayoutParams(bp);
+            bubble.setOrientation(LinearLayout.VERTICAL);
+            bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_out : R.drawable.bubble_in);
+            bubble.setPadding((int)(12*d), (int)(8*d), (int)(12*d), (int)(8*d));
+
+            TextView body = new TextView(ctx);
+            body.setText(m.text);
+            body.setTextColor(m.outgoing ? Color.WHITE : Color.BLACK);
+            body.setTextSize(15);
+            body.setMaxWidth((int)(260*d));
+            bubble.addView(body);
+
+            LinearLayout meta = new LinearLayout(ctx);
+            meta.setOrientation(LinearLayout.HORIZONTAL);
+            meta.setGravity(Gravity.END);
+            meta.setPadding(0, (int)(2*d), 0, 0);
+
+            if (m.encrypted) {
+                ImageView lock = new ImageView(ctx);
+                lock.setImageResource(R.drawable.ic_lock);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int)(10*d), (int)(10*d));
+                lock.setLayoutParams(lp);
+                meta.addView(lock);
+            }
+            TextView time = new TextView(ctx);
+            time.setText(timeFmt.format(new Date(m.timestamp)));
+            time.setTextSize(9);
+            time.setTextColor(m.outgoing ? Color.argb(180,255,255,255) : Color.GRAY);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.setMargins((int)(4*d), 0, 0, 0);
+            time.setLayoutParams(tlp);
+            meta.addView(time);
+            bubble.addView(meta);
+
+            row.addView(bubble);
+            return row;
+        }
+    }
+}

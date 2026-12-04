@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HaliGali</string>
+    <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>
+
+    <string name="login_title">Вход</string>
+    <string name="register_title">Регистрация</string>
+    <string name="field_server">Сервер XMPP</string>
+    <string name="field_server_hint">например, example.com</string>
+    <string name="field_host">Адрес хоста</string>
+    <string name="field_host_hint">IP или домен, например 192.168.1.10</string>
+    <string name="field_port">Порт</string>
+    <string name="field_username">Имя пользователя</string>
+    <string name="field_username_hint">логин</string>
+    <string name="field_password">Пароль</string>
+    <string name="field_password_confirm">Повторите пароль</string>
+    <string name="field_resource">Ресурс устройства</string>
+    <string name="field_resource_hint">например, android</string>
+
+    <string name="btn_login">Войти</string>
+    <string name="btn_register">Зарегистрироваться</string>
+    <string name="btn_create_account">Создать аккаунт</string>
+    <string name="no_account">Нет аккаунта? Зарегистрироваться</string>
+    <string name="have_account">Уже есть аккаунт? Войти</string>
+
+    <string name="chats_title">Чаты</string>
+    <string name="no_chats">Пока нет чатов. Нажмите «+», чтобы начать новый.</string>
+    <string name="new_chat">Новый чат</string>
+    <string name="new_chat_hint">JID собеседника: user@server</string>
+    <string name="open_shop">Магазины</string>
+    <string name="my_jid">Вы: %1$s</string>
+    <string name="encryption_badge">E2E шифрование</string>
+
+    <string name="type_message">Сообщение</string>
+    <string name="send">Отправить</string>
+    <string name="attach">Вложение</string>
+    <string name="encrypted_lock">Сообщение зашифровано сквозным шифрованием</string>
+    <string name="not_encrypted">Сообщение не зашифровано</string>
+    <string name="key_exchanged">Ключи шифрования обменены с %1$s</string>
+
+    <string name="storefront_title">Витрина магазина</string>
+    <string name="product_title">Товар</string>
+    <string name="cart_title">Корзина</string>
+    <string name="add_to_cart">В корзину</string>
+    <string name="order_now">Заказать</string>
+    <string name="checkout">Оформить заказ</string>
+    <string name="open_storefront">Открыть витрину</string>
+    <string name="cart_empty">Корзина пуста</string>
+    <string name="order_sent">Заказ отправлен магазину по XMPP (зашифровано)</string>
+    <string name="price_label">Цена</string>
+    <string name="in_stock">В наличии</string>
+    <string name="total_label">Итого</string>
+    <string name="remove">Удалить</string>
+    <string name="shop_name">HaliGali Маркет</string>
+
+    <string name="err_connect">Не удалось подключиться: %1$s</string>
+    <string name="err_fields">Заполните все поля</string>
+    <string name="err_password_match">Пароли не совпадают</string>
+    <string name="err_register">Ошибка регистрации: %1$s</string>
+    <string name="err_no_server_reg">Сервер не разрешает регистрацию (XEP-0077).</string>
+    <string name="working">Подключение…</string>
+    <string name="connected">Подключено как %1$s</string>
+    <string name="disconnected">Отключено</string>
+</resources>

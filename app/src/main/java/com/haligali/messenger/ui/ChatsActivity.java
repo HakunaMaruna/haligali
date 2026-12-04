@@ -1,0 +1,150 @@
+package com.haligali.messenger.ui;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.data.ShopSampleData;
+import com.haligali.messenger.model.Conversation;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class ChatsActivity extends Activity implements XmppManager.XmppListener, ChatStore.StoreListener {
+
+    private ListView list;
+    private TextView empty, me;
+    private ConversationAdapter adapter;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_chats);
+
+        list = findViewById(R.id.list);
+        empty = findViewById(R.id.empty);
+        me = findViewById(R.id.me);
+
+        adapter = new ConversationAdapter(this);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            Conversation c = adapter.getItem(position);
+            if (c == null) return;
+            Intent i = new Intent(this, ChatActivity.class);
+            i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
+            i.putExtra(ChatActivity.EXTRA_TITLE, c.title);
+            startActivity(i);
+        });
+
+        findViewById(R.id.newChat).setOnClickListener(v -> showNewChatDialog());
+        findViewById(R.id.openShop).setOnClickListener(v -> openDemoShop());
+
+        // demo shop contact always available
+        String shopJid = ShopSampleData.DEMO_SHOP_JID;
+        ChatStore.ensureThread(shopJid, ShopSampleData.DEMO_SHOP_NAME);
+    }
+
+    private void openDemoShop() {
+        Intent i = new Intent(this, ChatActivity.class);
+        i.putExtra(ChatActivity.EXTRA_PEER, ShopSampleData.DEMO_SHOP_JID);
+        i.putExtra(ChatActivity.EXTRA_TITLE, ShopSampleData.DEMO_SHOP_NAME);
+        startActivity(i);
+    }
+
+    private void showNewChatDialog() {
+        final EditText input = new EditText(this);
+        input.setHint(R.string.new_chat_hint);
+        input.setSingleLine(true);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.new_chat)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String jid = input.getText().toString().trim();
+                    if (jid.isEmpty()) return;
+                    ChatStore.ensureThread(jid, jid);
+                    Intent i = new Intent(this, ChatActivity.class);
+                    i.putExtra(ChatActivity.EXTRA_PEER, jid);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, jid);
+                    startActivity(i);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        XmppManager.get(this).addListener(this);
+        ChatStore.add(this);
+        XmppManager x = XmppManager.get(this);
+        me.setText(getString(R.string.my_jid, x.ownBareJid()));
+        refresh();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        XmppManager.get(this).removeListener(this);
+        ChatStore.remove(this);
+    }
+
+    @Override public void onStoreChanged() { ui.post(this::refresh); }
+
+    private void refresh() {
+        List<Conversation> convs = ChatStore.conversations();
+        adapter.clear();
+        adapter.addAll(convs);
+        adapter.notifyDataSetChanged();
+        empty.setVisibility(convs.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    // ---- XmppListener ----
+    @Override public void onConnected(String ownBareJid) { ui.post(() -> { me.setText(getString(R.string.my_jid, ownBareJid)); }); }
+    @Override public void onDisconnected(String reason) {}
+    @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
+    @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
+    @Override public void onError(String message) { ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show()); }
+
+    // ---- adapter ----
+    class ConversationAdapter extends ArrayAdapter<Conversation> {
+        ConversationAdapter(Context ctx) { super(ctx, 0); }
+
+        @Override public View getView(int position, View convertView, ViewGroup parent) {
+            if (convertView == null) convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_chat, parent, false);
+            Conversation c = getItem(position);
+            TextView avatar = convertView.findViewById(R.id.avatar);
+            TextView title = convertView.findViewById(R.id.title);
+            TextView preview = convertView.findViewById(R.id.preview);
+            TextView time = convertView.findViewById(R.id.time);
+            ImageView lock = convertView.findViewById(R.id.lock);
+
+            String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : c.title.substring(0, 1).toUpperCase(Locale.getDefault()));
+            avatar.setText(letter);
+            title.setText(c.title);
+            preview.setText(c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' '));
+            time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
+            lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
+            return convertView;
+        }
+    }
+}

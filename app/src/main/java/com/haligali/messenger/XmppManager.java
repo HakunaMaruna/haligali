@@ -1,0 +1,437 @@
+package com.haligali.messenger;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.util.Crypto;
+
+import org.jivesoftware.smack.AbstractXMPPConnection;
+import org.jivesoftware.smack.ConnectionConfiguration;
+import org.jivesoftware.smack.ConnectionListener;
+import org.jivesoftware.smack.StanzaListener;
+import org.jivesoftware.smack.filter.StanzaTypeFilter;
+import org.jivesoftware.smack.packet.Message;
+import org.jivesoftware.smack.packet.Presence;
+import org.jivesoftware.smack.packet.Stanza;
+import org.jivesoftware.smack.tcp.XMPPTCPConnection;
+import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
+import org.jivesoftware.smackx.iqregister.AccountManager;
+import org.jxmpp.jid.Jid;
+import org.jxmpp.jid.impl.JidCreate;
+import org.jxmpp.jid.parts.Localpart;
+import org.jxmpp.jid.parts.Resourcepart;
+
+import java.security.GeneralSecurityException;
+import java.security.PublicKey;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Singleton wrapper around a Smack {@link XMPPTCPConnection}.
+ *
+ * Transport: classic XMPP (RFC 6120/6121) over TCP, TLS-if-possible, SASL.
+ * E2EE: our own {@link Crypto} layer (AES-256-GCM + ECDH P-256); public keys
+ * are exchanged with contacts inside ordinary XMPP {@code <message>} stanzas.
+ */
+public class XmppManager {
+
+    public interface XmppListener {
+        void onConnected(String ownBareJid);
+        void onDisconnected(String reason);
+        void onMessage(Msg msg);
+        void onKeyUpdate(String peer);
+        void onError(String message);
+    }
+
+    private static XmppManager instance;
+
+    public static synchronized XmppManager get(Context ctx) {
+        if (instance == null) instance = new XmppManager(ctx.getApplicationContext());
+        return instance;
+    }
+
+    private final Context ctx;
+    private final CopyOnWriteArrayList<XmppListener> listeners = new CopyOnWriteArrayList<>();
+
+    private AbstractXMPPConnection conn;
+    private Crypto crypto = new Crypto();
+    private SharedPreferences prefs;      // account
+    private SharedPreferences keyPrefs;   // contact keys + own key
+    private volatile boolean registeredSelfKey; // did we announce our key this session
+
+    // connection params
+    public String host;
+    public int port = 5222;
+    public String domain;
+    public String username;
+    public String resource = "haligali-android";
+
+    private XmppManager(Context ctx) {
+        this.ctx = ctx;
+        this.prefs = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE);
+        this.keyPrefs = ctx.getSharedPreferences("haligali_keys", Context.MODE_PRIVATE);
+        loadOrCreateOwnKey();
+    }
+
+    // ---------------- listeners ----------------
+
+    public void addListener(XmppListener l) { listeners.add(l); }
+    public void removeListener(XmppListener l) { listeners.remove(l); }
+
+    private void emitConnected(String jid) { for (XmppListener l : listeners) safe(() -> l.onConnected(jid)); }
+    private void emitDisconnected(String r) { for (XmppListener l : listeners) safe(() -> l.onDisconnected(r)); }
+    private void emitMessage(Msg m) { for (XmppListener l : listeners) safe(() -> l.onMessage(m)); }
+    private void emitKeyUpdate(String p) { for (XmppListener l : listeners) safe(() -> l.onKeyUpdate(p)); }
+    private void emitError(String m) { for (XmppListener l : listeners) safe(() -> l.onError(m)); }
+
+    private interface Run { void run(); }
+    private void safe(Run r) { try { r.run(); } catch (Throwable ignored) {} }
+
+    // ---------------- crypto keys ----------------
+
+    private void loadOrCreateOwnKey() {
+        String priv = keyPrefs.getString("e2ee_priv", null);
+        String pub = keyPrefs.getString("e2ee_pub", null);
+        try {
+            if (priv != null && pub != null) {
+                crypto.restore(priv, pub);
+            } else {
+                crypto.generate();
+                keyPrefs.edit()
+                        .putString("e2ee_priv", crypto.privateKeyB64())
+                        .putString("e2ee_pub", crypto.publicKeyB64())
+                        .apply();
+            }
+        } catch (GeneralSecurityException e) {
+            try {
+                crypto.generate();
+                keyPrefs.edit()
+                        .putString("e2ee_priv", crypto.privateKeyB64())
+                        .putString("e2ee_pub", crypto.publicKeyB64())
+                        .apply();
+            } catch (GeneralSecurityException ignored) {}
+        }
+    }
+
+    public String ownPublicKeyB64() { return crypto.publicKeyB64(); }
+
+    public boolean hasKeyFor(String bareJid) { return keyPrefs.getString("key:" + bareJid, null) != null; }
+
+    public String contactKeyB64(String bareJid) { return keyPrefs.getString("key:" + bareJid, null); }
+
+    private PublicKey contactPublicKey(String bareJid) {
+        String b64 = keyPrefs.getString("key:" + bareJid, null);
+        if (b64 == null) return null;
+        try { return Crypto.parsePublicKey(b64); } catch (GeneralSecurityException e) { return null; }
+    }
+
+    private void storeContactKey(String bareJid, String pubB64) {
+        keyPrefs.edit().putString("key:" + bareJid, pubB64).apply();
+    }
+
+    public String ownBareJid() {
+        if (conn != null && conn.getUser() != null) return conn.getUser().asBareJid().toString();
+        return username + "@" + domain;
+    }
+
+    public boolean isConnected() { return conn != null && conn.isConnected() && conn.isAuthenticated(); }
+
+    // ---------------- connection ----------------
+
+    public interface Result { void onResult(boolean ok, String error); }
+
+    /** Connect + login. Runs async; result delivered on a background thread. */
+    public void connectAndLogin(final String host, final int port, final String domain,
+                                final String username, final String password, final String resource,
+                                final Result result) {
+        this.host = host;
+        this.port = port;
+        this.domain = (domain == null || domain.isEmpty()) ? host : domain;
+        this.username = localpart(username, this.domain);
+        this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
+
+        new Thread(() -> {
+            try {
+                disconnectQuietly();
+                XMPPTCPConnection connection = buildConnection(this.username, password);
+                connection.addConnectionListener(connectionListener);
+                connection.connect();
+                connection.login();
+                this.conn = connection;
+                attachMessageListener(connection);
+                registerSelfKey();
+                persistAccount(host, port, this.domain, username, resource);
+                emitConnected(ownBareJid());
+                if (result != null) result.onResult(true, null);
+            } catch (Throwable t) {
+                String msg = describe(t);
+                emitError(msg);
+                if (result != null) result.onResult(false, msg);
+            }
+        }, "xmpp-connect").start();
+    }
+
+    /** In-band registration (XEP-0077) then login. */
+    public void register(final String host, final int port, final String domain,
+                         final String username, final String password, final String resource,
+                         final Result result) {
+        this.host = host;
+        this.port = port;
+        this.domain = (domain == null || domain.isEmpty()) ? host : domain;
+        this.username = localpart(username, this.domain);
+        this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
+
+        new Thread(() -> {
+            try {
+                disconnectQuietly();
+                // connect (not logged in)
+                XMPPTCPConnection connection = buildConnection(this.username, password);
+                connection.connect();
+                AccountManager am = AccountManager.getInstance(connection);
+                try {
+                    am.sensitiveOperationOverInsecureConnection(true); // demo
+                } catch (Throwable ignored) {}
+                if (!am.supportsAccountCreation()) {
+                    throw new Exception("XEP-0077");
+                }
+                am.createAccount(Localpart.from(this.username), password);
+                // login with the new account
+                connection.login();
+                this.conn = connection;
+                attachMessageListener(connection);
+                registerSelfKey();
+                persistAccount(host, port, this.domain, username, resource);
+                emitConnected(ownBareJid());
+                if (result != null) result.onResult(true, null);
+            } catch (Throwable t) {
+                String msg = describe(t);
+                emitError(msg);
+                if (result != null) result.onResult(false, msg);
+            }
+        }, "xmpp-register").start();
+    }
+
+    private XMPPTCPConnection buildConnection(String username, String password) throws Exception {
+        XMPPTCPConnectionConfiguration.Builder b = XMPPTCPConnectionConfiguration.builder();
+        b.setXmppDomain(domain);
+        b.setHost(host);
+        b.setPort(port);
+        b.setUsernameAndPassword(username, password);
+        b.setResource(Resourcepart.from(resource));
+        b.setSecurityMode(ConnectionConfiguration.SecurityMode.ifpossible);
+        b.setSendPresence(true);
+        b.setConnectTimeout(20000);
+        return new XMPPTCPConnection(b.build());
+    }
+
+    private final ConnectionListener connectionListener = new ConnectionListener() {
+        @Override public void connected(org.jivesoftware.smack.XMPPConnection connection) {}
+        @Override public void authenticated(org.jivesoftware.smack.XMPPConnection connection, boolean resumed) {}
+        @Override public void connectionClosed() { emitDisconnected("closed"); }
+        @Override public void connectionClosedOnError(Exception e) { emitDisconnected(describe(e)); }
+    };
+
+    private StanzaListener messageListener = new StanzaListener() {
+        @Override public void processStanza(Stanza stanza) {
+            try {
+                handleIncoming(stanza);
+            } catch (Throwable ignored) {}
+        }
+    };
+
+    private void registerSelfKey() {
+        try {
+            // announce our public key to the server-less world lazily per-peer; nothing global here.
+            registeredSelfKey = true;
+        } catch (Throwable ignored) {}
+    }
+
+    public void disconnectQuietly() {
+        try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {}
+        conn = null;
+    }
+
+    // ---------------- messaging ----------------
+
+    private void attachMessageListener(AbstractXMPPConnection connection) {
+        connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
+    }
+
+    // called once inside connectAndLogin/register after login
+    public void ensureMessageListener() {
+        if (conn != null) attachMessageListener(conn);
+    }
+
+    /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
+    public boolean sendMessage(String toBareJid, String text) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
+        String peer = bare(toBareJid);
+        boolean encrypted = false;
+        String body;
+        PublicKey recipient = contactPublicKey(peer);
+        try {
+            if (recipient != null) {
+                body = crypto.encryptFor(text, recipient);
+                encrypted = true;
+            } else {
+                body = text;
+                announceKey(peer); // ask peer to send us their key + share ours
+            }
+        } catch (GeneralSecurityException e) {
+            body = text;
+            encrypted = false;
+        }
+        try {
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(body)
+                    .build();
+            c.sendStanza(msg);
+        } catch (Throwable t) {
+            emitError(describe(t));
+            return false;
+        }
+        com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, encrypted));
+        return true;
+    }
+
+    /** Send a raw (already-prepared) body, e.g. encrypted orders. */
+    public boolean sendRawBody(String toBareJid, String body) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isConnected()) return false;
+        try {
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(bare(toBareJid)))
+                    .ofType(Message.Type.chat)
+                    .setBody(body)
+                    .build();
+            c.sendStanza(msg);
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
+    private void announceKey(String peerBare) {
+        AbstractXMPPConnection c = conn;
+        if (c == null) return;
+        try {
+            Message key = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peerBare))
+                    .ofType(Message.Type.chat)
+                    .setBody(crypto.keyAnnouncement())
+                    .build();
+            c.sendStanza(key);
+        } catch (Throwable ignored) {}
+    }
+
+    private void handleIncoming(Stanza stanza) {
+        if (!(stanza instanceof Message)) return;
+        Message m = (Message) stanza;
+        String body = m.getBody();
+        if (body == null || body.isEmpty()) return;
+        // ignore our own echoes
+        Jid from = m.getFrom();
+        String peer = from != null ? bare(from.toString()) : "";
+        if (peer.isEmpty()) return;
+        if (peer.equalsIgnoreCase(ownBareJid())) return;
+
+        // key exchange control message (not shown to user)
+        if (body.startsWith(Crypto.KEY_PREFIX)) {
+            String pub = body.substring(Crypto.KEY_PREFIX.length()).trim();
+            try {
+                Crypto.parsePublicKey(pub); // validate
+                storeContactKey(peer, pub);
+                announceKey(peer); // reciprocate
+                emitKeyUpdate(peer);
+            } catch (GeneralSecurityException ignored) {}
+            return;
+        }
+
+        // order protocol passthrough for shops (already encrypted by sendOrder)
+        // -> fall through to normal handling
+
+        boolean encrypted = false;
+        String text = body;
+        if (body.startsWith(Crypto.ENC_PREFIX)) {
+            PublicKey senderKey = contactPublicKey(peer);
+            if (senderKey != null) {
+                try {
+                    text = crypto.decryptFrom(body, senderKey);
+                    encrypted = true;
+                } catch (GeneralSecurityException e) {
+                    text = "⚠️ [не удалось расшифровать сообщение]";
+                    encrypted = true;
+                }
+            } else {
+                // we don't have their key yet; ask + can't decrypt
+                announceKey(peer);
+                text = "⚠️ [ожидание ключа шифрования…]";
+                encrypted = true;
+            }
+        }
+
+        com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, false, text, encrypted));
+        emitMessage(new Msg(peer, false, text, encrypted));
+    }
+
+    /** Send a shop order as an encrypted XMPP message. */
+    public boolean sendOrder(String shopBareJid, String orderJson) {
+        String peer = bare(shopBareJid);
+        PublicKey recipient = contactPublicKey(peer);
+        String body;
+        try {
+            if (recipient != null) body = crypto.encryptFor(orderJson, recipient);
+            else { body = "HGORDER1:" + orderJson; announceKey(peer); }
+        } catch (GeneralSecurityException e) {
+            body = "HGORDER1:" + orderJson;
+        }
+        boolean ok = sendRawBody(peer, body);
+        // also record locally as a readable order message
+        com.haligali.messenger.data.ChatStore.addMessage(
+                new Msg(peer, true, "🧾 Заказ отправлен\n" + orderJson, recipient != null));
+        return ok;
+    }
+
+    // ---------------- persistence ----------------
+
+    private void persistAccount(String host, int port, String domain, String username, String resource) {
+        prefs.edit()
+                .putString("host", host).putInt("port", port)
+                .putString("domain", domain).putString("username", username)
+                .putString("resource", resource).putBoolean("saved", true)
+                .apply();
+    }
+
+    public String savedHost() { return prefs.getString("host", ""); }
+    public int savedPort() { return prefs.getInt("port", 5222); }
+    public String savedDomain() { return prefs.getString("domain", ""); }
+    public String savedUsername() { return prefs.getString("username", ""); }
+    public boolean hasSavedAccount() { return prefs.getBoolean("saved", false); }
+
+    // ---------------- helpers ----------------
+
+    private static String bare(String jid) {
+        if (jid == null) return "";
+        int slash = jid.indexOf('/');
+        return slash >= 0 ? jid.substring(0, slash) : jid;
+    }
+
+    private static String localpart(String username, String domain) {
+        if (username == null) return "";
+        String u = username.trim();
+        int at = u.indexOf('@');
+        return at >= 0 ? u.substring(0, at) : u;
+    }
+
+    private static String describe(Throwable t) {
+        if (t == null) return "unknown";
+        String s = t.getMessage();
+        if ("XEP-0077".equals(s)) return "XEP-0077";
+        String name = t.getClass().getSimpleName();
+        return (s == null || s.isEmpty()) ? name : name + ": " + s;
+    }
+
+    public List<XmppListener> listeners() { return listeners; }
+}

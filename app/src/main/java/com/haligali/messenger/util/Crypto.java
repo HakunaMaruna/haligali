@@ -1,0 +1,158 @@
+package com.haligali.messenger.util;
+
+import android.util.Base64;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyAgreement;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * End-to-end encryption for HaliGali messages.
+ *
+ * <p>Scheme (demo-grade, self-contained, no external crypto dependency):
+ * <ul>
+ *   <li>Each device has a long-term EC P-256 (secp256r1) key pair.</li>
+ *   <li>The public key (X.509, base64) is shared with contacts over XMPP.</li>
+ *   <li>Per message a shared secret is derived with ECDH, then hashed with SHA-256
+ *       to a 256-bit AES key.</li>
+ *   <li>The body is encrypted with AES-256-GCM (96-bit random IV, 128-bit tag);
+ *       output = base64( IV || ciphertext ).</li>
+ * </ul>
+ *
+ * <p>The XMPP server only ever sees ciphertext. NOTE: this is NOT XEP-0384 OMEMO;
+ * it has no forward secrecy and no device verification. It is a clear, auditable
+ * E2EE demo. For production use Smack's smack-omemo + smack-omemo-signal.
+ */
+public class Crypto {
+
+    public static final String ENC_PREFIX = "HGENC1:";
+    public static final String KEY_PREFIX = "HGKEY1:";
+
+    private static final String KEY_ALG = "EC";
+    private static final String CURVE = "secp256r1";
+    private static final String AGREEMENT = "ECDH";
+    private static final String CIPHER = "AES/GCM/NoPadding";
+    private static final int GCM_IV_BYTES = 12;
+    private static final int GCM_TAG_BITS = 128;
+    private static final int AES_KEY_BYTES = 32;
+
+    private PrivateKey privateKey;
+    private PublicKey publicKey;
+    private String publicKeyB64;
+
+    /** Generate a fresh key pair. */
+    public void generate() throws GeneralSecurityException {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance(KEY_ALG);
+        kpg.initialize(new ECGenParameterSpec(CURVE), new SecureRandom());
+        KeyPair kp = kpg.generateKeyPair();
+        this.privateKey = kp.getPrivate();
+        this.publicKey = kp.getPublic();
+        this.publicKeyB64 = b64(publicKey.getEncoded());
+    }
+
+    /** Restore a key pair from base64 exports. */
+    public void restore(String privB64, String pubB64) throws GeneralSecurityException {
+        KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
+        byte[] priv = unb64(privB64);
+        byte[] pub = unb64(pubB64);
+        this.privateKey = kf.generatePrivate(new PKCS8EncodedKeySpec(priv));
+        this.publicKey = kf.generatePublic(new X509EncodedKeySpec(pub));
+        this.publicKeyB64 = b64(this.publicKey.getEncoded());
+    }
+
+    public boolean isReady() {
+        return privateKey != null && publicKey != null;
+    }
+
+    /** Our own public key, base64 X.509. */
+    public String publicKeyB64() {
+        return publicKeyB64;
+    }
+
+    /** Our own private key, base64 PKCS#8 (for local persistence only). */
+    public String privateKeyB64() {
+        return privateKey == null ? null : b64(privateKey.getEncoded());
+    }
+
+    /** Wire token announcing our public key. */
+    public String keyAnnouncement() {
+        return KEY_PREFIX + publicKeyB64;
+    }
+
+    /** Decode a contact's base64 X.509 public key. */
+    public static PublicKey parsePublicKey(String b64) throws GeneralSecurityException {
+        KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
+        return kf.generatePublic(new X509EncodedKeySpec(unb64(b64)));
+    }
+
+    /** Derive the shared AES-256 key with a contact via ECDH + SHA-256. */
+    public byte[] sharedKey(PublicKey other) throws GeneralSecurityException {
+        KeyAgreement ka = KeyAgreement.getInstance(AGREEMENT);
+        ka.init(privateKey);
+        ka.doPhase(other, true);
+        byte[] secret = ka.generateSecret();
+        return sha256(secret);
+    }
+
+    /** Encrypt UTF-8 plaintext for a contact; returns {@code HGENC1:base64}. */
+    public String encryptFor(String plaintext, PublicKey recipient) throws GeneralSecurityException {
+        byte[] key = sharedKey(recipient);
+        byte[] iv = new byte[GCM_IV_BYTES];
+        new SecureRandom().nextBytes(iv);
+        Cipher c = Cipher.getInstance(CIPHER);
+        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        byte[] ct = c.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+        byte[] out = new byte[iv.length + ct.length];
+        System.arraycopy(iv, 0, out, 0, iv.length);
+        System.arraycopy(ct, 0, out, iv.length, ct.length);
+        return ENC_PREFIX + b64(out);
+    }
+
+    /** Decrypt a {@code HGENC1:...} body from a contact. */
+    public String decryptFrom(String wire, PublicKey sender) throws GeneralSecurityException {
+        String data = wire.startsWith(ENC_PREFIX) ? wire.substring(ENC_PREFIX.length()) : wire;
+        byte[] blob = unb64(data);
+        if (blob.length < GCM_IV_BYTES + 1) throw new GeneralSecurityException("ciphertext too short");
+        byte[] iv = new byte[GCM_IV_BYTES];
+        System.arraycopy(blob, 0, iv, 0, GCM_IV_BYTES);
+        byte[] ct = new byte[blob.length - GCM_IV_BYTES];
+        System.arraycopy(blob, GCM_IV_BYTES, ct, 0, ct.length);
+        byte[] key = sharedKey(sender);
+        Cipher c = Cipher.getInstance(CIPHER);
+        c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        byte[] pt = c.doFinal(ct);
+        return new String(pt, StandardCharsets.UTF_8);
+    }
+
+    // ---------- helpers ----------
+
+    public static byte[] sha256(byte[] in) throws GeneralSecurityException {
+        byte[] d = MessageDigest.getInstance("SHA-256").digest(in);
+        // trim/extend to AES_KEY_BYTES just in case (SHA-256 is already 32)
+        byte[] out = new byte[AES_KEY_BYTES];
+        System.arraycopy(d, 0, out, 0, Math.min(d.length, AES_KEY_BYTES));
+        return out;
+    }
+
+    public static String b64(byte[] data) {
+        return Base64.encodeToString(data, Base64.NO_WRAP);
+    }
+
+    public static byte[] unb64(String s) {
+        return Base64.decode(s, Base64.NO_WRAP);
+    }
+}

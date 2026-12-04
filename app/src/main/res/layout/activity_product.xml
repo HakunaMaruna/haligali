@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="12dp" android:background="@color/white">
+        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_back" android:background="@null"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/product_title" android:textColor="@color/text_primary"
+            android:textSize="18sp" android:textStyle="bold"/>
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/emoji" android:layout_width="match_parent" android:layout_height="160dp"
+                android:background="@drawable/chip_bg" android:gravity="center" android:textSize="72sp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:padding="16dp">
+                <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/price" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:textColor="@color/messenger_blue" android:textSize="20sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/stock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:textColor="@color/online_green" android:textSize="13sp"/>
+                <TextView android:id="@+id/desc" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp" android:textColor="@color/text_tertiary" android:textSize="15sp"/>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="12dp" android:gravity="center_vertical" android:background="@color/white">
+        <Button android:id="@+id/addToCart" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1"
+            android:text="@string/add_to_cart" android:textAllCaps="false" android:textColor="@color/messenger_blue"
+            android:background="@drawable/chip_bg" android:layout_marginEnd="8dp"/>
+        <Button android:id="@+id/orderNow" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1"
+            android:text="@string/order_now" android:textAllCaps="false" android:textColor="@color/white" android:background="@drawable/bg_button"/>
+    </LinearLayout>
+</LinearLayout>

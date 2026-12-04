@@ -1,0 +1,36 @@
+# Gradle
+.gradle/
+build/
+**/build/
+gradle-app.setting
+local.properties
+!gradle-wrapper.jar
+
+# Android
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets (never commit)
+*.keystore
+*.jks
+secrets.env
+*.secret
+.firecrawl/
+.firecrawl
+ghtok
+.ghtok
+.env
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# built artifacts (kept out of VCS; CI rebuilds)
+dist/

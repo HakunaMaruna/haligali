@@ -1,0 +1,65 @@
+apply plugin: 'com.android.application'
+
+configurations.all {
+    // Android ships org.xmlpull; avoid duplicate XmlPullParser classes from XPP3 variants
+    exclude group: 'org.codelibs', module: 'xpp3'
+    exclude group: 'xpp3', module: 'xpp3'
+}
+
+android {
+    namespace 'com.haligali.messenger'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.haligali.messenger"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0-demo"
+        // multidex not needed at minSdk 26
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packagingOptions {
+        resources {
+            excludes += [
+                'META-INF/DEPENDENCIES',
+                'META-INF/LICENSE',
+                'META-INF/LICENSE.txt',
+                'META-INF/NOTICE',
+                'META-INF/NOTICE.txt',
+                'META-INF/INDEX.LIST',
+                'META-INF/*.SF',
+                'META-INF/*.DSA',
+                'META-INF/*.RSA',
+                'META-INF/versions/**',
+                'META-INF/io.netty.versions.properties',
+                'OSGI-INF/**',
+                'mime.types'
+            ]
+        }
+    }
+}
+
+dependencies {
+    // ---- XMPP transport (Smack 4.5.0, Apache-2.0) ----
+    implementation 'org.igniterealtime.smack:smack-android:4.5.0'
+    implementation 'org.igniterealtime.smack:smack-tcp:4.5.0'
+    implementation 'org.igniterealtime.smack:smack-im:4.5.0'
+    implementation 'org.igniterealtime.smack:smack-extensions:4.5.0'   // in-band registration (XEP-0077)
+    implementation 'org.igniterealtime.smack:smack-sasl-provided:4.5.0' // SASL PLAIN / SCRAM on Android
+}
