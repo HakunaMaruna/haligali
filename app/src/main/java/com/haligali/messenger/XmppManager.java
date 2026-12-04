@@ -132,8 +132,11 @@ public class XmppManager {
         try { return Crypto.parsePublicKey(b64); } catch (GeneralSecurityException e) { return null; }
     }
 
-    private void storeContactKey(String bareJid, String pubB64) {
+    private boolean storeContactKey(String bareJid, String pubB64) {
+        String old = keyPrefs.getString("key:" + bareJid, null);
+        if (pubB64.equals(old)) return false;
         keyPrefs.edit().putString("key:" + bareJid, pubB64).apply();
+        return true;
     }
 
     public String ownBareJid() {
@@ -309,6 +312,7 @@ public class XmppManager {
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
     private volatile long lastMamSync = 0;
+    private final java.util.Map<String, Long> keyAnnounceTimes = new java.util.concurrent.ConcurrentHashMap<>();
     private void syncMam(AbstractXMPPConnection connection) {
         final long now = System.currentTimeMillis();
         if (now - lastMamSync < 5000) return;
@@ -322,7 +326,7 @@ public class XmppManager {
                 java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
                 try {
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                            .setResultPageSizeTo(50)
+                            .setResultPageSizeTo(200)
                             .queryLastPage()
                             .build();
                     org.jivesoftware.smackx.mam.MamManager.MamQuery query = mam.queryArchive(args);
@@ -331,7 +335,7 @@ public class XmppManager {
                     android.util.Log.w("HaliGaliXMPP", "MAM lastPage failed: " + t);
                     try {
                         org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                                .setResultPageSizeTo(50)
+                                .setResultPageSizeTo(200)
                                 .build();
                         org.jivesoftware.smackx.mam.MamManager.MamQuery query2 = mam.queryArchive(args2);
                         msgs = query2.getMessages();
@@ -347,7 +351,6 @@ public class XmppManager {
                 }
                 android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + n);
                 if (n == 0) emitError("MAM: 0 сообщений (supported=" + supported + ")");
-                else emitError("MAM: загружено " + n);
             } catch (Throwable t) {
                 android.util.Log.w("HaliGaliXMPP", "MAM sync failed: " + t);
             }
@@ -572,6 +575,11 @@ public class XmppManager {
     private void announceKey(String peerBare) {
         AbstractXMPPConnection c = conn;
         if (c == null) return;
+        String peer = bare(peerBare);
+        long now = System.currentTimeMillis();
+        Long prev = keyAnnounceTimes.get(peer);
+        if (prev != null && now - prev < 60000L) return;
+        keyAnnounceTimes.put(peer, now);
         try {
             Message key = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))
@@ -601,9 +609,7 @@ public class XmppManager {
             String pub = body.substring(Crypto.KEY_PREFIX.length()).trim();
             try {
                 Crypto.parsePublicKey(pub); // validate
-                storeContactKey(peer, pub);
-                announceKey(peer); // reciprocate
-                emitKeyUpdate(peer);
+                if (storeContactKey(peer, pub)) emitKeyUpdate(peer);
             } catch (GeneralSecurityException ignored) {}
             return;
         }
@@ -633,6 +639,8 @@ public class XmppManager {
 
         Msg msgObj = new Msg(peer, !(!outgoing), text, encrypted);
         msgObj.outgoing = outgoing;
+        String stanzaId = m.getStanzaId();
+        if (stanzaId != null && !stanzaId.isEmpty()) msgObj.id = peer + ":" + stanzaId;
         // keep original timestamp if present
         try {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
