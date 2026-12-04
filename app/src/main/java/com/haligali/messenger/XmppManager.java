@@ -308,11 +308,18 @@ public class XmppManager {
     };
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
+    private volatile long lastMamSync = 0;
     private void syncMam(AbstractXMPPConnection connection) {
+        final long now = System.currentTimeMillis();
+        if (now - lastMamSync < 5000) return;
+        lastMamSync = now;
         new Thread(() -> {
             try {
                 org.jivesoftware.smackx.mam.MamManager mam = org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
-                if (!mam.isSupported()) return;
+                if (!mam.isSupported()) {
+                    android.util.Log.w("HaliGaliXMPP", "MAM not supported");
+                    return;
+                }
                 org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
                         .setResultPageSizeTo(50)
                         .queryLastPage()
@@ -321,7 +328,10 @@ public class XmppManager {
                 for (org.jivesoftware.smack.packet.Message msg : query.getMessages()) {
                     try { handleIncoming(msg); } catch (Throwable ignored) {}
                 }
-            } catch (Throwable ignored) {}
+                android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + query.getMessages().size());
+            } catch (Throwable t) {
+                android.util.Log.w("HaliGaliXMPP", "MAM sync failed: " + t);
+            }
         }, "xmpp-mam").start();
     }
 
@@ -428,6 +438,11 @@ public class XmppManager {
         } catch (Throwable t) {
             emitError(describe(t));
         }
+    }
+
+    public void requestMamSync() {
+        AbstractXMPPConnection c = conn;
+        if (c != null && c.isAuthenticated()) syncMam(c);
     }
 
     /** Ensure connection is alive (reconnect if needed). Safe to call from UI. */

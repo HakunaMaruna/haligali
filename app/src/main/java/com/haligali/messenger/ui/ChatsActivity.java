@@ -115,6 +115,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override protected void onResume() {
         super.onResume();
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
+        try { XmppManager.get(this).requestMamSync(); } catch (Throwable ignored) {}
         XmppManager.get(this).addListener(this);
         ChatStore.add(this);
         XmppManager x = XmppManager.get(this);
