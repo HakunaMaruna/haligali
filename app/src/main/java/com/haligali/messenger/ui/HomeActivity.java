@@ -1,13 +1,7 @@
 package com.haligali.messenger.ui;
 
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
-import android.view.animation.LinearInterpolator;
-import android.widget.ImageView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
@@ -16,19 +10,20 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.util.ThemePrefs;
 
 /**
- * Home / welcome screen.
+ * Home / welcome screen, short name <b>HG</b>.
  *
  * <ul>
- *   <li>Lightweight animation (single-view property animators, no frames/video/
- *       GIF, no continuous CPU work beyond a slow rotate + pulse on one small
- *       logo + alpha on one halo) — does not "load the phone".</li>
- *   <li>Two buttons: <b>Вход</b> and <b>Регистрация</b>.</li>
+ *   <li><b>HG logo</b> + lightweight <b>"emitting" animation</b>: shields,
+ *       locks, keys, code, encryption, money, sparks pop out of the logo
+ *       (see {@link EmitterView}). One custom view + one animator; no
+ *       GIF/frames; pauses in background; not CPU-heavy.</li>
+ *   <li>Two buttons: <b>Вход</b> + <b>Регистрация</b>.</li>
  *   <li>Runtime dark theme toggle, named <b>Noir</b>.</li>
  * </ul>
  */
 public class HomeActivity extends AppCompatActivity {
 
-    private AnimatorSet animation;
+    private EmitterView emitter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,53 +36,21 @@ public class HomeActivity extends AppCompatActivity {
         SwitchCompat noir = findViewById(R.id.noirSwitch);
         noir.setChecked(ThemePrefs.isNoir(this));
         noir.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            ThemePrefs.setNoir(this, isChecked); // "Noir"
-            recreate(); // re-apply theme
+            ThemePrefs.setNoir(this, isChecked);
+            recreate();
         });
 
-        startLightweightAnimation();
+        emitter = findViewById(R.id.emitter);
+        // accent + text colors honor Noir
+        int accent = getColor(R.color.messenger_blue);
+        int text = getColor(R.color.text_primary);
+        emitter.setColors(accent, text);
+        emitter.start();
     }
 
-    private void startLightweightAnimation() {
-        ImageView logo = findViewById(R.id.logo);
-        View halo = findViewById(R.id.halo);
+    @Override protected void onPause() { super.onPause(); if (emitter != null) emitter.pause(); }
 
-        // "HG Pulse" concept: the HG monogram breathes + a glowing halo,
-        // no full rotation. Lightweight property animation only.
-        ObjectAnimator pulseX = ObjectAnimator.ofFloat(logo, "scaleX", 1f, 1.07f, 1f);
-        ObjectAnimator pulseY = ObjectAnimator.ofFloat(logo, "scaleY", 1f, 1.07f, 1f);
-        pulseX.setDuration(1600); pulseY.setDuration(1600);
-        pulseX.setRepeatCount(ValueAnimator.INFINITE); pulseY.setRepeatCount(ValueAnimator.INFINITE);
+    @Override protected void onResume() { super.onResume(); if (emitter != null) emitter.resume(); }
 
-        ObjectAnimator haloAlpha = ObjectAnimator.ofFloat(halo, "alpha", 0.18f, 0.45f, 0.18f);
-        haloAlpha.setDuration(1800);
-        haloAlpha.setRepeatCount(ValueAnimator.INFINITE);
-
-        ObjectAnimator haloScaleX = ObjectAnimator.ofFloat(halo, "scaleX", 1f, 1.18f, 1f);
-        ObjectAnimator haloScaleY = ObjectAnimator.ofFloat(halo, "scaleY", 1f, 1.18f, 1f);
-        haloScaleX.setDuration(1800); haloScaleY.setDuration(1800);
-        haloScaleX.setRepeatCount(ValueAnimator.INFINITE); haloScaleY.setRepeatCount(ValueAnimator.INFINITE);
-
-        animation = new AnimatorSet();
-        animation.playTogether(pulseX, pulseY, haloAlpha, haloScaleX, haloScaleY);
-        animation.start();
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        if (animation != null) animation.pause(); // don't burn CPU in background
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (animation != null) animation.resume();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (animation != null) { animation.cancel(); animation = null; }
-    }
+    @Override protected void onDestroy() { super.onDestroy(); if (emitter != null) { emitter.stop(); emitter = null; } }
 }

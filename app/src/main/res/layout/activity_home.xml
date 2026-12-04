@@ -4,9 +4,9 @@
     android:orientation="vertical" android:gravity="center"
     android:background="@color/screen_bg" android:padding="28dp">
 
-    <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center">
-        <View android:id="@+id/halo" android:layout_width="120dp" android:layout_height="120dp"
-            android:layout_gravity="center" android:background="@drawable/halo_bg" android:alpha="0.35"/>
+    <FrameLayout android:layout_width="200dp" android:layout_height="200dp" android:layout_gravity="center">
+        <com.haligali.messenger.ui.EmitterView android:id="@+id/emitter"
+            android:layout_width="match_parent" android:layout_height="match_parent"/>
         <ImageView android:id="@+id/logo" android:layout_width="72dp" android:layout_height="72dp"
             android:layout_gravity="center" android:src="@drawable/ic_launcher"/>
     </FrameLayout>
