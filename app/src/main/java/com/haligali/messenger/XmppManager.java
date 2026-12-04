@@ -320,15 +320,33 @@ public class XmppManager {
                     android.util.Log.w("HaliGaliXMPP", "MAM not supported");
                     return;
                 }
-                org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                        .setResultPageSizeTo(50)
-                        .queryLastPage()
-                        .build();
-                org.jivesoftware.smackx.mam.MamManager.MamQuery query = mam.queryArchive(args);
-                for (org.jivesoftware.smack.packet.Message msg : query.getMessages()) {
-                    try { handleIncoming(msg); } catch (Throwable ignored) {}
+                java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
+                try {
+                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                            .setResultPageSizeTo(50)
+                            .queryLastPage()
+                            .build();
+                    org.jivesoftware.smackx.mam.MamManager.MamQuery query = mam.queryArchive(args);
+                    msgs = query.getMessages();
+                } catch (Throwable t) {
+                    android.util.Log.w("HaliGaliXMPP", "MAM lastPage failed: " + t);
+                    try {
+                        org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                                .setResultPageSizeTo(50)
+                                .build();
+                        org.jivesoftware.smackx.mam.MamManager.MamQuery query2 = mam.queryArchive(args2);
+                        msgs = query2.getMessages();
+                    } catch (Throwable t2) {
+                        android.util.Log.w("HaliGaliXMPP", "MAM plain query failed: " + t2);
+                    }
                 }
-                android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + query.getMessages().size());
+                int n = 0;
+                if (msgs != null) {
+                    for (org.jivesoftware.smack.packet.Message msg : msgs) {
+                        try { handleIncoming(msg); n++; } catch (Throwable ignored) {}
+                    }
+                }
+                android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + n);
             } catch (Throwable t) {
                 android.util.Log.w("HaliGaliXMPP", "MAM sync failed: " + t);
             }

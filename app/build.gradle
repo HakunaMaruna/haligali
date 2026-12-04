@@ -14,9 +14,18 @@ android {
         applicationId "com.haligali.messenger"
         minSdk 26
         targetSdk 34
-        versionCode 1
+        versionCode ((project.findProperty('vc') ?: 2) as Integer)
         versionName "1.0-demo"
         // multidex not needed at minSdk 26
+    }
+
+    signingConfigs {
+        debugStable {
+            storeFile file('../keystore/haligali-debug.jks')
+            storePassword 'haligali'
+            keyAlias 'haligali'
+            keyPassword 'haligali'
+        }
     }
 
     buildFeatures { buildConfig = true }
@@ -44,9 +53,11 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
+            signingConfig signingConfigs.debugStable
         }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.debugStable
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

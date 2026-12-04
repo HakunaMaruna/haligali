@@ -53,7 +53,7 @@ jobs:
         shell: bash
         run: |
           for i in 1 2 3; do
-            if ./gradlew :app:assembleDebug --no-daemon; then exit 0; fi
+            if ./gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }}; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
             sleep 20
           done
