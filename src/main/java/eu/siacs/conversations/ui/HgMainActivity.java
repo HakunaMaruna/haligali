@@ -36,7 +36,7 @@ public class HgMainActivity extends XmppActivity {
         tabWall.setOnClickListener(v -> showTab("Wall", "Лента скоро будет здесь"));
         tabShop.setOnClickListener(v -> showTab("Storefront", "Витрины скоро будут здесь"));
         tabSettings.setOnClickListener(v -> {
-            startActivity(new Intent(this, SettingsActivity.class));
+            startActivity(new Intent(this, eu.siacs.conversations.ui.activity.SettingsActivity.class));
         });
         tabChats.setOnClickListener(v -> {
             // open Conversations' chat UI (full XMPP features)
