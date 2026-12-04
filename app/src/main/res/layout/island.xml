@@ -2,28 +2,28 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:background="@android:color/transparent" android:clipChildren="false" android:clipToPadding="false"
         android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="14dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="62dp"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="68dp"
             android:layout_gravity="center" android:orientation="horizontal"
             android:background="@drawable/island_bg" android:elevation="12dp" android:outlineSpotShadowColor="@color/divider"
             android:paddingStart="6dp" android:paddingEnd="6dp">
             <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                 android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
-                <ImageView android:id="@+id/icWall" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_wall"/>
+                <ImageView android:id="@+id/icWall" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_wall"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_wall" android:textSize="10sp" android:textColor="@color/text_secondary"/>
             </LinearLayout>
             <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                 android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
-                <ImageView android:id="@+id/icChats" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chats"/>
+                <ImageView android:id="@+id/icChats" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_chats"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_chats" android:textSize="10sp" android:textColor="@color/text_secondary"/>
             </LinearLayout>
             <LinearLayout android:id="@+id/tabShop" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                 android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
-                <ImageView android:id="@+id/icShopTab" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_shop"/>
+                <ImageView android:id="@+id/icShopTab" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_shop"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_shop" android:textSize="10sp" android:textColor="@color/text_secondary"/>
             </LinearLayout>
             <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                 android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
-                <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_settings"/>
+                <ImageView android:id="@+id/icSettings" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_settings"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_settings" android:textSize="10sp" android:textColor="@color/text_secondary"/>
             </LinearLayout>
         </LinearLayout>

@@ -24,4 +24,5 @@
     <color name="tag_group">#845EF7</color>
     <color name="tag_channel">#37B24D</color>
     <color name="status_bar">#FFFFFF</color>
+    <color name="island_surface">#E3E7EE</color>
 </resources>

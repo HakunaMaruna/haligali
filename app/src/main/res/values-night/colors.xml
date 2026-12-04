@@ -12,4 +12,5 @@
     <color name="card_bg">#24272C</color>
     <color name="surface">#24272C</color>
     <color name="status_bar">#121417</color>
+    <color name="island_surface">#2C313A</color>
 </resources>
