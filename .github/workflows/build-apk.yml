@@ -38,11 +38,26 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        # No secrets needed to compile. Release signing keys must be GitHub
-        # Actions secrets, never committed. See README.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-gradle-
+
+      - name: Build debug APK (retry on transient Maven 429 / network)
+        # Build itself needs NO secrets. Failure here is usually Maven Central
+        # rate-limiting (HTTP 429) the shared runner, not our code.
         shell: bash
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          for i in 1 2 3; do
+            if ./gradlew :app:assembleDebug --no-daemon; then exit 0; fi
+            echo "build attempt $i failed; retrying after backoff..."
+            sleep 20
+          done
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
