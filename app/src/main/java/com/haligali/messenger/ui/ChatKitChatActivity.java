@@ -137,7 +137,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (text.isEmpty()) return;
         input.setText("");
         final String msgText = text;
-        new Thread(() -> xmpp.sendMessage(peer, msgText)).start();
+        new Thread(() -> {
+            boolean ok = xmpp.sendMessage(peer, msgText);
+            if (!ok) {
+                ui.post(() -> {
+                    if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
+                    Toast.makeText(this, "Не отправлено: нет соединения", Toast.LENGTH_SHORT).show();
+                });
+            }
+        }).start();
     }
 
     private void updateSendIcon(ImageButton btn) {
@@ -208,7 +216,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         List<ChatKitMessage> list = new ArrayList<>();
         for (Msg m : msgs) {
             ChatKitUser user = m.outgoing ? self : other;
-            list.add(new ChatKitMessage(m.id, m.text, user, new Date(m.timestamp), m.imageUri));
+            list.add(new ChatKitMessage(m.id, m.text, user, new Date(m.timestamp), m.imageUri,
+                    m.outgoing ? m.status : -1));
         }
         adapter.clear();
         adapter.addToEnd(list, true);
@@ -219,5 +228,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(Msg msg) { if (peer.equals(msg.peer)) ui.post(this::refresh); }
     @Override public void onKeyUpdate(String p) { ui.post(this::refresh); }
-    @Override public void onError(String message) {}
+    @Override public void onError(String message) {
+        if (message != null && !message.isEmpty()) ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
+    }
 }

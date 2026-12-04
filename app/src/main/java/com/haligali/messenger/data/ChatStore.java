@@ -67,7 +67,14 @@ public final class ChatStore {
         if (m.id != null) {
             for (Msg e : list) { if (m.id.equals(e.id)) return; }
         }
-        if (m.status == 0 && m.outgoing) m.status = 1; // sent
+        // Extra guard for archived/live copies that carry no stable stanza id.
+        if (m.text != null && !m.text.isEmpty()) {
+            for (Msg e : list) {
+                if (e.outgoing == m.outgoing
+                        && Math.abs(e.timestamp - m.timestamp) < 2000L
+                        && m.text.equals(e.text)) return;
+            }
+        }
         list.add(m);
         if (!m.outgoing && (activePeer == null || !activePeer.equals(m.peer))) {
             unread.put(m.peer, unreadCount(m.peer) + 1);

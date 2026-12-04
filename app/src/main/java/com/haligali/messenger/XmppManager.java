@@ -46,6 +46,8 @@ public class XmppManager {
 
     private static XmppManager instance;
     private volatile boolean connecting = false;
+    private final Object connectLock = new Object();
+    private volatile java.util.concurrent.ScheduledExecutorService watchdog;
 
     public static synchronized XmppManager get(Context ctx) {
         if (instance == null) instance = new XmppManager(ctx.getApplicationContext());
@@ -189,12 +191,11 @@ public class XmppManager {
         this.domain = (domain == null || domain.isEmpty()) ? host : domain;
         this.username = localpart(username, this.domain);
         this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
-        if (connecting) { if (result != null) result.onResult(false, "connecting"); return; }
+        if (!beginConnect()) { if (result != null) result.onResult(false, "connecting"); return; }
 
         new Thread(() -> {
-            connecting = true;
             try {
-                disconnectQuietly();
+                disconnectForFreshConnect();
                 XMPPTCPConnection connection = buildConnection(this.username, password);
                 connection.addConnectionListener(connectionListener);
                 connection.connect();
@@ -214,7 +215,7 @@ public class XmppManager {
                 emitError(msg);
                 if (result != null) result.onResult(false, msg);
             } finally {
-                connecting = false;
+                endConnect();
             }
         }, "xmpp-connect").start();
     }
@@ -229,9 +230,11 @@ public class XmppManager {
         this.username = localpart(username, this.domain);
         this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
 
+        if (!beginConnect()) { if (result != null) result.onResult(false, "connecting"); return; }
+
         new Thread(() -> {
             try {
-                disconnectQuietly();
+                disconnectForFreshConnect();
                 // connect (not logged in)
                 XMPPTCPConnection connection = buildConnection(this.username, password);
                 connection.connect();
@@ -259,6 +262,8 @@ public class XmppManager {
                 String msg = describe(t);
                 emitError(msg);
                 if (result != null) result.onResult(false, msg);
+            } finally {
+                endConnect();
             }
         }, "xmpp-register").start();
     }
@@ -315,50 +320,135 @@ public class XmppManager {
         lastMamSync = now;
         new Thread(() -> {
             try {
-                org.jivesoftware.smackx.mam.MamManager mam = org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
+                org.jivesoftware.smackx.mam.MamManager mam =
+                        org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
                 boolean supported = false;
                 try { supported = mam.isSupported(); } catch (Throwable ignored) {}
-                android.util.Log.i("HaliGaliXMPP", "MAM supported=" + supported + ", trying query anyway");
+                long since = prefs.getLong("mam_since", 0L);
+                android.util.Log.i("HaliGaliXMPP", "MAM supported=" + supported + ", since=" + since);
+
                 java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
+                java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext = null;
                 try {
-                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                            .setResultPageSizeTo(50)
-                            .queryLastPage()
-                            .build();
-                    org.jivesoftware.smackx.mam.MamManager.MamQuery query = mam.queryArchive(args);
-                    msgs = query.getMessages();
+                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.Builder b =
+                            org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder().setResultPageSizeTo(50);
+                    if (since > 0) {
+                        b.limitResultsSince(new java.util.Date(Math.max(0L, since - 60000L)));
+                    } else {
+                        b.queryLastPage();
+                    }
+                    org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(b.build());
+                    msgs = new java.util.ArrayList<>(q.getMessages());
+                    ext = new java.util.ArrayList<>(q.getMamResultExtensions());
+
+                    if (since > 0) {
+                        // catch-up: walk forward from the stored cursor
+                        int pages = 0;
+                        while (!q.isComplete() && pages < 20 && msgs.size() < 2000) {
+                            java.util.List<org.jivesoftware.smack.packet.Message> next;
+                            try { next = q.pageNext(50); } catch (Throwable t) { break; }
+                            if (next == null || next.isEmpty()) break;
+                            msgs.addAll(next);
+                            ext.addAll(q.getMamResultExtensions());
+                            pages++;
+                        }
+                    } else {
+                        // first run: show the most recent history
+                        int pages = 0;
+                        while (!q.isComplete() && pages < 6 && msgs.size() < 400) {
+                            java.util.List<org.jivesoftware.smack.packet.Message> prev;
+                            try { prev = q.pagePrevious(50); } catch (Throwable t) { break; }
+                            if (prev == null || prev.isEmpty()) break;
+                            msgs.addAll(0, prev);
+                            ext.addAll(0, q.getMamResultExtensions());
+                            pages++;
+                        }
+                    }
                 } catch (Throwable t) {
-                    android.util.Log.w("HaliGaliXMPP", "MAM lastPage failed: " + t);
+                    android.util.Log.w("HaliGaliXMPP", "MAM paged query failed: " + t);
                     try {
-                        org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                                .setResultPageSizeTo(50)
-                                .build();
-                        org.jivesoftware.smackx.mam.MamManager.MamQuery query2 = mam.queryArchive(args2);
-                        msgs = query2.getMessages();
+                        org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 =
+                                org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                                        .setResultPageSizeTo(50)
+                                        .queryLastPage()
+                                        .build();
+                        org.jivesoftware.smackx.mam.MamManager.MamQuery q2 = mam.queryArchive(args2);
+                        msgs = new java.util.ArrayList<>(q2.getMessages());
+                        ext = new java.util.ArrayList<>(q2.getMamResultExtensions());
                     } catch (Throwable t2) {
-                        android.util.Log.w("HaliGaliXMPP", "MAM plain query failed: " + t2);
+                        android.util.Log.w("HaliGaliXMPP", "MAM fallback query failed: " + t2);
                     }
                 }
+
+                final java.util.List<org.jivesoftware.smack.packet.Message> list = msgs;
+                final java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> extIds = ext;
                 int n = 0;
-                if (msgs != null) {
-                    for (org.jivesoftware.smack.packet.Message msg : msgs) {
-                        try { handleIncoming(msg); n++; } catch (Throwable ignored) {}
+                long maxTs = since;
+                if (list != null && !list.isEmpty()) {
+                    final long[] stamps = new long[list.size()];
+                    for (int i = 0; i < stamps.length; i++) {
+                        long ts = 0L;
+                        if (extIds != null && i < extIds.size() && extIds.get(i) != null) ts = tsOf(extIds.get(i));
+                        if (ts <= 0L) ts = tsOf(list.get(i));
+                        stamps[i] = ts;
+                    }
+                    Integer[] order = new Integer[list.size()];
+                    for (int i = 0; i < order.length; i++) order[i] = i;
+                    java.util.Arrays.sort(order, (a, b) -> Long.compare(stamps[a], stamps[b]));
+                    for (int idx : order) {
+                        org.jivesoftware.smack.packet.Message msg = list.get(idx);
+                        long ts = stamps[idx];
+                        if (ts > maxTs) maxTs = ts;
+                        String sid = msg.getStanzaId();
+                        if (sid == null || sid.isEmpty()) {
+                            if (extIds != null && idx < extIds.size() && extIds.get(idx) != null) {
+                                sid = extIds.get(idx).getId();
+                            }
+                        }
+                        try { handleIncoming(msg, sid, ts); n++; } catch (Throwable ignored) {}
                     }
                 }
-                android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + n);
+                if (maxTs > since) {
+                    prefs.edit().putLong("mam_since", maxTs).apply();
+                }
+                android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + n + ", cursor=" + maxTs);
                 if (n == 0) emitError("MAM: 0 сообщений (supported=" + supported + ")");
                 else emitError("MAM: загружено " + n);
             } catch (Throwable t) {
                 android.util.Log.w("HaliGaliXMPP", "MAM sync failed: " + t);
+                emitError("MAM ошибка: " + t);
             }
         }, "xmpp-mam").start();
     }
 
+    private static long tsOf(org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension ext) {
+        try {
+            org.jivesoftware.smackx.forward.packet.Forwarded<?> f = ext.getForwarded();
+            if (f != null) {
+                org.jivesoftware.smackx.delay.packet.DelayInformation di = f.getDelayInformation();
+                if (di != null && di.getStamp() != null) return di.getStamp().getTime();
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
+    private static long tsOf(org.jivesoftware.smack.packet.Message m) {
+        try {
+            org.jivesoftware.smackx.delay.packet.DelayInformation di =
+                    org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
+            if (di != null && di.getStamp() != null) return di.getStamp().getTime();
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
     private void enableAutoReconnect(AbstractXMPPConnection connection) {
         try {
+            // We run our own single-flight watchdog instead: Smack's reconnect thread and
+            // our manual reconnect used to race and produce duplicate sessions (conflict loop).
             org.jivesoftware.smack.ReconnectionManager rm = org.jivesoftware.smack.ReconnectionManager.getInstanceFor(connection);
-            rm.enableAutomaticReconnection();
+            rm.disableAutomaticReconnection();
         } catch (Throwable ignored) {}
+        try { startWatchdog(); } catch (Throwable ignored) {}
         try {
             org.jivesoftware.smackx.ping.PingManager pm = org.jivesoftware.smackx.ping.PingManager.getInstanceFor(connection);
             pm.setPingInterval(120);
@@ -366,10 +456,16 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.carbons.CarbonManager cm = org.jivesoftware.smackx.carbons.CarbonManager.getInstanceFor(connection);
             cm.setCarbonsEnabled(true);
+            cm.addCarbonCopyReceivedListener((direction, carbonCopy, wrappingMessage) -> {
+                try { handleIncoming(carbonCopy); } catch (Throwable ignored) {}
+            });
         } catch (Throwable ignored) {}
         try {
             org.jivesoftware.smackx.receipts.DeliveryReceiptManager drm = org.jivesoftware.smackx.receipts.DeliveryReceiptManager.getInstanceFor(connection);
             drm.autoAddDeliveryReceiptRequests();
+            try {
+                drm.setAutoReceiptMode(org.jivesoftware.smackx.receipts.DeliveryReceiptManager.AutoReceiptMode.always);
+            } catch (Throwable ignored) {}
             drm.addReceiptReceivedListener((fromJid, toJid, receiptId, receipt) -> {
                 try {
                     android.util.Log.i("HaliGaliXMPP", "Delivery receipt from " + fromJid + " for " + receiptId);
@@ -430,8 +526,52 @@ public class XmppManager {
     }
 
     public void disconnectQuietly() {
-        try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {}
-        conn = null;
+        AbstractXMPPConnection old;
+        synchronized (connectLock) { old = conn; conn = null; }
+        if (old != null) { try { old.disconnect(); } catch (Throwable ignored) {} }
+    }
+
+    /** Atomically reserve the single connect slot. */
+    private boolean beginConnect() {
+        synchronized (connectLock) {
+            if (connecting) return false;
+            connecting = true;
+            return true;
+        }
+    }
+
+    private void endConnect() {
+        synchronized (connectLock) { connecting = false; }
+    }
+
+    /** Drop the current connection (if any) before opening a fresh one, without racing other attempts. */
+    private void disconnectForFreshConnect() {
+        AbstractXMPPConnection old;
+        synchronized (connectLock) { old = conn; conn = null; }
+        if (old != null) { try { old.disconnect(); } catch (Throwable ignored) {} }
+    }
+
+    /** Background watchdog: one reconnect attempt at a time, replaces Smack's own reconnect thread. */
+    private void startWatchdog() {
+        synchronized (connectLock) {
+            if (watchdog != null) return;
+            java.util.concurrent.ScheduledExecutorService svc =
+                    java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                        Thread t = new Thread(r, "xmpp-watchdog");
+                        t.setDaemon(true);
+                        return t;
+                    });
+            svc.scheduleWithFixedDelay(() -> {
+                try {
+                    if (connecting) return;
+                    AbstractXMPPConnection c = conn;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) return;
+                    if (!hasSavedAccount()) return;
+                    ensureConnected();
+                } catch (Throwable ignored) {}
+            }, 15, 15, java.util.concurrent.TimeUnit.SECONDS);
+            watchdog = svc;
+        }
     }
 
     // ---------------- messaging ----------------
@@ -441,19 +581,21 @@ public class XmppManager {
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
     }
 
-    private synchronized void ensureConnectedBlocking() {
+    private void ensureConnectedBlocking() {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
-        if (connecting) return;
+        // If the current socket is still alive (auth in progress), never open a second one.
+        if (c != null && c.isConnected()) return;
+        if (!beginConnect()) return;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
         String h = prefs.getString("host", host);
         int p = prefs.getInt("port", port);
         String d = prefs.getString("domain", domain);
         String r = prefs.getString("resource", resource);
-        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) return;
+        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) { endConnect(); return; }
         try {
-            disconnectQuietly();
+            disconnectForFreshConnect();
             XMPPTCPConnection connection = buildConnection(localpart(u, d==null||d.isEmpty()?h:d), pwd);
             connection.addConnectionListener(connectionListener);
             connection.connect();
@@ -466,6 +608,8 @@ public class XmppManager {
             emitConnected(ownBareJid());
         } catch (Throwable t) {
             emitError(describe(t));
+        } finally {
+            endConnect();
         }
     }
 
@@ -478,6 +622,7 @@ public class XmppManager {
     public void ensureConnected() {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        if (c != null && c.isConnected()) return; // auth in progress on the live socket
         if (connecting) return;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
@@ -502,8 +647,20 @@ public class XmppManager {
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
                 ensureConnectedBlocking();
                 c = conn;
+                // Another thread may be in the middle of connecting: give it a few seconds
+                // instead of failing the send (the user just pressed "send").
+                if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                    for (int i = 0; i < 40; i++) {
+                        try { Thread.sleep(200); } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                        c = conn;
+                        if (c != null && c.isConnected() && c.isAuthenticated()) break;
+                    }
+                }
             }
-            if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
             String peer = bare(toBareJid);
             // 1) OMEMO disabled by default for delivery stability (can be re-enabled)
             // try {
@@ -582,7 +739,11 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
-    private void handleIncoming(Stanza stanza) {
+    private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L); }
+
+    private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L); }
+
+    private void handleIncoming(Stanza stanza, String stableId, long timestampOverride) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
         String body = m.getBody();
@@ -620,6 +781,9 @@ public class XmppManager {
                     text = crypto.decryptFrom(body, senderKey);
                     encrypted = true;
                 } catch (GeneralSecurityException e) {
+                    // Stale/foreign key (e.g. peer reinstalled): re-announce ours so the
+                    // next message can be decrypted with a fresh shared secret.
+                    announceKey(peer);
                     text = "⚠️ [не удалось расшифровать сообщение]";
                     encrypted = true;
                 }
@@ -631,8 +795,11 @@ public class XmppManager {
             }
         }
 
-        Msg msgObj = new Msg(peer, !(!outgoing), text, encrypted);
+        Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
+        if (stableId != null && !stableId.isEmpty()) msgObj.id = stableId;
+        else if (m.getStanzaId() != null && !m.getStanzaId().isEmpty()) msgObj.id = m.getStanzaId();
+        if (timestampOverride > 0L) msgObj.timestamp = timestampOverride;
         // keep original timestamp if present
         try {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);

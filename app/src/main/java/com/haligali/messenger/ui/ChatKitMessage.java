@@ -13,21 +13,33 @@ public class ChatKitMessage implements IMessage, MessageContentType.Image {
     private final IUser user;
     private final Date createdAt;
     private final String imageUrl;
+    private final int status;
 
     public ChatKitMessage(String id, String text, IUser user, Date createdAt) {
         this(id, text, user, createdAt, null);
     }
 
     public ChatKitMessage(String id, String text, IUser user, Date createdAt, String imageUrl) {
+        this(id, text, user, createdAt, imageUrl, -1);
+    }
+
+    public ChatKitMessage(String id, String text, IUser user, Date createdAt, String imageUrl, int status) {
         this.id = id;
         this.text = text;
         this.user = user;
         this.createdAt = createdAt;
         this.imageUrl = imageUrl;
+        this.status = status;
     }
 
     @Override public String getId() { return id; }
-    @Override public String getText() { return imageUrl != null ? null : text; }
+    @Override public String getText() {
+        if (imageUrl != null) return null;
+        String base = text == null ? "" : text;
+        if (status == 0) return base + "  \u2713";
+        if (status >= 1) return base + "  \u2713\u2713";
+        return base;
+    }
     @Override public IUser getUser() { return user; }
     @Override public Date getCreatedAt() { return createdAt; }
     @Override public String getImageUrl() { return imageUrl; }
