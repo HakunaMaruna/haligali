@@ -2,11 +2,13 @@ package com.haligali.messenger;
 
 import android.app.Application;
 
+import com.haligali.messenger.util.ThemePrefs;
+
 public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        // Smack on Android registers its providers via smack-android's initializer;
-        // nothing else is required here for this demo.
+        ThemePrefs.apply(this); // apply persisted "Noir" dark theme
+        // Smack on Android registers its providers via smack-android's initializer.
     }
 }

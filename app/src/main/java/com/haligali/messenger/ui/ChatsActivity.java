@@ -1,6 +1,6 @@
 package com.haligali.messenger.ui;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -17,7 +17,6 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.haligali.messenger.BuildConfig;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
@@ -29,7 +28,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatsActivity extends Activity implements XmppManager.XmppListener, ChatStore.StoreListener {
+public class ChatsActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
 
     private ListView list;
     private TextView empty, me;
@@ -151,8 +150,8 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
         }
     }
 
-    private Class<? extends Activity> chatActivityClass() {
-        if (BuildConfig.FLAVOR != null && BuildConfig.FLAVOR.equals("chatkit")) return ChatKitChatActivity.class;
-        return ChatActivity.class;
+    private Class<? extends AppCompatActivity> chatActivityClass() {
+        // We use ChatKit for the conversation screen.
+        return ChatKitChatActivity.class;
     }
 }

@@ -1,6 +1,6 @@
 package com.haligali.messenger.ui;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -14,7 +14,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppDefaults;
 import com.haligali.messenger.XmppManager;
 
-public class RegisterActivity extends Activity {
+public class RegisterActivity extends AppCompatActivity {
 
     private EditText username, password, password2;
     private Button register;

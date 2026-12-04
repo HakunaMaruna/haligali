@@ -19,6 +19,7 @@
 
     <string name="btn_login">Войти</string>
     <string name="btn_register">Зарегистрироваться</string>
+    <string name="noir_theme">Тёмная тема «Noir»</string>
     <string name="btn_create_account">Создать аккаунт</string>
     <string name="no_account">Нет аккаунта? Зарегистрироваться</string>
     <string name="have_account">Уже есть аккаунт? Войти</string>

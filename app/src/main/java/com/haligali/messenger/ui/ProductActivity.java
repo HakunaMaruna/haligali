@@ -1,6 +1,6 @@
 package com.haligali.messenger.ui;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
@@ -11,7 +11,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.data.Cart;
 import com.haligali.messenger.model.Product;
 
-public class ProductActivity extends Activity {
+public class ProductActivity extends AppCompatActivity {
 
     public static final String EXTRA_PRODUCT_ID = "product_id";
     public static final String EXTRA_SHOP_JID = "shop_jid";

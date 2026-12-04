@@ -1,6 +1,6 @@
 package com.haligali.messenger.ui;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -20,7 +20,7 @@ import com.haligali.messenger.model.Shop;
 
 import java.util.Locale;
 
-public class StorefrontActivity extends Activity {
+public class StorefrontActivity extends AppCompatActivity {
 
     public static final String EXTRA_SHOP_JID = "shop_jid";
 

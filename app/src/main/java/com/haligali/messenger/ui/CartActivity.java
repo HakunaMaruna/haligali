@@ -1,6 +1,6 @@
 package com.haligali.messenger.ui;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -22,7 +22,7 @@ import org.json.JSONObject;
 
 import java.util.List;
 
-public class CartActivity extends Activity {
+public class CartActivity extends AppCompatActivity {
 
     private CartAdapter adapter;
     private TextView total, empty;

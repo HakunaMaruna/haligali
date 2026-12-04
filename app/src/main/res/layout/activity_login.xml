@@ -25,7 +25,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/field_username" android:textColor="@color/text_secondary" android:textSize="12sp"/>
             <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:hint="@string.field_username_hint" android:textColor="@color/text_primary" android:inputType="text"
+                android:hint="@string/field_username_hint" android:textColor="@color/text_primary" android:inputType="text"
                 android:background="@null" android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="часть логина до @" android:textColor="@color/text_secondary" android:textSize="11sp"/>
@@ -41,7 +41,7 @@
             android:text="@string/btn_login" android:textAllCaps="false" android:textColor="@color/white" android:textSize="16sp" android:background="@drawable/bg_button"/>
 
         <TextView android:id="@+id/register" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="18dp" android:text="@string.no_account" android:textColor="@color/messenger_blue" android:textSize="14sp" android:textStyle="bold"/>
+            android:layout_marginTop="18dp" android:text="@string/no_account" android:textColor="@color/messenger_blue" android:textSize="14sp" android:textStyle="bold"/>
 
         <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:gravity="center" android:textColor="@color/text_tertiary" android:textSize="13sp"/>

@@ -20,17 +20,6 @@ android {
     }
 
     buildFeatures { buildConfig = true }
-    flavorDimensions "design"
-    productFlavors {
-        messenger { dimension "design" }
-        chatkit { dimension "design"; applicationIdSuffix ".chatkit"; versionNameSuffix "-chatkit" }
-        alt {
-            dimension "design"
-            applicationIdSuffix ".alt"
-            versionNameSuffix "-alt"
-        }
-    }
-
     buildTypes {
         debug {
             minifyEnabled false

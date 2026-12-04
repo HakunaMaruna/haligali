@@ -1,6 +1,6 @@
 package com.haligali.messenger.ui;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -30,7 +30,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatActivity extends Activity implements XmppManager.XmppListener, ChatStore.StoreListener {
+public class ChatActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
 
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_TITLE = "title";
