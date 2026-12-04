@@ -44,7 +44,7 @@ public final class ChatStore {
 
     public static synchronized void init(Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
-        if (!loaded) load();
+        if (!loaded && appCtx != null) load();
     }
 
     public static synchronized void add(StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
@@ -193,8 +193,8 @@ public final class ChatStore {
     }
 
     private static synchronized void load() {
-        loaded = true;
         if (appCtx == null) return;
+        loaded = true;
         try {
             SharedPreferences sp = appCtx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             String raw = sp.getString(KEY, null);

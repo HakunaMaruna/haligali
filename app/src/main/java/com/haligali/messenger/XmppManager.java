@@ -48,6 +48,7 @@ public class XmppManager {
 
     public static synchronized XmppManager get(Context ctx) {
         if (instance == null) instance = new XmppManager(ctx.getApplicationContext());
+        com.haligali.messenger.data.ChatStore.init(ctx.getApplicationContext());
         return instance;
     }
 
