@@ -7,4 +7,6 @@
     <color name="hg_bg">#111111</color>
     <color name="hg_surface">#1A1A1A</color>
     <color name="hg_accent">#C9A96A</color>
+    <color name="screen_bg">#111111</color>
+    <color name="island_surface">#1E1E1E</color>
 </resources>
