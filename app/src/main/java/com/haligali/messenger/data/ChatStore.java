@@ -89,6 +89,16 @@ public final class ChatStore {
     public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); persistAll(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
     public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); notifyChanged(); }
+    public static synchronized void markDelivered(String id) {
+        if (id == null) return;
+        boolean changed = false;
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (id.equals(m.id) && m.outgoing && m.status < 1) { m.status = 1; changed = true; dbInsert(m); }
+            }
+        }
+        if (changed) notifyChanged();
+    }
     public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
     public static synchronized boolean hasMention(String peer) { Boolean v = mentions.get(peer); return v != null && v; }
     public static synchronized int totalUnread() { int n=0; for (Integer v: unread.values()) if (v!=null) n+=v; return n; }

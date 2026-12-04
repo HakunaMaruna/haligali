@@ -373,6 +373,7 @@ public class XmppManager {
             drm.addReceiptReceivedListener((fromJid, toJid, receiptId, receipt) -> {
                 try {
                     android.util.Log.i("HaliGaliXMPP", "Delivery receipt from " + fromJid + " for " + receiptId);
+                    if (receiptId != null) com.haligali.messenger.data.ChatStore.markDelivered(receiptId);
                 } catch (Throwable ignored) {}
             });
         } catch (Throwable ignored) {}
@@ -529,19 +530,23 @@ public class XmppManager {
                 body = text;
                 encrypted = false;
             }
+            String stanzaId = org.jivesoftware.smack.packet.StanzaIdUtil.newStanzaId();
             try {
                 Message msg = c.getStanzaFactory().buildMessageStanza()
                         .to(JidCreate.entityBareFrom(peer))
                         .ofType(Message.Type.chat)
                         .setBody(body)
                         .build();
+                msg.setStanzaId(stanzaId);
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 c.sendStanza(msg);
             } catch (Throwable t) {
                 emitError(describe(t));
                 return false;
             }
-            com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, encrypted));
+            Msg out = new Msg(peer, true, text, encrypted);
+            out.id = stanzaId;
+            com.haligali.messenger.data.ChatStore.addMessage(out);
             return true;
         } catch (Throwable t) {
             emitError(describe(t));
