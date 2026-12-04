@@ -31,8 +31,11 @@ import java.util.List;
 import java.util.Locale;
 
 public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
+    public interface ActionListener { void onRetry(Msg msg); void onMessageAction(Msg msg); }
     private final List<Msg> items = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private ActionListener actionListener;
+    public void setActionListener(ActionListener l) { this.actionListener = l; }
 
     public void setItems(List<Msg> msgs) {
         items.clear();
@@ -79,6 +82,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         String time = fmt.format(new Date(m.timestamp));
         setMeta(h.meta, time, m);
+        if (actionListener != null) {
+            h.bubble.setOnLongClickListener(v -> {
+                if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+                else actionListener.onMessageAction(m);
+                return true;
+            });
+        } else {
+            h.bubble.setOnLongClickListener(null);
+        }
     }
 
     private void bindImage(H h, Msg m) {
@@ -339,16 +351,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int color;
         if (m.status >= 2) { // read
             marks = " ✓✓";
-            color = Color.parseColor("#4FC3F7"); // green/blue-green tick
+            color = Color.parseColor("#4CAF50");
         } else if (m.status == 1) { // delivered
             marks = " ✓✓";
             color = Color.parseColor("#9AA3AD"); // gray
+        } else if (m.status < 0) { // failed
+            marks = "  !";
+            color = Color.parseColor("#E53935");
         } else { // sent
             marks = " ✓";
             color = Color.parseColor("#9AA3AD"); // gray
         }
-        // Use real green for read as requested.
-        if (m.status >= 2) color = Color.parseColor("#4CAF50");
         SpannableString ss = new SpannableString(time + marks);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);

@@ -31,6 +31,7 @@ public final class ChatStore {
     private static final Map<String, com.haligali.messenger.model.ChatType> types = new HashMap<>();
     private static final Map<String, Integer> unread = new HashMap<>();
     private static final Map<String, Boolean> mentions = new HashMap<>();
+    private static final Map<String, Long> typingUntil = new HashMap<>();
     private static final List<StoreListener> listeners = new ArrayList<>();
     private static String activePeer = null;
     private static String ownLocal = null; // for @mention detection
@@ -108,6 +109,17 @@ public final class ChatStore {
 
     public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); persistAll(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
+    public static synchronized String getActivePeer() { return activePeer; }
+    public static synchronized void setTyping(String peer, boolean composing) {
+        if (peer == null) return;
+        if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);
+        else typingUntil.remove(peer);
+        notifyChanged();
+    }
+    public static synchronized boolean isTyping(String peer) {
+        Long until = typingUntil.get(peer);
+        return until != null && until > System.currentTimeMillis();
+    }
     public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); notifyChanged(); }
     public static synchronized void markDelivered(String id) {
         if (id == null) return;
@@ -115,6 +127,25 @@ public final class ChatStore {
         for (List<Msg> list : threads.values()) {
             for (Msg m : list) {
                 if (id.equals(m.id) && m.outgoing && m.status < 1) { m.status = 1; changed = true; dbInsert(m); }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
+    public static synchronized void markReadById(String id) {
+        if (id == null) return;
+        boolean changed = false;
+        for (List<Msg> list : threads.values()) {
+            boolean found = false;
+            for (Msg m : list) {
+                if (id.equals(m.id)) found = true;
+            }
+            if (!found) continue;
+            for (Msg m : list) {
+                if (m.outgoing && m.status < 2) {
+                    m.status = 2; changed = true; dbInsert(m);
+                    if (id.equals(m.id)) break;
+                } else if (id.equals(m.id)) break;
             }
         }
         if (changed) notifyChanged();

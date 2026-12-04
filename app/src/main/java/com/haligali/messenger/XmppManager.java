@@ -727,6 +727,10 @@ public class XmppManager {
             String stanzaId = java.util.UUID.randomUUID().toString();
             com.haligali.messenger.util.DiagLog.i("SEND", "to=" + peer + " len=" + text.length()
                     + " encrypted=" + encrypted + " id=" + stanzaId);
+            Msg out = new Msg(peer, true, text, encrypted);
+            out.id = stanzaId;
+            out.status = 0;
+            com.haligali.messenger.data.ChatStore.addMessage(out);
             try {
                 Message msg = c.getStanzaFactory().buildMessageStanza()
                         .to(JidCreate.entityBareFrom(peer))
@@ -735,16 +739,15 @@ public class XmppManager {
                         .build();
                 msg.setStanzaId(stanzaId);
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
+                try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
                 c.sendStanza(msg);
                 com.haligali.messenger.util.DiagLog.i("SEND", "stanza sent id=" + stanzaId);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, -1);
                 emitError(describe(t));
                 return false;
             }
-            Msg out = new Msg(peer, true, text, encrypted);
-            out.id = stanzaId;
-            com.haligali.messenger.data.ChatStore.addMessage(out);
             return true;
         } catch (Throwable t) {
             emitError(describe(t));
@@ -796,6 +799,7 @@ public class XmppManager {
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
                 // Blob is uploaded but we can't deliver the descriptor now.
                 com.haligali.messenger.util.DiagLog.w("SEND", "media uploaded but XMPP not connected");
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
                 emitError("Вложение загружено, но нет соединения — откройте чат снова");
                 com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
                 return out;
@@ -823,9 +827,79 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.e("SEND", "media failed: " + t);
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
             emitError("Не отправлено: " + describe(t));
         }
         return out;
+    }
+
+    /** Retry sending an already-uploaded media descriptor. */
+    public boolean resendMediaDescriptor(Msg msg) {
+        if (msg == null || msg.mediaUrl == null || msg.mediaKey == null) return false;
+        try {
+            ensureConnectedBlocking();
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
+            String peer = bare(msg.peer);
+            com.haligali.messenger.util.MediaStore.UploadResult up =
+                    new com.haligali.messenger.util.MediaStore.UploadResult(msg.mediaUrl, msg.mediaKey);
+            String body = com.haligali.messenger.util.MediaStore.buildMediaBody(msg.mediaKind, up, msg.mime,
+                    msg.fileName, msg.durationMs, msg.waveform,
+                    (msg.text != null && !msg.text.startsWith("📎") && !msg.text.startsWith("🎬") && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤")) ? msg.text : "");
+            PublicKey recipient = contactPublicKey(peer);
+            String wire;
+            if (recipient != null) wire = crypto.encryptFor(body, recipient);
+            else { wire = body; announceKey(peer); }
+            String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
+            Message stanza = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(wire)
+                    .build();
+            stanza.setStanzaId(stanzaId);
+            try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(stanza); } catch (Throwable ignored) {}
+            try { stanza.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
+            c.sendStanza(stanza);
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(stanzaId, -1, false);
+            return true;
+        } catch (Throwable t) {
+            emitError(describe(t));
+            return false;
+        }
+    }
+
+    public void sendChatState(String toBareJid, String state) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        try {
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(bare(toBareJid)))
+                    .ofType(Message.Type.chat)
+                    .build();
+            msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(state, "http://jabber.org/protocol/chatstates"));
+            c.sendStanza(msg);
+        } catch (Throwable ignored) {}
+    }
+
+    /** Send XEP-0333 chat marker: displayed. */
+    public void sendDisplayed(String toBareJid, String stanzaId) {
+        if (stanzaId == null || stanzaId.isEmpty()) return;
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        try {
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(bare(toBareJid)))
+                    .ofType(Message.Type.chat)
+                    .build();
+            org.jivesoftware.smack.packet.StandardExtensionElement ext =
+                    org.jivesoftware.smack.packet.StandardExtensionElement.builder("displayed", "urn:xmpp:chat-markers:0")
+                            .addAttribute("id", stanzaId)
+                            .build();
+            msg.addExtension(ext);
+            c.sendStanza(msg);
+            com.haligali.messenger.util.DiagLog.i("SEND", "displayed marker to=" + bare(toBareJid) + " id=" + stanzaId);
+        } catch (Throwable ignored) {}
     }
 
     /** Send a raw (already-prepared) body, e.g. encrypted orders. */
@@ -878,6 +952,31 @@ public class XmppManager {
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
+        // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
+        try {
+            org.jivesoftware.smack.packet.ExtensionElement de = m.getExtension("displayed", "urn:xmpp:chat-markers:0");
+            if (de instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                String readId = ((org.jivesoftware.smack.packet.StandardExtensionElement) de).getAttributeValue("id");
+                if (readId != null && !readId.isEmpty()) {
+                    com.haligali.messenger.data.ChatStore.markReadById(readId);
+                    com.haligali.messenger.util.DiagLog.i("RECV", "displayed marker id=" + readId);
+                }
+            }
+        } catch (Throwable ignored) {}
+        // Chat states
+        try {
+            String fromBare = m.getFrom() != null ? bare(m.getFrom().toString()) : "";
+            if (!fromBare.isEmpty()) {
+                if (m.getExtension("composing", "http://jabber.org/protocol/chatstates") != null) {
+                    com.haligali.messenger.data.ChatStore.setTyping(fromBare, true);
+                } else if (m.getExtension("paused", "http://jabber.org/protocol/chatstates") != null
+                        || m.getExtension("active", "http://jabber.org/protocol/chatstates") != null
+                        || m.getExtension("gone", "http://jabber.org/protocol/chatstates") != null) {
+                    com.haligali.messenger.data.ChatStore.setTyping(fromBare, false);
+                }
+            }
+        } catch (Throwable ignored) {}
+
         String body = m.getBody();
         String preview = body == null ? "null" : (body.length() > 14 ? body.substring(0, 14) : body);
         com.haligali.messenger.util.DiagLog.i("RECV", "raw from=" + m.getFrom() + " to=" + m.getTo()
@@ -960,6 +1059,18 @@ public class XmppManager {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
             if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
         } catch (Throwable ignored) {}
+
+        // Send read marker for live incoming messages in active chat.
+        if (!outgoing) {
+            try {
+                String markerId = (stableId != null && !stableId.isEmpty()) ? stableId : m.getStanzaId();
+                boolean markable = m.getExtension("markable", "urn:xmpp:chat-markers:0") != null;
+                boolean active = peer.equalsIgnoreCase(com.haligali.messenger.data.ChatStore.getActivePeer());
+                if (markable && active && markerId != null && !markerId.isEmpty()) {
+                    sendDisplayed(peer, markerId);
+                }
+            } catch (Throwable ignored) {}
+        }
 
         // Media payload (encrypted E2EE body contains a small JSON descriptor).
         if (com.haligali.messenger.util.MediaStore.isMediaBody(text)) {

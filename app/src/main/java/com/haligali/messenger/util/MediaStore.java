@@ -67,6 +67,35 @@ public final class MediaStore {
         return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
     }
 
+    /** Compress image to JPEG for "normal" send; returns a temp file Uri. */
+    public static Uri compressImage(Context ctx, Uri source, int maxPx, int quality) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (InputStream in = ctx.getContentResolver().openInputStream(source)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
+            int w = o.outWidth, h = o.outHeight;
+            if (w <= 0 || h <= 0) return source;
+            int sample = 1;
+            while (w / sample > maxPx || h / sample > maxPx) sample *= 2;
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = Math.max(1, sample);
+            android.graphics.Bitmap bmp;
+            try (InputStream in = ctx.getContentResolver().openInputStream(source)) { bmp = android.graphics.BitmapFactory.decodeStream(in, null, o2); }
+            if (bmp == null) return source;
+            File dir = new File(ctx.getCacheDir(), "upload");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            File out = new File(dir, "img_" + System.currentTimeMillis() + ".jpg");
+            try (FileOutputStream fos = new FileOutputStream(out)) {
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, fos);
+            }
+            bmp.recycle();
+            return Uri.fromFile(out);
+        } catch (Throwable t) {
+            return source;
+        }
+    }
+
     public static File downloadDecrypted(Context ctx, String url, String keyB64, String nameHint) throws Exception {
         File dir = new File(ctx.getCacheDir(), "media");
         //noinspection ResultOfMethodCallIgnored
