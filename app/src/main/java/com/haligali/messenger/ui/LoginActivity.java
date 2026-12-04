@@ -43,6 +43,7 @@ public class LoginActivity extends AppCompatActivity {
             username.setText(XmppManager.displayName(xmpp.savedUsername()));
         } else {
             username.setText(BuildConfig.TEST_USER); // pre-filled test login for the alice/bob test build
+            password.setText("123456"); // TEST-ONLY demo password; server account set to match. NOT for production.
         }
 
         login.setOnClickListener(v -> doLogin());
