@@ -8,6 +8,7 @@ import android.text.TextWatcher;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -49,6 +50,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
 
@@ -56,6 +58,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         ((TextView) findViewById(R.id.title)).setText(XmppManager.displayName(title));
+        View statusDot = findViewById(R.id.statusDot);
+        if (statusDot != null) {
+            String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
+            statusDot.setBackgroundResource(com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st)?R.drawable.status_online:com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st)?R.drawable.status_away:R.drawable.status_offline);
+        }
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
         xmpp = XmppManager.get(this);

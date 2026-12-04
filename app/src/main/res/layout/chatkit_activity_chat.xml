@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/screen_bg">
 
@@ -8,15 +9,29 @@
         android:paddingStart="4dp" android:paddingEnd="12dp">
         <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
             android:src="@drawable/ic_back" android:background="@null"/>
-        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold"
-            android:singleLine="true" android:ellipsize="end"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold"
+                android:singleLine="true" android:ellipsize="end"/>
+            <View android:id="@+id/statusDot" android:layout_width="10dp" android:layout_height="10dp"
+                android:layout_marginStart="8dp" android:background="@drawable/status_offline"/>
+        </LinearLayout>
     </LinearLayout>
 
     <com.stfalcon.chatkit.messages.MessagesList
         android:id="@+id/messagesList"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:background="@color/screen_bg"/>
+        android:background="@color/screen_bg"
+        app:outcomingDefaultBubbleColor="@color/bubble_outgoing"
+        app:outcomingDefaultBubbleSelectedColor="@color/bubble_outgoing"
+        app:outcomingDefaultBubblePressedColor="@color/bubble_outgoing"
+        app:incomingDefaultBubbleColor="@color/bubble_incoming"
+        app:incomingDefaultBubbleSelectedColor="@color/bubble_incoming"
+        app:incomingDefaultBubblePressedColor="@color/bubble_incoming"
+        app:outcomingTextColor="@color/text_primary"
+        app:incomingTextColor="@color/text_primary"
+        app:outcomingTimeTextColor="@color/text_secondary"
+        app:incomingTimeTextColor="@color/text_secondary"/>
 
     <include layout="@layout/composer_bar"/>
 </LinearLayout>

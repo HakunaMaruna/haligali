@@ -46,6 +46,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.activity_chat);
 
         peer = getIntent().getStringExtra(EXTRA_PEER);

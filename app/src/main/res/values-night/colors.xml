@@ -13,4 +13,6 @@
     <color name="surface">#24272C</color>
     <color name="status_bar">#121417</color>
     <color name="island_surface">#2C313A</color>
+    <color name="bubble_outgoing">#2C313A</color>
+    <color name="bubble_incoming">#3A404B</color>
 </resources>

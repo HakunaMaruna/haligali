@@ -25,4 +25,6 @@
     <color name="tag_channel">#37B24D</color>
     <color name="status_bar">#FFFFFF</color>
     <color name="island_surface">#E3E7EE</color>
+    <color name="bubble_outgoing">#D7DEE8</color>
+    <color name="bubble_incoming">#EEF1F6</color>
 </resources>

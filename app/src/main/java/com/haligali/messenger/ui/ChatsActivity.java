@@ -39,6 +39,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.activity_chats);
 
         list = findViewById(R.id.list);
@@ -147,6 +148,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView tag = convertView.findViewById(R.id.tag);
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
+            View statusDot = convertView.findViewById(R.id.statusDot);
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
@@ -155,6 +157,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
             applyTag(tag, c.type);
+            if (statusDot != null) {
+                String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
+                int dot = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st) ? R.drawable.status_online
+                        : com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st) ? R.drawable.status_away
+                        : R.drawable.status_offline;
+                statusDot.setBackgroundResource(dot);
+            }
 
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
             boolean mention = com.haligali.messenger.data.ChatStore.hasMention(c.peer);
