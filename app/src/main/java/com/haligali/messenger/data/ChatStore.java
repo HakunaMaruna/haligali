@@ -65,16 +65,27 @@ public final class ChatStore {
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
         if (m.id != null) {
-            for (Msg e : list) { if (m.id.equals(e.id)) return; }
+            for (Msg e : list) {
+                if (m.id.equals(e.id)) {
+                    com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate id=" + m.id + " peer=" + m.peer);
+                    return;
+                }
+            }
         }
         // Extra guard for archived/live copies that carry no stable stanza id.
         if (m.text != null && !m.text.isEmpty()) {
             for (Msg e : list) {
                 if (e.outgoing == m.outgoing
                         && Math.abs(e.timestamp - m.timestamp) < 2000L
-                        && m.text.equals(e.text)) return;
+                        && m.text.equals(e.text)) {
+                    com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
+                            + " outgoing=" + m.outgoing + " ts=" + m.timestamp);
+                    return;
+                }
             }
         }
+        com.haligali.messenger.util.DiagLog.i("STORE", "add peer=" + m.peer + " outgoing=" + m.outgoing
+                + " ts=" + m.timestamp + " id=" + m.id + " len=" + (m.text == null ? 0 : m.text.length()));
         list.add(m);
         if (!m.outgoing && (activePeer == null || !activePeer.equals(m.peer))) {
             unread.put(m.peer, unreadCount(m.peer) + 1);
@@ -358,6 +369,11 @@ public final class ChatStore {
                 }
             } catch (Throwable ignored) {}
         }
+        try {
+            int total = 0;
+            for (List<Msg> l : threads.values()) total += l.size();
+            com.haligali.messenger.util.DiagLog.i("STORE", "loaded threads=" + threads.size() + " messages=" + total);
+        } catch (Throwable ignored) {}
     }
 
     private static synchronized void importLegacyJson() {

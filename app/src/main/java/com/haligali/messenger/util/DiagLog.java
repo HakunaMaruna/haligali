@@ -1,0 +1,170 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.util.Log;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * Tiny on-device diagnostic log.
+ *
+ * <p>Android does not let a normal app read logcat from other processes, so we keep our own
+ * append-only file. Settings -> Diagnostics can share it or save it to a user picked file.</p>
+ */
+public final class DiagLog {
+
+    private static final String TAG = "HaliGali";
+    private static final long MAX_BYTES = 512L * 1024L;
+    private static final Object LOCK = new Object();
+    private static final SimpleDateFormat TS =
+            new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
+
+    private static File logFile;
+    private static volatile boolean installedCrashHandler;
+
+    private DiagLog() {}
+
+    public static void init(Context context) {
+        if (context == null) return;
+        Context ctx = context.getApplicationContext();
+        synchronized (LOCK) {
+            if (logFile != null) return;
+            try {
+                File dir = ctx.getExternalFilesDir("logs");
+                if (dir == null) dir = new File(ctx.getFilesDir(), "logs");
+                if (!dir.exists()) dir.mkdirs();
+                logFile = new File(dir, "haligali.log");
+            } catch (Throwable ignored) {
+                try {
+                    File dir = new File(ctx.getFilesDir(), "logs");
+                    if (!dir.exists()) dir.mkdirs();
+                    logFile = new File(dir, "haligali.log");
+                } catch (Throwable ignored2) {
+                    logFile = null;
+                }
+            }
+        }
+        if (logFile == null) return;
+
+        String version = "?";
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            version = pi.versionName + " (" + pi.versionCode + ")";
+        } catch (Throwable ignored) {}
+        i("APP", "===== start " + ctx.getPackageName() + " v" + version
+                + " / " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                + " / Android " + android.os.Build.VERSION.RELEASE + " =====");
+        installCrashHandler();
+    }
+
+    private static void installCrashHandler() {
+        if (installedCrashHandler) return;
+        installedCrashHandler = true;
+        try {
+            final Thread.UncaughtExceptionHandler previous =
+                    Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                try {
+                    StringWriter sw = new StringWriter();
+                    throwable.printStackTrace(new PrintWriter(sw));
+                    e("CRASH", "thread=" + thread.getName() + "\n" + sw);
+                } catch (Throwable ignored) {}
+                if (previous != null) previous.uncaughtException(thread, throwable);
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    public static void i(String tag, String message) { write('I', tag, message); }
+    public static void w(String tag, String message) { write('W', tag, message); }
+    public static void e(String tag, String message) { write('E', tag, message); }
+
+    private static void write(char level, String tag, String message) {
+        try {
+            Log.println(level == 'E' ? Log.ERROR : level == 'W' ? Log.WARN : Log.INFO,
+                    TAG + "/" + tag, String.valueOf(message));
+        } catch (Throwable ignored) {}
+
+        synchronized (LOCK) {
+            if (logFile == null) return;
+            try {
+                if (logFile.length() > MAX_BYTES) rotateLocked();
+                FileWriter fw = new FileWriter(logFile, true);
+                try {
+                    fw.write(TS.format(new Date()));
+                    fw.write(' ');
+                    fw.write(level);
+                    fw.write('/');
+                    fw.write(tag);
+                    fw.write(": ");
+                    fw.write(String.valueOf(message));
+                    fw.write('\n');
+                } finally {
+                    fw.close();
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void rotateLocked() {
+        try {
+            File old = new File(logFile.getParentFile(), "haligali.old.log");
+            if (old.exists()) old.delete();
+            logFile.renameTo(old);
+            logFile = new File(logFile.getParentFile(), "haligali.log");
+        } catch (Throwable ignored) {}
+    }
+
+    /** Return the last {@code maxChars} characters of the log (newest lines). */
+    public static String readTail(int maxChars) {
+        synchronized (LOCK) {
+            if (logFile == null || !logFile.exists()) return "(лог пуст)";
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(new FileReader(logFile))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    sb.append(line).append('\n');
+                }
+            } catch (Throwable t) {
+                return "(не удалось прочитать лог: " + t + ")";
+            }
+            if (sb.length() > maxChars) {
+                return "...(обрезано)...\n" + sb.substring(sb.length() - maxChars);
+            }
+            return sb.toString();
+        }
+    }
+
+    public static long size() {
+        synchronized (LOCK) {
+            return logFile == null ? 0L : logFile.length();
+        }
+    }
+
+    public static String fileName() {
+        synchronized (LOCK) {
+            return logFile == null ? "" : logFile.getName();
+        }
+    }
+
+    public static void clear() {
+        synchronized (LOCK) {
+            if (logFile == null) return;
+            try {
+                if (logFile.exists()) {
+                    FileWriter fw = new FileWriter(logFile, false);
+                    fw.close();
+                }
+            } catch (Throwable ignored) {}
+        }
+        i("APP", "log cleared");
+    }
+}

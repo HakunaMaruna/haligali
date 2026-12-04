@@ -46,6 +46,8 @@ public class XmppManager {
 
     private static XmppManager instance;
     private volatile boolean connecting = false;
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> keyAnnounceAt =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final Object connectLock = new Object();
     private volatile java.util.concurrent.ScheduledExecutorService watchdog;
 
@@ -134,8 +136,12 @@ public class XmppManager {
         try { return Crypto.parsePublicKey(b64); } catch (GeneralSecurityException e) { return null; }
     }
 
-    private void storeContactKey(String bareJid, String pubB64) {
+    /** @return true when the stored key actually changed (new peer or reinstall). */
+    private boolean storeContactKey(String bareJid, String pubB64) {
+        String old = keyPrefs.getString("key:" + bareJid, null);
+        if (pubB64.equals(old)) return false;
         keyPrefs.edit().putString("key:" + bareJid, pubB64).apply();
+        return true;
     }
 
     public String ownBareJid() {
@@ -195,12 +201,15 @@ public class XmppManager {
 
         new Thread(() -> {
             try {
+                com.haligali.messenger.util.DiagLog.i("XMPP", "login start user=" + this.username
+                        + " host=" + host + ":" + port + " domain=" + this.domain + " resource=" + this.resource);
                 disconnectForFreshConnect();
                 XMPPTCPConnection connection = buildConnection(this.username, password);
                 connection.addConnectionListener(connectionListener);
                 connection.connect();
                 connection.login();
                 this.conn = connection;
+                com.haligali.messenger.util.DiagLog.i("XMPP", "login ok jid=" + ownBareJid());
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
@@ -212,6 +221,7 @@ public class XmppManager {
                 syncMam(connection);
             } catch (Throwable t) {
                 String msg = describe(t);
+                com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg);
                 emitError(msg);
                 if (result != null) result.onResult(false, msg);
             } finally {
@@ -285,12 +295,15 @@ public class XmppManager {
 
     private final ConnectionListener connectionListener = new ConnectionListener() {
         @Override public void connected(org.jivesoftware.smack.XMPPConnection connection) {
+            com.haligali.messenger.util.DiagLog.i("XMPP", "socket connected");
             // re-attach on reconnect before login completes
             if (connection instanceof AbstractXMPPConnection) {
                 try { attachMessageListener((AbstractXMPPConnection) connection); } catch (Throwable ignored) {}
             }
         }
         @Override public void authenticated(org.jivesoftware.smack.XMPPConnection connection, boolean resumed) {
+            com.haligali.messenger.util.DiagLog.i("XMPP", "authenticated resumed=" + resumed
+                    + " jid=" + (connection.getUser() == null ? "?" : connection.getUser()));
             if (connection instanceof AbstractXMPPConnection) {
                 AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
                 conn = c;
@@ -300,8 +313,14 @@ public class XmppManager {
                 try { syncMam(c); } catch (Throwable ignored) {}
             }
         }
-        @Override public void connectionClosed() { emitDisconnected("closed"); }
-        @Override public void connectionClosedOnError(Exception e) { emitDisconnected(describe(e)); }
+        @Override public void connectionClosed() {
+            com.haligali.messenger.util.DiagLog.i("XMPP", "connection closed (clean)");
+            emitDisconnected("closed");
+        }
+        @Override public void connectionClosedOnError(Exception e) {
+            com.haligali.messenger.util.DiagLog.w("XMPP", "connection closed on error: " + describe(e));
+            emitDisconnected(describe(e));
+        }
     };
 
     private StanzaListener messageListener = new StanzaListener() {
@@ -324,8 +343,16 @@ public class XmppManager {
                         org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
                 boolean supported = false;
                 try { supported = mam.isSupported(); } catch (Throwable ignored) {}
+                // One-time migration: the server archive used to be 99% key-announcement
+                // noise, so older clients may have a cursor past the real history. Reset it
+                // once to re-pull the (now clean) last page.
+                if (!prefs.getBoolean("mam_reset_v2", false)) {
+                    prefs.edit().putLong("mam_since", 0L).putBoolean("mam_reset_v2", true).apply();
+                    com.haligali.messenger.util.DiagLog.i("MAM", "one-time cursor reset (archive cleaned)");
+                }
                 long since = prefs.getLong("mam_since", 0L);
-                android.util.Log.i("HaliGaliXMPP", "MAM supported=" + supported + ", since=" + since);
+                com.haligali.messenger.util.DiagLog.i("MAM", "supported=" + supported
+                        + " since=" + since + " mode=" + (since > 0 ? "catchup" : "first-run"));
 
                 java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext = null;
@@ -365,7 +392,7 @@ public class XmppManager {
                         }
                     }
                 } catch (Throwable t) {
-                    android.util.Log.w("HaliGaliXMPP", "MAM paged query failed: " + t);
+                    com.haligali.messenger.util.DiagLog.w("MAM", "paged query failed: " + t);
                     try {
                         org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 =
                                 org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
@@ -376,7 +403,7 @@ public class XmppManager {
                         msgs = new java.util.ArrayList<>(q2.getMessages());
                         ext = new java.util.ArrayList<>(q2.getMamResultExtensions());
                     } catch (Throwable t2) {
-                        android.util.Log.w("HaliGaliXMPP", "MAM fallback query failed: " + t2);
+                        com.haligali.messenger.util.DiagLog.w("MAM", "fallback query failed: " + t2);
                     }
                 }
 
@@ -411,11 +438,12 @@ public class XmppManager {
                 if (maxTs > since) {
                     prefs.edit().putLong("mam_since", maxTs).apply();
                 }
-                android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + n + ", cursor=" + maxTs);
+                com.haligali.messenger.util.DiagLog.i("MAM", "sync done count=" + n
+                        + " cursor=" + maxTs + " pages=" + (list == null ? 0 : list.size()));
                 if (n == 0) emitError("MAM: 0 сообщений (supported=" + supported + ")");
                 else emitError("MAM: загружено " + n);
             } catch (Throwable t) {
-                android.util.Log.w("HaliGaliXMPP", "MAM sync failed: " + t);
+                com.haligali.messenger.util.DiagLog.e("MAM", "sync failed: " + t);
                 emitError("MAM ошибка: " + t);
             }
         }, "xmpp-mam").start();
@@ -468,7 +496,7 @@ public class XmppManager {
             } catch (Throwable ignored) {}
             drm.addReceiptReceivedListener((fromJid, toJid, receiptId, receipt) -> {
                 try {
-                    android.util.Log.i("HaliGaliXMPP", "Delivery receipt from " + fromJid + " for " + receiptId);
+                    com.haligali.messenger.util.DiagLog.i("XMPP", "delivery receipt from " + fromJid + " id=" + receiptId);
                     if (receiptId != null) com.haligali.messenger.data.ChatStore.markDelivered(receiptId);
                 } catch (Throwable ignored) {}
             });
@@ -567,6 +595,7 @@ public class XmppManager {
                     AbstractXMPPConnection c = conn;
                     if (c != null && c.isConnected() && c.isAuthenticated()) return;
                     if (!hasSavedAccount()) return;
+                    com.haligali.messenger.util.DiagLog.w("XMPP", "watchdog: connection down, reconnecting");
                     ensureConnected();
                 } catch (Throwable ignored) {}
             }, 15, 15, java.util.concurrent.TimeUnit.SECONDS);
@@ -615,13 +644,18 @@ public class XmppManager {
 
     public void requestMamSync() {
         AbstractXMPPConnection c = conn;
-        if (c != null && c.isAuthenticated()) syncMam(c);
+        if (c != null && c.isAuthenticated()) {
+            com.haligali.messenger.util.DiagLog.i("MAM", "manual sync requested");
+            syncMam(c);
+        }
     }
 
     /** Ensure connection is alive (reconnect if needed). Safe to call from UI. */
     public void ensureConnected() {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        com.haligali.messenger.util.DiagLog.i("XMPP", "ensureConnected: conn=" + (c == null ? "null" : ("connected=" + c.isConnected() + " auth=" + c.isAuthenticated()))
+                + " connecting=" + connecting);
         if (c != null && c.isConnected()) return; // auth in progress on the live socket
         if (connecting) return;
         String pwd = prefs.getString("password", "");
@@ -688,6 +722,8 @@ public class XmppManager {
                 encrypted = false;
             }
             String stanzaId = java.util.UUID.randomUUID().toString();
+            com.haligali.messenger.util.DiagLog.i("SEND", "to=" + peer + " len=" + text.length()
+                    + " encrypted=" + encrypted + " id=" + stanzaId);
             try {
                 Message msg = c.getStanzaFactory().buildMessageStanza()
                         .to(JidCreate.entityBareFrom(peer))
@@ -697,7 +733,9 @@ public class XmppManager {
                 msg.setStanzaId(stanzaId);
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 c.sendStanza(msg);
+                com.haligali.messenger.util.DiagLog.i("SEND", "stanza sent id=" + stanzaId);
             } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
                 emitError(describe(t));
                 return false;
             }
@@ -726,9 +764,24 @@ public class XmppManager {
         } catch (Throwable t) { return false; }
     }
 
-    private void announceKey(String peerBare) {
+    private void announceKey(String peerBare) { announceKey(peerBare, false); }
+
+    /**
+     * Share our public key with a peer.
+     *
+     * <p>Rate limited, because both clients used to answer every key announcement with their
+     * own key - that produced an endless ping-pong (13k control stanzas in the server archive,
+     * which also buried real history in MAM pages).</p>
+     */
+    private void announceKey(String peerBare, boolean force) {
         AbstractXMPPConnection c = conn;
-        if (c == null) return;
+        if (c == null || !c.isAuthenticated()) return;
+        long now = System.currentTimeMillis();
+        if (!force) {
+            Long last = keyAnnounceAt.get(peerBare);
+            if (last != null && now - last < 60000L) return;
+        }
+        keyAnnounceAt.put(peerBare, now);
         try {
             Message key = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))
@@ -759,12 +812,25 @@ public class XmppManager {
 
         // key exchange control message (not shown to user)
         if (body.startsWith(Crypto.KEY_PREFIX)) {
+            // Our own announcement comes back as a carbon copy of the sent message.
+            // Treating it as "the peer sent us a key" stored our own key under the
+            // peer's JID, which then made their messages undecryptable and fed the
+            // announcement ping-pong.
+            if (outgoing) {
+                com.haligali.messenger.util.DiagLog.i("KEY", "ignoring own key announcement echoed as carbon");
+                return;
+            }
             String pub = body.substring(Crypto.KEY_PREFIX.length()).trim();
             try {
                 Crypto.parsePublicKey(pub); // validate
-                storeContactKey(peer, pub);
-                announceKey(peer); // reciprocate
-                emitKeyUpdate(peer);
+                boolean changed = storeContactKey(peer, pub);
+                if (changed) {
+                    com.haligali.messenger.util.DiagLog.i("KEY", "stored new key from " + peer);
+                    announceKey(peer, true); // reciprocate exactly once
+                    emitKeyUpdate(peer);
+                } else {
+                    com.haligali.messenger.util.DiagLog.i("KEY", "key unchanged from " + peer + " (no reply)");
+                }
             } catch (GeneralSecurityException ignored) {}
             return;
         }
@@ -795,6 +861,9 @@ public class XmppManager {
             }
         }
 
+        com.haligali.messenger.util.DiagLog.i("RECV", "peer=" + peer + " outgoing=" + outgoing
+                + " len=" + text.length() + " encrypted=" + encrypted
+                + " id=" + (stableId != null && !stableId.isEmpty() ? stableId : m.getStanzaId()));
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
         if (stableId != null && !stableId.isEmpty()) msgObj.id = stableId;
