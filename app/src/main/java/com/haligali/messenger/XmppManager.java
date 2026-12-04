@@ -326,7 +326,7 @@ public class XmppManager {
                 java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
                 try {
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                            .setResultPageSizeTo(200)
+                            .setResultPageSizeTo(500)
                             .queryLastPage()
                             .build();
                     org.jivesoftware.smackx.mam.MamManager.MamQuery query = mam.queryArchive(args);
@@ -335,7 +335,7 @@ public class XmppManager {
                     android.util.Log.w("HaliGaliXMPP", "MAM lastPage failed: " + t);
                     try {
                         org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                                .setResultPageSizeTo(200)
+                                .setResultPageSizeTo(500)
                                 .build();
                         org.jivesoftware.smackx.mam.MamManager.MamQuery query2 = mam.queryArchive(args2);
                         msgs = query2.getMessages();
