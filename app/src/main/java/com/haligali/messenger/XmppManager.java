@@ -274,7 +274,7 @@ public class XmppManager {
         b.setSendPresence(true);
         b.setConnectTimeout(20000);
         XMPPTCPConnection c = new XMPPTCPConnection(b.build());
-        try { c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); } catch (Throwable ignored) {}
+        try { c.setUseStreamManagement(false); c.setUseStreamManagementResumption(false); } catch (Throwable ignored) {}
         return c;
     }
 
@@ -361,7 +361,7 @@ public class XmppManager {
         } catch (Throwable ignored) {}
         try {
             org.jivesoftware.smackx.ping.PingManager pm = org.jivesoftware.smackx.ping.PingManager.getInstanceFor(connection);
-            pm.setPingInterval(60);
+            pm.setPingInterval(120);
         } catch (Throwable ignored) {}
         try {
             org.jivesoftware.smackx.carbons.CarbonManager cm = org.jivesoftware.smackx.carbons.CarbonManager.getInstanceFor(connection);
