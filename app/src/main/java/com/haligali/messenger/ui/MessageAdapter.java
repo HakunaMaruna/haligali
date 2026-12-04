@@ -203,6 +203,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindFile(H h, Msg m) {
         h.fileRow.setVisibility(View.VISIBLE);
         String name = m.fileName != null ? m.fileName : ("video".equals(m.mediaKind) ? "Видео" : "Файл");
+        if (m.durationMs > 0 && ("video".equals(m.mediaKind) || "audio".equals(m.mediaKind))) {
+            name = name + " · " + formatMs(m.durationMs);
+        }
         if (m.outgoing && m.uploading && m.uploadProgress >= 0) name = name + "  " + m.uploadProgress + "%";
         h.fileName.setText(name);
         if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📎") && !m.text.startsWith("🎬")) {
