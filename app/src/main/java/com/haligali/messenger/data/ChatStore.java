@@ -3,6 +3,9 @@ package com.haligali.messenger.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.haligali.messenger.db.AppDatabase;
+import com.haligali.messenger.db.ConversationEntity;
+import com.haligali.messenger.db.MessageEntity;
 import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.model.Msg;
@@ -18,7 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-/** Tiny in-memory conversation store for the demo (persisted to SharedPreferences). */
+/** Conversation store backed by Room (with one-time import from legacy SharedPreferences JSON). */
 public final class ChatStore {
 
     public interface StoreListener { void onStoreChanged(); }
@@ -51,7 +54,7 @@ public final class ChatStore {
     public static synchronized void remove(StoreListener l) { listeners.remove(l); }
 
     private static void notifyChanged() {
-        save();
+        persistAll();
         List<StoreListener> copy;
         synchronized (ChatStore.class) { copy = new ArrayList<>(listeners); }
         for (StoreListener l : copy) l.onStoreChanged();
@@ -61,15 +64,17 @@ public final class ChatStore {
         init(appCtx);
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
-        // avoid duplicates by id
         if (m.id != null) {
             for (Msg e : list) { if (m.id.equals(e.id)) return; }
         }
+        if (m.status == 0 && m.outgoing) m.status = 1; // sent
         list.add(m);
         if (!m.outgoing && (activePeer == null || !activePeer.equals(m.peer))) {
             unread.put(m.peer, unreadCount(m.peer) + 1);
             if (isMention(m.text)) mentions.put(m.peer, true);
         }
+        upsertConversationFor(m.peer);
+        dbInsert(m);
         notifyChanged();
     }
 
@@ -81,14 +86,14 @@ public final class ChatStore {
         return t.contains("@" + ownLocal);
     }
 
-    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); save(); } }
+    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); persistAll(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
-    public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); notifyChanged(); }
+    public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); notifyChanged(); }
     public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
     public static synchronized boolean hasMention(String peer) { Boolean v = mentions.get(peer); return v != null && v; }
     public static synchronized int totalUnread() { int n=0; for (Integer v: unread.values()) if (v!=null) n+=v; return n; }
 
-    public static synchronized void setStatus(String peer, String status) { if (peer != null && status != null) { statuses.put(peer, status); save(); notifyChanged(); } }
+    public static synchronized void setStatus(String peer, String status) { if (peer != null && status != null) { statuses.put(peer, status); notifyChanged(); } }
     public static synchronized String getStatus(String peer) {
         String s = statuses.get(peer);
         if (s != null) return s;
@@ -103,7 +108,8 @@ public final class ChatStore {
 
     public static synchronized void setTitle(String peer, String title) {
         titles.put(peer, title);
-        save();
+        upsertConversationFor(peer);
+        notifyChanged();
     }
 
     public static synchronized List<Conversation> conversations() {
@@ -132,24 +138,138 @@ public final class ChatStore {
         return out;
     }
 
-    /** Ensure a (possibly empty) thread exists so it shows in the list. */
     public static synchronized void ensureThread(String peer, String title) {
         init(appCtx);
         if (!threads.containsKey(peer)) threads.put(peer, new ArrayList<Msg>());
         if (title != null) titles.put(peer, title);
+        upsertConversationFor(peer);
         notifyChanged();
     }
 
     public static synchronized void ensureThread(String peer, String title, com.haligali.messenger.model.ChatType type) {
         ensureThread(peer, title);
-        if (type != null) { types.put(peer, type); notifyChanged(); }
+        if (type != null) { types.put(peer, type); upsertConversationFor(peer); notifyChanged(); }
     }
 
     public static synchronized void setType(String peer, com.haligali.messenger.model.ChatType type) {
-        types.put(peer, type); notifyChanged();
+        types.put(peer, type); upsertConversationFor(peer); notifyChanged();
     }
 
-    private static synchronized void save() {
+    // ---- edit/delete/status (Stage 1 groundwork) ----
+    public static synchronized void updateMessageStatus(String peer, String msgId, int status) {
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        for (Msg m : list) {
+            if (msgId != null && msgId.equals(m.id)) {
+                m.status = status;
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().updateStatus(m.id, status); } catch (Throwable ignored) {}
+                notifyChanged();
+                return;
+            }
+        }
+    }
+
+    public static synchronized void editMessage(String peer, String msgId, String newText) {
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        for (Msg m : list) {
+            if (msgId != null && msgId.equals(m.id)) {
+                m.text = newText;
+                // edited flag lives in DB entity; keep simple for now
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().edit(m.id, newText); } catch (Throwable ignored) {}
+                notifyChanged();
+                return;
+            }
+        }
+    }
+
+    public static synchronized void deleteMessageLocal(String peer, String msgId) {
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        for (int i=0;i<list.size();i++) {
+            Msg m = list.get(i);
+            if (msgId != null && msgId.equals(m.id)) { list.remove(i); if (appCtx!=null) try{AppDatabase.get(appCtx).messages().deleteLocal(msgId);}catch(Throwable ignored){} notifyChanged(); return; }
+        }
+    }
+
+    public static synchronized void deleteMessageForAll(String peer, String msgId) {
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        for (Msg m : list) {
+            if (msgId != null && msgId.equals(m.id)) {
+                m.text = "Сообщение удалено";
+                m.imageUri = null;
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().deleteForAll(msgId); } catch (Throwable ignored) {}
+                notifyChanged();
+                return;
+            }
+        }
+    }
+
+    // ---- persistence ----
+    private static void upsertConversationFor(String peer) {
+        if (appCtx == null || peer == null) return;
+        try {
+            ConversationEntity c = new ConversationEntity();
+            c.peer = peer;
+            c.title = titles.getOrDefault(peer, peer);
+            ChatType t = types.get(peer);
+            if (t == null) t = (peer.toLowerCase().startsWith("shop") || peer.contains("shop")) ? ChatType.SHOP : ChatType.DIRECT;
+            c.type = t.name();
+            List<Msg> list = threads.get(peer);
+            Msg last = (list == null || list.isEmpty()) ? null : list.get(list.size()-1);
+            c.lastMessage = last != null ? last.text : "";
+            c.lastTimestamp = last != null ? last.timestamp : 0;
+            c.encrypted = last != null && last.encrypted;
+            c.isShop = (t == ChatType.SHOP) || peer.toLowerCase().contains("shop");
+            c.unread = unreadCount(peer);
+            c.mention = hasMention(peer);
+            AppDatabase.get(appCtx).conversations().upsert(c);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void dbInsert(Msg m) {
+        if (appCtx == null || m == null) return;
+        try { AppDatabase.get(appCtx).messages().insert(toEntity(m)); } catch (Throwable ignored) {}
+    }
+
+    private static MessageEntity toEntity(Msg m) {
+        MessageEntity e = new MessageEntity();
+        e.id = m.id;
+        e.peer = m.peer;
+        e.outgoing = m.outgoing;
+        e.text = m.text;
+        e.encrypted = m.encrypted;
+        e.timestamp = m.timestamp;
+        e.imageUri = m.imageUri;
+        e.status = m.status;
+        return e;
+    }
+
+    private static Msg fromEntity(MessageEntity e) {
+        Msg m = new Msg();
+        m.id = e.id;
+        m.peer = e.peer;
+        m.outgoing = e.outgoing;
+        m.text = e.text;
+        m.encrypted = e.encrypted;
+        m.timestamp = e.timestamp;
+        m.imageUri = e.imageUri;
+        m.status = e.status;
+        return m;
+    }
+
+    private static synchronized void persistAll() {
+        // Room is source of truth for messages; also keep legacy JSON as backup (cheap enough for demo)
+        if (appCtx == null) return;
+        try {
+            // upsert conversations
+            for (String peer : new ArrayList<>(threads.keySet())) upsertConversationFor(peer);
+        } catch (Throwable ignored) {}
+        saveLegacyJsonBackup();
+    }
+
+    private static synchronized void saveLegacyJsonBackup() {
         if (appCtx == null) return;
         try {
             JSONObject root = new JSONObject();
@@ -158,12 +278,8 @@ public final class ChatStore {
                 JSONArray arr = new JSONArray();
                 for (Msg m : e.getValue()) {
                     JSONObject o = new JSONObject();
-                    o.put("id", m.id);
-                    o.put("peer", m.peer);
-                    o.put("out", m.outgoing);
-                    o.put("text", m.text);
-                    o.put("enc", m.encrypted);
-                    o.put("ts", m.timestamp);
+                    o.put("id", m.id); o.put("peer", m.peer); o.put("out", m.outgoing);
+                    o.put("text", m.text); o.put("enc", m.encrypted); o.put("ts", m.timestamp);
                     if (m.imageUri != null) o.put("img", m.imageUri);
                     o.put("st", m.status);
                     arr.put(o);
@@ -191,6 +307,44 @@ public final class ChatStore {
     private static synchronized void load() {
         if (appCtx == null) return;
         loaded = true;
+        // 1) load from Room
+        try {
+            AppDatabase db = AppDatabase.get(appCtx);
+            List<MessageEntity> all = db.messages().all();
+            for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
+                Msg m = fromEntity(all.get(i));
+                List<Msg> list = threads.get(m.peer);
+                if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
+                // avoid dup
+                boolean dup=false; for (Msg x: list) { if (x.id!=null && x.id.equals(m.id)) { dup=true; break; } }
+                if (!dup) list.add(m);
+            }
+            // sort each thread
+            for (List<Msg> list : threads.values()) Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+            List<ConversationEntity> convs = db.conversations().all();
+            for (ConversationEntity c : convs) {
+                if (c.title != null) titles.put(c.peer, c.title);
+                try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
+                if (c.unread > 0) unread.put(c.peer, c.unread);
+                if (c.mention) mentions.put(c.peer, true);
+            }
+        } catch (Throwable ignored) {}
+
+        // 2) if Room empty, import legacy JSON once
+        if (threads.isEmpty()) {
+            importLegacyJson();
+            // persist imported into Room
+            try {
+                for (Map.Entry<String,List<Msg>> e : threads.entrySet()) {
+                    for (Msg m : e.getValue()) dbInsert(m);
+                    upsertConversationFor(e.getKey());
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static synchronized void importLegacyJson() {
+        if (appCtx == null) return;
         try {
             SharedPreferences sp = appCtx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             String raw = sp.getString(KEY, null);

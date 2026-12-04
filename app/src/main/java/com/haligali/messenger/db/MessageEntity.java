@@ -1,0 +1,27 @@
+package com.haligali.messenger.db;
+
+import androidx.annotation.NonNull;
+import androidx.room.Entity;
+import androidx.room.Index;
+import androidx.room.PrimaryKey;
+
+@Entity(tableName = "messages", indices = {
+        @Index(value = {"peer", "timestamp"}),
+        @Index(value = {"peer"})
+})
+public class MessageEntity {
+    @PrimaryKey @NonNull
+    public String id = "";
+    public String peer = "";      // bare JID
+    public boolean outgoing;
+    public String text = "";
+    public boolean encrypted;
+    public long timestamp;
+    public String imageUri;       // local uri
+    public int status;            // 0=sent,1=delivered,2=read
+    public boolean edited;
+    public boolean deletedForAll;
+    public String replyToId;
+    public String replyPreview;
+    public String forwardedFrom;
+}

@@ -97,4 +97,8 @@ dependencies {
     // ---- XEP-0384 OMEMO end-to-end encryption (Signal protocol) ----
     implementation 'org.igniterealtime.smack:smack-omemo:4.5.0'
     implementation 'org.igniterealtime.smack:smack-omemo-signal:4.5.0'
+
+    // ---- Local DB (Room) ----
+    implementation "androidx.room:room-runtime:2.6.1"
+    annotationProcessor "androidx.room:room-compiler:2.6.1"
 }
