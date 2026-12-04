@@ -1,1 +1,21 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#0084FF" android:pathData="M12,3L2,8v2h20V8ZM4,11v8H2v2h20v-2h-2v-8h-2v8h-4v-8h-2v8h-4v-8Z"/></vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Multi-color flat shop/storefront icon (not monochrome). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- awning -->
+    <path android:fillColor="#FF6B6B" android:pathData="M2,8 L12,3 L22,8 L22,10 L2,10 Z"/>
+    <!-- awning stripes -->
+    <path android:fillColor="#FFFFFF" android:pathData="M5,8.4 L6.4,7.6 L7.4,8.4 L8.8,7.6 L8.8,10 L5,10 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M10,8.4 L11.4,7.6 L12.4,8.4 L13.8,7.6 L13.8,10 L10,10 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M15,8.4 L16.4,7.6 L17.4,8.4 L18.8,7.6 L18.8,10 L15,10 Z"/>
+    <!-- second color band on awning -->
+    <path android:fillColor="#4DABF7" android:pathData="M2,9.4 L22,9.4 L22,10 L2,10 Z"/>
+    <!-- body -->
+    <path android:fillColor="#FFD43B" android:pathData="M4,11 L20,11 L20,20 L4,20 Z"/>
+    <!-- window -->
+    <path android:fillColor="#4DABF7" android:pathData="M6,13 L10,13 L10,16 L6,16 Z"/>
+    <!-- door -->
+    <path android:fillColor="#845EF7" android:pathData="M13,15 L17,15 L17,20 L13,20 Z"/>
+    <!-- base -->
+    <path android:fillColor="#37B24D" android:pathData="M3,20 L21,20 L21,21.5 L3,21.5 Z"/>
+</vector>

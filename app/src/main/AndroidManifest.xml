@@ -51,6 +51,8 @@
             android:theme="@style/AppThemeChatKit"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".ui.ShopsActivity" android:exported="false" android:label="@string/shops_title" />
+
         <activity
             android:name=".ui.StorefrontActivity"
             android:exported="false"

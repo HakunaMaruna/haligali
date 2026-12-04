@@ -14,7 +14,18 @@ public final class ShopSampleData {
     public static List<Shop> demoShops() {
         List<Shop> shops = new ArrayList<>();
         shops.add(haliGaliMarket());
-        return shops;
+        shops.add(demoShop("shop.fashion@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "StyleShop", "Одежда и обувь", "👗", "fashion", 4.6, 1240, 0.92, true));
+        shops.add(demoShop("shop.tech@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "TechMart", "Гаджеты и электроника", "📱", "tech", 4.4, 3120, 0.88, true));
+        shops.add(demoShop("shop.books@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "BookNest", "Книги и канцелярия", "📚", "books", 4.8, 540, 0.75, false));
+        shops.add(demoShop("shop.food@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "FoodBox", "Еда и доставка", "🍔", "food", 4.2, 2100, 0.81, true));
+        return ShopSorter.sorted(shops);
+    }
+
+    private static Shop demoShop(String jid, String name, String tagline, String emoji, String cat,
+                                 double rating, int reviews, double relevance, boolean verified) {
+        Shop s = new Shop(jid, name, tagline, emoji);
+        s.rating = rating; s.reviewCount = reviews; s.relevance = relevance; s.category = cat; s.verified = verified;
+        return s;
     }
 
     public static Shop haliGaliMarket() {
@@ -32,6 +43,7 @@ public final class ShopSampleData {
                 "1 990 ₽", 199000, "RUB", "🔋", true));
         shop.products.add(new Product("p6", "Подарочная карта", "Электронный код на любую сумму.",
                 "1 000 ₽", 100000, "RUB", "🎁", true));
+        shop.rating = 4.5; shop.reviewCount = 860; shop.relevance = 1.0; shop.verified = true; shop.category = "market";
         return shop;
     }
 

@@ -57,7 +57,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         });
 
         findViewById(R.id.newChat).setOnClickListener(v -> showNewChatDialog());
-        findViewById(R.id.openShop).setOnClickListener(v -> openDemoShop());
+        findViewById(R.id.openShop).setOnClickListener(v -> startActivity(new Intent(this, ShopsActivity.class)));
 
         // demo shop contact always available
         String shopJid = ShopSampleData.DEMO_SHOP_JID;
