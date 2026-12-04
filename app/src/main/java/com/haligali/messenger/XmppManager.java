@@ -202,12 +202,13 @@ public class XmppManager {
                 this.conn = connection;
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
-                setupOmemo(connection);
-                registerSelfKey();
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
-                syncMam(connection);
                 if (result != null) result.onResult(true, null);
+                // heavy/optional init after UI is unblocked
+                try { setupOmemo(connection); } catch (Throwable ignored) {}
+                registerSelfKey();
+                syncMam(connection);
             } catch (Throwable t) {
                 String msg = describe(t);
                 emitError(msg);
@@ -247,12 +248,13 @@ public class XmppManager {
                 this.conn = connection;
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
-                setupOmemo(connection);
-                registerSelfKey();
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
-                syncMam(connection);
                 if (result != null) result.onResult(true, null);
+                // heavy/optional init after UI is unblocked
+                try { setupOmemo(connection); } catch (Throwable ignored) {}
+                registerSelfKey();
+                syncMam(connection);
             } catch (Throwable t) {
                 String msg = describe(t);
                 emitError(msg);
