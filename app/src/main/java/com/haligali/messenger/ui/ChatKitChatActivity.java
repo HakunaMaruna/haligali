@@ -230,9 +230,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void onMediaPicked(Uri uri, String kind) {
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+        // Ask for optional caption/description (useful for files/photos/videos).
+        final EditText cap = new EditText(this);
+        cap.setHint("Добавить подпись (необязательно)");
+        cap.setSingleLine(false);
+        cap.setMaxLines(3);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.attach)
+                .setView(cap)
+                .setPositiveButton(R.string.send, (d, w) -> sendPickedMedia(uri, kind, cap.getText().toString().trim()))
+                .setNegativeButton(android.R.string.cancel, (d, w) -> sendPickedMedia(uri, kind, ""))
+                .show();
+    }
+
+    private void sendPickedMedia(Uri uri, String kind, String caption) {
         Toast.makeText(this, "Отправка вложения…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            xmpp.sendMedia(peer, uri, kind, "", 0, null);
+            xmpp.sendMedia(peer, uri, kind, caption, 0, null);
             ui.post(this::refresh);
         }, "send-media").start();
     }

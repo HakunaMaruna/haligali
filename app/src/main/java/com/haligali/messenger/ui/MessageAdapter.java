@@ -191,6 +191,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindFile(H h, Msg m) {
         h.fileRow.setVisibility(View.VISIBLE);
         String name = m.fileName != null ? m.fileName : ("video".equals(m.mediaKind) ? "Видео" : "Файл");
+        if (m.outgoing && m.uploading && m.uploadProgress >= 0) name = name + "  " + m.uploadProgress + "%";
         h.fileName.setText(name);
         if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📎") && !m.text.startsWith("🎬")) {
             h.body.setVisibility(View.VISIBLE);
@@ -206,14 +207,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
         h.voiceWave.setSamples(samples);
-        int played = m.outgoing ? 0xFFFFFFFF : Color.parseColor("#1F6BFF");
-        int unplayed = m.outgoing ? 0x80FFFFFF : 0x401F6BFF;
+        int played = m.outgoing ? Color.parseColor("#FFFFFF") : Color.parseColor("#4FC3F7");
+        int unplayed = m.outgoing ? 0xB3FFFFFF : 0x664FC3F7;
         h.voiceWave.setColors(played, unplayed);
+        h.voicePlay.setColorFilter(Color.WHITE);
 
         VoicePlayer vp = VoicePlayer.get();
         boolean playing = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
-        h.voiceDuration.setText(formatMs(m.durationMs));
+        if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
+            h.voiceDuration.setText(m.uploadProgress + "%");
+        } else {
+            h.voiceDuration.setText(formatMs(m.durationMs));
+        }
         h.voiceSpeed.setText(speedLabel(vp.speed()));
 
         h.voicePlay.setOnClickListener(v -> {
