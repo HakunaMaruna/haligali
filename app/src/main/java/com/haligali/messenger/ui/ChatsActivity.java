@@ -17,6 +17,7 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.haligali.messenger.BuildConfig;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
@@ -50,7 +51,7 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
         list.setOnItemClickListener((parent, view, position, id) -> {
             Conversation c = adapter.getItem(position);
             if (c == null) return;
-            Intent i = new Intent(this, ChatActivity.class);
+            Intent i = new Intent(this, chatActivityClass());
             i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
             i.putExtra(ChatActivity.EXTRA_TITLE, c.title);
             startActivity(i);
@@ -65,7 +66,7 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
     }
 
     private void openDemoShop() {
-        Intent i = new Intent(this, ChatActivity.class);
+        Intent i = new Intent(this, chatActivityClass());
         i.putExtra(ChatActivity.EXTRA_PEER, ShopSampleData.DEMO_SHOP_JID);
         i.putExtra(ChatActivity.EXTRA_TITLE, ShopSampleData.DEMO_SHOP_NAME);
         startActivity(i);
@@ -86,7 +87,7 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
                     String jid = XmppManager.get(this).normalizeJid(raw);
                     String title = XmppManager.displayName(jid);
                     ChatStore.ensureThread(jid, title);
-                    Intent i = new Intent(this, ChatActivity.class);
+                    Intent i = new Intent(this, chatActivityClass());
                     i.putExtra(ChatActivity.EXTRA_PEER, jid);
                     i.putExtra(ChatActivity.EXTRA_TITLE, title);
                     startActivity(i);
@@ -148,5 +149,10 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
             return convertView;
         }
+    }
+
+    private Class<? extends Activity> chatActivityClass() {
+        if (BuildConfig.FLAVOR != null && BuildConfig.FLAVOR.equals("chatkit")) return ChatKitChatActivity.class;
+        return ChatActivity.class;
     }
 }

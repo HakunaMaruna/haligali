@@ -8,4 +8,5 @@
         <item name="android:statusBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <style name="AppThemeChatKit" parent="Theme.AppCompat.Light.NoActionBar" />
 </resources>

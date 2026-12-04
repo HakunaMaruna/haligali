@@ -19,9 +19,11 @@ android {
         // multidex not needed at minSdk 26
     }
 
+    buildFeatures { buildConfig = true }
     flavorDimensions "design"
     productFlavors {
         messenger { dimension "design" }
+        chatkit { dimension "design"; applicationIdSuffix ".chatkit"; versionNameSuffix "-chatkit" }
         alt {
             dimension "design"
             applicationIdSuffix ".alt"
@@ -72,6 +74,15 @@ dependencies {
     implementation 'org.igniterealtime.smack:smack-im:4.5.0'
     implementation 'org.igniterealtime.smack:smack-extensions:4.5.0'   // in-band registration (XEP-0077)
     implementation 'org.igniterealtime.smack:smack-sasl-provided:4.5.0' // SASL PLAIN / SCRAM on Android
+
+    // ---- ChatKit (stfalcon-studio) alternative chat UI (needs AndroidX) ----
+    implementation('com.github.stfalcon-studio:ChatKit:v0.4.1') {
+        exclude group: 'com.google.android', module: 'flexbox' // ChatKit references a nonexistent artifact; supply real one
+    }
+    implementation 'com.google.android.flexbox:flexbox:3.0.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'com.google.android.material:material:1.11.0'
 
     // ---- XEP-0384 OMEMO end-to-end encryption (Signal protocol) ----
     implementation 'org.igniterealtime.smack:smack-omemo:4.5.0'
