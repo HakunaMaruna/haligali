@@ -316,10 +316,9 @@ public class XmppManager {
         new Thread(() -> {
             try {
                 org.jivesoftware.smackx.mam.MamManager mam = org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
-                if (!mam.isSupported()) {
-                    android.util.Log.w("HaliGaliXMPP", "MAM not supported");
-                    return;
-                }
+                boolean supported = false;
+                try { supported = mam.isSupported(); } catch (Throwable ignored) {}
+                android.util.Log.i("HaliGaliXMPP", "MAM supported=" + supported + ", trying query anyway");
                 java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
                 try {
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
@@ -347,6 +346,8 @@ public class XmppManager {
                     }
                 }
                 android.util.Log.i("HaliGaliXMPP", "MAM sync done, count=" + n);
+                if (n == 0) emitError("MAM: 0 сообщений (supported=" + supported + ")");
+                else emitError("MAM: загружено " + n);
             } catch (Throwable t) {
                 android.util.Log.w("HaliGaliXMPP", "MAM sync failed: " + t);
             }
