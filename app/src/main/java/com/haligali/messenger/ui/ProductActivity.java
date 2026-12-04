@@ -23,6 +23,7 @@ public class ProductActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_product);
+        com.haligali.messenger.util.IconPack.applyToActivity(this);
 
         shopJid = getIntent().getStringExtra(EXTRA_SHOP_JID);
         String pid = getIntent().getStringExtra(EXTRA_PRODUCT_ID);

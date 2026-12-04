@@ -9,6 +9,15 @@
     <string name="tag_group">группа</string>
     <string name="tag_channel">канал</string>
     <string name="back">Назад</string>
+    <string name="settings_group_account">Аккаунт</string>
+    <string name="settings_group_design">Дизайн</string>
+    <string name="settings_group_about">О приложении</string>
+    <string name="noir_theme_hint">Тёмная тема для всего интерфейса</string>
+    <string name="icon_pack_title">Набор иконок</string>
+    <string name="icon_pack_hint">Переключи, чтобы сравнить варианты (навигация и кнопки)</string>
+    <string name="icon_pack_tabler">Tabler Icons (outline, MIT)</string>
+    <string name="icon_pack_lucide">Lucide Icons (outline, ISC)</string>
+    <string name="icon_pack_phosphor">Phosphor Icons (outline, MIT)</string>
     <string name="app_name">HaliGali</string>
     <string name="app_name_short">HG</string>
     <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>

@@ -1,23 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/screen_bg">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
-                android:src="@drawable/ic_back" android:background="@null" android:contentDescription="@string/back"/>
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_settings"
-                android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold"/>
-        </LinearLayout>
-        <TextView android:id="@+id/me" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
-            android:textColor="@color/text_secondary" android:textSize="13sp"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="12dp"/>
-        <!-- Noir -->
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="14dp">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/noir_theme" android:textColor="@color/text_primary" android:textSize="15sp"/>
-            <androidx.appcompat.widget.SwitchCompat android:id="@+id/noirSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-        </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
-            android:textColor="@color/text_tertiary" android:textSize="12sp"
-            android:text="XMPP + OMEMO (XEP-0384). Встроенный сервер. Сообщения end-to-end."/>
-        <include layout="@layout/island"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="12dp">
+        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_back" android:background="@null" android:contentDescription="@string/back"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_settings"
+            android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold"/>
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+
+            <!-- Group: Account -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/settings_group_account" android:textColor="@color/messenger_blue"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <TextView android:id="@+id/me" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:textColor="@color/text_secondary" android:textSize="13sp"/>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
+
+            <!-- Group: Design -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/settings_group_design" android:textColor="@color/messenger_blue"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/noirSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                android:text="@string/icon_pack_title" android:textColor="@color/text_primary" android:textSize="15sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/icon_pack_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+
+            <RadioGroup android:id="@+id/iconPackGroup" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
+                <RadioButton android:id="@+id/iconPackTabler" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/icon_pack_tabler" android:textColor="@color/text_primary" android:padding="6dp"/>
+                <RadioButton android:id="@+id/iconPackLucide" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/icon_pack_lucide" android:textColor="@color/text_primary" android:padding="6dp"/>
+                <RadioButton android:id="@+id/iconPackPhosphor" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/icon_pack_phosphor" android:textColor="@color/text_primary" android:padding="6dp"/>
+            </RadioGroup>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
+
+            <!-- Group: About -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/settings_group_about" android:textColor="@color/messenger_blue"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:textColor="@color/text_tertiary" android:textSize="12sp"
+                android:text="XMPP + OMEMO (XEP-0384). Встроенный сервер. Сообщения end-to-end."/>
+        </LinearLayout>
+    </ScrollView>
+
+    <include layout="@layout/island"/>
+</LinearLayout>

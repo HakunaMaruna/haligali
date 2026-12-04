@@ -30,6 +30,7 @@ public class StorefrontActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_storefront);
+        com.haligali.messenger.util.IconPack.applyToActivity(this);
 
         String jid = getIntent().getStringExtra(EXTRA_SHOP_JID);
         shop = ShopSampleData.shopByJid(jid != null ? jid : ShopSampleData.DEMO_SHOP_JID);

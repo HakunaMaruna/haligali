@@ -32,6 +32,7 @@ public class CartActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_cart);
+        com.haligali.messenger.util.IconPack.applyToActivity(this);
 
         items = findViewById(R.id.items);
         total = findViewById(R.id.total);
