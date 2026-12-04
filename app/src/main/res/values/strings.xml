@@ -24,6 +24,7 @@
     <string name="attach_photo">Фото</string>
     <string name="attach_document">Документ</string>
     <string name="attach_video_file">Видео</string>
+    <string name="photo_sent_demo">Фото добавлено (демо, локально)</string>
     <string name="app_name">HaliGali</string>
     <string name="app_name_short">HG</string>
     <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>

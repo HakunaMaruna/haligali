@@ -169,6 +169,7 @@ public final class ChatStore {
                     o.put("text", m.text);
                     o.put("enc", m.encrypted);
                     o.put("ts", m.timestamp);
+                    if (m.imageUri != null) o.put("img", m.imageUri);
                     arr.put(o);
                 }
                 th.put(e.getKey(), arr);
@@ -217,6 +218,8 @@ public final class ChatStore {
                             m.text = o.optString("text", "");
                             m.encrypted = o.optBoolean("enc", false);
                             m.timestamp = o.optLong("ts", 0L);
+                            m.imageUri = o.optString("img", null);
+                            if (m.imageUri != null && m.imageUri.isEmpty()) m.imageUri = null;
                             list.add(m);
                         }
                     }

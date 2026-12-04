@@ -1,6 +1,10 @@
 package com.haligali.messenger.ui;
 
 import android.os.Bundle;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.activity.result.ActivityResultLauncher;
+import android.net.Uri;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -44,6 +48,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private EditText input;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
+    private final ActivityResultLauncher<String> pickImage =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> { if (uri != null) onImagePicked(uri); });
+
     private ChatKitUser self;
     private ChatKitUser other;
 
@@ -71,9 +78,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         other = new ChatKitUser(peer, XmppManager.displayName(peer), null);
 
         MessagesList messagesList = findViewById(R.id.messagesList);
-        // No avatars in this demo; provide a no-op ImageLoader.
         ImageLoader imageLoader = new ImageLoader() {
-            @Override public void loadImage(ImageView imageView, String url, Object payload) {}
+            @Override public void loadImage(ImageView imageView, String url, Object payload) {
+                if (url == null) return;
+                try {
+                    imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    imageView.setAdjustViewBounds(true);
+                    imageView.setPadding(2,2,2,2);
+                    imageView.setBackgroundResource(R.drawable.bg_image_frame);
+                    imageView.setImageURI(Uri.parse(url));
+                } catch (Throwable ignored) {}
+            }
         };
         adapter = new MessagesListAdapter<>(selfId, imageLoader);
         messagesList.setAdapter(adapter);
@@ -128,11 +143,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         new AlertDialog.Builder(this)
                 .setTitle(R.string.attach)
                 .setItems(items, (d, which) -> {
-                    String label = items[which];
-                    Toast.makeText(this, label + " (демо)", Toast.LENGTH_SHORT).show();
+                    if (which == 0) {
+                        pickImage.launch("image/*");
+                    } else {
+                        String label = items[which];
+                        Toast.makeText(this, label + " (демо)", Toast.LENGTH_SHORT).show();
+                    }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void onImagePicked(Uri uri) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+        Msg m = new Msg(peer, true, "", false);
+        m.imageUri = uri.toString();
+        ChatStore.addMessage(m);
+        Toast.makeText(this, R.string.photo_sent_demo, Toast.LENGTH_SHORT).show();
+        refresh();
     }
 
     private void showEmojiPicker() {
@@ -169,7 +197,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         List<ChatKitMessage> list = new ArrayList<>();
         for (Msg m : msgs) {
             ChatKitUser user = m.outgoing ? self : other;
-            list.add(new ChatKitMessage(m.id, m.text, user, new Date(m.timestamp)));
+            list.add(new ChatKitMessage(m.id, m.text, user, new Date(m.timestamp), m.imageUri));
         }
         adapter.clear();
         adapter.addToEnd(list, true);

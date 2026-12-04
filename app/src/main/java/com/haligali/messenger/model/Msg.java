@@ -8,6 +8,7 @@ public class Msg {
     public String text;      // decrypted, human-readable body
     public boolean encrypted;
     public long timestamp;
+    public String imageUri; // local content:// or file:// uri
 
     public Msg() {}
 
