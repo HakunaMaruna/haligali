@@ -530,7 +530,7 @@ public class XmppManager {
                 body = text;
                 encrypted = false;
             }
-            String stanzaId = org.jivesoftware.smack.packet.StanzaIdUtil.newStanzaId();
+            String stanzaId = java.util.UUID.randomUUID().toString();
             try {
                 Message msg = c.getStanzaFactory().buildMessageStanza()
                         .to(JidCreate.entityBareFrom(peer))
