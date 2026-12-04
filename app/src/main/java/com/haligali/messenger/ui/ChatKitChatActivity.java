@@ -82,11 +82,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void loadImage(ImageView imageView, String url, Object payload) {
                 if (url == null) return;
                 try {
-                    imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    float d = getResources().getDisplayMetrics().density;
+                    int pad = (int) (3 * d);
                     imageView.setAdjustViewBounds(true);
-                    imageView.setPadding(2,2,2,2);
+                    imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    imageView.setPadding(pad, pad, pad, pad);
                     imageView.setBackgroundResource(R.drawable.bg_image_frame);
+                    imageView.setMaxWidth((int) (280 * d));
+                    imageView.setMaxHeight((int) (420 * d));
+                    imageView.setMinimumWidth((int) (160 * d));
+                    imageView.setCropToPadding(true);
                     imageView.setImageURI(Uri.parse(url));
+                    // ensure view wraps image bounds so frame matches photo
+                    android.view.ViewGroup.LayoutParams lp = imageView.getLayoutParams();
+                    if (lp != null) { lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT; lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT; imageView.setLayoutParams(lp); }
                 } catch (Throwable ignored) {}
             }
         };
