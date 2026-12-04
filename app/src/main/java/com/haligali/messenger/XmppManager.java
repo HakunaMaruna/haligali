@@ -366,6 +366,15 @@ public class XmppManager {
             org.jivesoftware.smackx.carbons.CarbonManager cm = org.jivesoftware.smackx.carbons.CarbonManager.getInstanceFor(connection);
             cm.setCarbonsEnabled(true);
         } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smackx.receipts.DeliveryReceiptManager drm = org.jivesoftware.smackx.receipts.DeliveryReceiptManager.getInstanceFor(connection);
+            drm.autoAddDeliveryReceiptRequests();
+            drm.addReceiptReceivedListener((fromJid, toJid, receiptId, receipt) -> {
+                try {
+                    android.util.Log.i("HaliGaliXMPP", "Delivery receipt from " + fromJid + " for " + receiptId);
+                } catch (Throwable ignored) {}
+            });
+        } catch (Throwable ignored) {}
     }
 
     private void setupOmemo(AbstractXMPPConnection connection) {
@@ -525,6 +534,7 @@ public class XmppManager {
                         .ofType(Message.Type.chat)
                         .setBody(body)
                         .build();
+                try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 c.sendStanza(msg);
             } catch (Throwable t) {
                 emitError(describe(t));
