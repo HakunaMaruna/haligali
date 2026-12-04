@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tabler Icons (MIT) - news outline, 24x24 -->
+<!-- Lucide Icons (ISC) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16 6h3a1 1 0 0 1 1 1v11a2 2 0 0 1 -4 0v-13a1 1 0 0 0 -1 -1h-10a1 1 0 0 0 -1 1v12a3 3 0 0 0 3 3h11"/>
-    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8 8l4 0"/>
-    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8 12l4 0"/>
-    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8 16l4 0"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15 18h-5"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18 14h-8"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M 11.0,6.0 H 17.0 A 1.0,1.0 0 0 1 18.0,7.0 V 9.0 A 1.0,1.0 0 0 1 17.0,10.0 H 11.0 A 1.0,1.0 0 0 1 10.0,9.0 V 7.0 A 1.0,1.0 0 0 1 11.0,6.0 Z"/>
 </vector>

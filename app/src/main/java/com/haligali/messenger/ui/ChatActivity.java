@@ -67,12 +67,23 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
         messages.setAdapter(adapter);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
-        findViewById(R.id.send).setOnClickListener(v -> send());
-        findViewById(R.id.attach).setOnClickListener(v -> toast("Вложения — в полной версии (фото/файлы по XMPP)"));
-        findViewById(R.id.mic).setOnClickListener(v -> toast("Голосовые сообщения — в полной версии"));
+        android.widget.ImageButton sendBtn = findViewById(R.id.send);
+        updateSendIcon(sendBtn);
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) { updateSendIcon(sendBtn); }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        sendBtn.setOnClickListener(v -> {
+            if (!input.getText().toString().trim().isEmpty()) send();
+            else toast(getString(R.string.voice_demo));
+        });
+        View attach = findViewById(R.id.attach);
+        if (attach != null) attach.setOnClickListener(v -> showAttachMenu());
         findViewById(R.id.video).setOnClickListener(v -> toast("Видеосвязь — в полной версии"));
         findViewById(R.id.phone).setOnClickListener(v -> toast("Аудиосвязь — в полной версии"));
-        findViewById(R.id.emoji).setOnClickListener(v -> insert("🙂"));
+        View emoji = findViewById(R.id.emoji);
+        if (emoji != null) emoji.setOnClickListener(v -> showEmojiPicker());
 
         View shopBtn = findViewById(R.id.shop);
         shopBtn.setVisibility(isShop() ? View.VISIBLE : View.GONE);
@@ -139,6 +150,29 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
     @Override public void onStoreChanged() { ui.post(this::refresh); }
 
+
+    private void updateSendIcon(android.widget.ImageButton btn) {
+        if (btn == null || input == null) return;
+        boolean hasText = !input.getText().toString().trim().isEmpty();
+        btn.setImageResource(hasText ? R.drawable.ic_send : R.drawable.ic_mic);
+    }
+
+    private void showAttachMenu() {
+        String[] items = new String[]{getString(R.string.attach_photo), getString(R.string.attach_document), getString(R.string.attach_video_file)};
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.attach)
+                .setItems(items, (d, which) -> toast(items[which] + " (демо)"))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showEmojiPicker() {
+        String[] emojis = new String[]{"😀","😂","😍","👍","🔥","🎉","😮","😢","🙏","❤️"};
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.emoji)
+                .setItems(emojis, (d, which) -> insert(emojis[which]))
+                .show();
+    }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 
     // ---- bubble adapter (programmatic, Messenger style) ----

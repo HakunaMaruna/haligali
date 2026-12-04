@@ -3,9 +3,15 @@ package com.haligali.messenger.ui;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -66,7 +72,32 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         messagesList.setAdapter(adapter);
 
         input = findViewById(R.id.input);
-        findViewById(R.id.send).setOnClickListener(v -> send());
+        ImageButton sendBtn = findViewById(R.id.send);
+        ImageButton attachBtn = findViewById(R.id.attach);
+        ImageButton emojiBtn = findViewById(R.id.emoji);
+
+        // Toggle send/mic icon based on text (empty = mic/voice, text = send)
+        updateSendIcon(sendBtn);
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { updateSendIcon(sendBtn); }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        sendBtn.setOnClickListener(v -> {
+            String text = input.getText().toString().trim();
+            if (!text.isEmpty()) {
+                send();
+            } else {
+                // voice message (demo) / toggle
+                Toast.makeText(this, R.string.voice_demo, Toast.LENGTH_SHORT).show();
+            }
+        });
+        // quick tap on send icon when it shows send also works as send; long/quick toggle feel:
+        // when empty it's mic; when user types it becomes send automatically.
+
+        if (attachBtn != null) attachBtn.setOnClickListener(v -> showAttachMenu());
+        if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
 
         ChatStore.ensureThread(peer, title);
     }
@@ -76,6 +107,37 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (text.isEmpty()) return;
         xmpp.sendMessage(peer, text);
         input.setText("");
+    }
+
+    private void updateSendIcon(ImageButton btn) {
+        if (btn == null || input == null) return;
+        boolean hasText = !input.getText().toString().trim().isEmpty();
+        btn.setImageResource(hasText ? R.drawable.ic_send : R.drawable.ic_mic);
+        btn.setContentDescription(getString(hasText ? R.string.send : R.string.voice_message));
+    }
+
+    private void showAttachMenu() {
+        String[] items = new String[]{getString(R.string.attach_photo), getString(R.string.attach_document), getString(R.string.attach_video_file)};
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.attach)
+                .setItems(items, (d, which) -> {
+                    String label = items[which];
+                    Toast.makeText(this, label + " (демо)", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showEmojiPicker() {
+        String[] emojis = new String[]{"😀","😂","😍","👍","🔥","🎉","😮","😢","🙏","❤️"};
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.emoji)
+                .setItems(emojis, (d, which) -> {
+                    int start = Math.max(input.getSelectionStart(), 0);
+                    int end = Math.max(input.getSelectionEnd(), 0);
+                    input.getText().replace(Math.min(start, end), Math.max(start, end), emojis[which]);
+                })
+                .show();
     }
 
     @Override protected void onResume() {

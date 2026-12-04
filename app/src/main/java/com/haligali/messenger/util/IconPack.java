@@ -17,7 +17,7 @@ public final class IconPack {
     private IconPack() {}
 
     public static String get(Context ctx) {
-        return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, TABLER);
+        return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, LUCIDE);
     }
 
     public static void set(Context ctx, String pack) {

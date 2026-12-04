@@ -18,6 +18,12 @@
     <string name="icon_pack_tabler">Tabler Icons (outline, MIT)</string>
     <string name="icon_pack_lucide">Lucide Icons (outline, ISC)</string>
     <string name="icon_pack_phosphor">Phosphor Icons (outline, MIT)</string>
+    <string name="emoji">Смайлики</string>
+    <string name="voice_message">Голосовое сообщение</string>
+    <string name="voice_demo">Голосовое сообщение (демо): удерживайте для записи</string>
+    <string name="attach_photo">Фото</string>
+    <string name="attach_document">Документ</string>
+    <string name="attach_video_file">Видео</string>
     <string name="app_name">HaliGali</string>
     <string name="app_name_short">HG</string>
     <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>

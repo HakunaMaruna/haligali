@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:padding="8dp" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/bg_input" android:paddingStart="4dp" android:paddingEnd="4dp"
+        android:minHeight="44dp">
+
+        <ImageButton android:id="@+id/emoji" android:layout_width="40dp" android:layout_height="40dp"
+            android:src="@drawable/ic_emoji" android:background="@null"
+            android:contentDescription="@string/emoji" android:padding="8dp" android:scaleType="centerInside"/>
+
+        <EditText android:id="@+id/input" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:hint="@string/type_message" android:background="@null" android:paddingTop="10dp" android:paddingBottom="10dp"
+            android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+            android:textSize="15sp" android:maxLines="5"
+            android:inputType="textCapSentences|textMultiLine" android:autofillHints=""/>
+
+        <ImageButton android:id="@+id/attach" android:layout_width="40dp" android:layout_height="40dp"
+            android:src="@drawable/ic_attach" android:background="@null"
+            android:contentDescription="@string/attach" android:padding="8dp" android:scaleType="centerInside"/>
+
+        <ImageButton android:id="@+id/send" android:layout_width="40dp" android:layout_height="40dp"
+            android:src="@drawable/ic_mic" android:background="@null"
+            android:contentDescription="@string/send" android:padding="8dp" android:scaleType="centerInside"/>
+    </LinearLayout>
+</LinearLayout>

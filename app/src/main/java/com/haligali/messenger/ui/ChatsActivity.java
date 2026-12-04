@@ -155,17 +155,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
             if (tag == null) return;
-            int color; String label; int bg;
+            String label; int bg;
             com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
             switch (t) {
-                case SHOP:    label = getString(R.string.tag_shop);    color = R.color.tag_shop;    bg = R.drawable.tag_shop;    break;
-                case GROUP:   label = getString(R.string.tag_group);   color = R.color.tag_group;   bg = R.drawable.tag_group;   break;
-                case CHANNEL: label = getString(R.string.tag_channel); color = R.color.tag_channel; bg = R.drawable.tag_channel; break;
+                case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
+                case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
+                case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
                 case DIRECT:
-                default:      label = getString(R.string.tag_chat);    color = R.color.tag_chat;    bg = R.drawable.tag_chat;    break;
+                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
             }
             tag.setText(label);
-            tag.setTextColor(getResources().getColor(color, null));
+            tag.setTextColor(getResources().getColor(R.color.white, null));
             tag.setBackgroundResource(bg);
             tag.setVisibility(View.VISIBLE);
         }
