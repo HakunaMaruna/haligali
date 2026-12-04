@@ -57,8 +57,8 @@ public class ChatActivity extends Activity implements XmppManager.XmppListener, 
         TextView titleView = findViewById(R.id.title);
         TextView avatar = findViewById(R.id.avatar);
         TextView secStatus = findViewById(R.id.secStatus);
-        titleView.setText(title);
-        avatar.setText(isShop() ? "🛍" : (title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault())));
+        titleView.setText(XmppManager.displayName(title));
+        avatar.setText(isShop() ? "🛍" : (title.isEmpty() ? "?" : XmppManager.displayName(title).substring(0, 1).toUpperCase(Locale.getDefault())));
         updateSecStatus(secStatus);
 
         messages = findViewById(R.id.messages);
@@ -167,7 +167,7 @@ public class ChatActivity extends Activity implements XmppManager.XmppListener, 
 
             TextView body = new TextView(ctx);
             body.setText(m.text);
-            body.setTextColor(m.outgoing ? Color.WHITE : Color.BLACK);
+            body.setTextColor(m.outgoing ? Color.WHITE : ctx.getColor(R.color.text_primary));
             body.setTextSize(15);
             body.setMaxWidth((int)(260*d));
             bubble.addView(body);
@@ -187,7 +187,7 @@ public class ChatActivity extends Activity implements XmppManager.XmppListener, 
             TextView time = new TextView(ctx);
             time.setText(timeFmt.format(new Date(m.timestamp)));
             time.setTextSize(9);
-            time.setTextColor(m.outgoing ? Color.argb(180,255,255,255) : Color.GRAY);
+            time.setTextColor(m.outgoing ? Color.argb(180,255,255,255) : ctx.getColor(R.color.text_secondary));
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tlp.setMargins((int)(4*d), 0, 0, 0);

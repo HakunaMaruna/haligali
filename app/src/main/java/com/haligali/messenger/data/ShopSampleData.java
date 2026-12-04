@@ -8,7 +8,7 @@ import java.util.List;
 /** Built-in demo storefront(s) so the shop feature is usable without any backend. */
 public final class ShopSampleData {
 
-    public static final String DEMO_SHOP_JID = "shop@haligali.local";
+    public static final String DEMO_SHOP_JID = "shop@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
     public static final String DEMO_SHOP_NAME = "HaliGali Маркет";
 
     public static List<Shop> demoShops() {

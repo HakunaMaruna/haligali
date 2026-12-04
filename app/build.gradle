@@ -19,6 +19,16 @@ android {
         // multidex not needed at minSdk 26
     }
 
+    flavorDimensions "design"
+    productFlavors {
+        messenger { dimension "design" }
+        alt {
+            dimension "design"
+            applicationIdSuffix ".alt"
+            versionNameSuffix "-alt"
+        }
+    }
+
     buildTypes {
         debug {
             minifyEnabled false

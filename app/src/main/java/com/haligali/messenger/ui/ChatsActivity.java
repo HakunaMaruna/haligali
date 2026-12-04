@@ -81,12 +81,14 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
                 .setTitle(R.string.new_chat)
                 .setView(input)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String jid = input.getText().toString().trim();
-                    if (jid.isEmpty()) return;
-                    ChatStore.ensureThread(jid, jid);
+                    String raw = input.getText().toString().trim();
+                    if (raw.isEmpty()) return;
+                    String jid = XmppManager.get(this).normalizeJid(raw);
+                    String title = XmppManager.displayName(jid);
+                    ChatStore.ensureThread(jid, title);
                     Intent i = new Intent(this, ChatActivity.class);
                     i.putExtra(ChatActivity.EXTRA_PEER, jid);
-                    i.putExtra(ChatActivity.EXTRA_TITLE, jid);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, title);
                     startActivity(i);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -98,7 +100,7 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
         XmppManager.get(this).addListener(this);
         ChatStore.add(this);
         XmppManager x = XmppManager.get(this);
-        me.setText(getString(R.string.my_jid, x.ownBareJid()));
+        me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         refresh();
     }
 
@@ -119,7 +121,7 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
     }
 
     // ---- XmppListener ----
-    @Override public void onConnected(String ownBareJid) { ui.post(() -> { me.setText(getString(R.string.my_jid, ownBareJid)); }); }
+    @Override public void onConnected(String ownBareJid) { ui.post(() -> { me.setText(getString(R.string.my_jid, XmppManager.displayName(ownBareJid))); }); }
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
@@ -138,9 +140,9 @@ public class ChatsActivity extends Activity implements XmppManager.XmppListener,
             TextView time = convertView.findViewById(R.id.time);
             ImageView lock = convertView.findViewById(R.id.lock);
 
-            String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : c.title.substring(0, 1).toUpperCase(Locale.getDefault()));
+            String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
-            title.setText(c.title);
+            title.setText(XmppManager.displayName(c.title.isEmpty()?c.peer:c.title));
             preview.setText(c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' '));
             time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);

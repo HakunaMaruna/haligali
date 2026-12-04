@@ -11,11 +11,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.haligali.messenger.R;
+import com.haligali.messenger.XmppDefaults;
 import com.haligali.messenger.XmppManager;
 
 public class RegisterActivity extends Activity {
 
-    private EditText server, host, port, username, password, password2;
+    private EditText username, password, password2;
     private Button register;
     private TextView status;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -25,56 +26,49 @@ public class RegisterActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register);
 
-        server = findViewById(R.id.server);
-        host = findViewById(R.id.host);
-        port = findViewById(R.id.port);
         username = findViewById(R.id.username);
         password = findViewById(R.id.password);
         password2 = findViewById(R.id.password2);
         register = findViewById(R.id.register);
         status = findViewById(R.id.status);
+        TextView serverNotice = findViewById(R.id.serverNotice);
 
-        server.setText(getIntent().getStringExtra("server"));
-        host.setText(getIntent().getStringExtra("host"));
-        String p = getIntent().getStringExtra("port");
-        if (p != null && !p.isEmpty()) port.setText(p);
+        serverNotice.setText("Встроенный сервер: " + XmppDefaults.XMPP_DOMAIN + ". JID = логин@" + XmppDefaults.XMPP_DOMAIN + ".");
 
         register.setOnClickListener(v -> doRegister());
     }
 
     private void doRegister() {
-        String domain = server.getText().toString().trim();
-        String hostName = host.getText().toString().trim();
-        String user = username.getText().toString().trim();
+        String user = stripDomain(username.getText().toString().trim());
         String pass = password.getText().toString();
         String pass2 = password2.getText().toString();
-        int p;
-        try { p = Integer.parseInt(port.getText().toString().trim()); } catch (Exception e) { p = 5222; }
 
-        if (domain.isEmpty()) domain = hostName;
-        if (hostName.isEmpty()) hostName = domain;
-
-        if (domain.isEmpty() || user.isEmpty() || pass.isEmpty()) { toast(getString(R.string.err_fields)); return; }
+        if (user.isEmpty() || pass.isEmpty()) { toast(getString(R.string.err_fields)); return; }
         if (!pass.equals(pass2)) { toast(getString(R.string.err_password_match)); return; }
 
         register.setEnabled(false);
         status.setText(getString(R.string.working));
 
-        XmppManager.get(this).register(hostName, p, domain, user, pass, "haligali-android",
-                (ok, error) -> ui.post(() -> {
-                    register.setEnabled(true);
-                    if (ok) {
-                        Intent i = new Intent(this, ChatsActivity.class);
-                        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                        startActivity(i);
-                        finish();
-                    } else {
-                        String msg = "XEP-0077".equals(error)
-                                ? getString(R.string.err_no_server_reg)
-                                : getString(R.string.err_register, error == null ? "?" : error);
-                        status.setText(msg);
-                    }
-                }));
+        // built-in server; user creates only the part before '@'
+        XmppManager.get(this).register(user, pass, (ok, error) -> ui.post(() -> {
+            register.setEnabled(true);
+            if (ok) {
+                Intent i = new Intent(this, ChatsActivity.class);
+                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(i);
+                finish();
+            } else {
+                String msg = "XEP-0077".equals(error)
+                        ? getString(R.string.err_no_server_reg)
+                        : getString(R.string.err_register, error == null ? "?" : error);
+                status.setText(msg);
+            }
+        }));
+    }
+
+    private static String stripDomain(String s) {
+        int at = s.indexOf('@');
+        return at >= 0 ? s.substring(0, at) : s;
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }

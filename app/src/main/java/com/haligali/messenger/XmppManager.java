@@ -69,6 +69,10 @@ public class XmppManager {
 
     private XmppManager(Context ctx) {
         this.ctx = ctx;
+        this.domain = XmppDefaults.XMPP_DOMAIN;
+        this.host = XmppDefaults.XMPP_HOST;
+        this.port = XmppDefaults.XMPP_PORT;
+        this.resource = XmppDefaults.RESOURCE;
         this.prefs = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE);
         this.keyPrefs = ctx.getSharedPreferences("haligali_keys", Context.MODE_PRIVATE);
         loadOrCreateOwnKey();
@@ -137,9 +141,42 @@ public class XmppManager {
 
     public boolean isConnected() { return conn != null && conn.isConnected() && conn.isAuthenticated(); }
 
+    /** Localpart (before '@') of our own JID. */
+    public String ownLocalpart() { return localpart(ownBareJid(), domain); }
+
+    /** Display name for a JID: just the localpart (domain hidden). */
+    public static String displayName(String jid) {
+        if (jid == null) return "";
+        String b = bare(jid);
+        int at = b.indexOf('@');
+        return at >= 0 ? b.substring(0, at) : b;
+    }
+
+    /** Resolve a user-typed contact: 'name' -> name@domain; keep full JIDs. */
+    public String normalizeJid(String input) {
+        if (input == null) return "";
+        String s = input.trim();
+        int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
+        if (s.isEmpty()) return s;
+        if (s.indexOf('@') >= 0) return bare(s);
+        return s + "@" + domain;
+    }
+
     // ---------------- connection ----------------
 
     public interface Result { void onResult(boolean ok, String error); }
+
+    /** Connect + login on the built-in server. User supplies only the login (before '@'). */
+    public void connectAndLogin(String localpart, String password, Result result) {
+        connectAndLogin(XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
+                localpart, password, XmppDefaults.RESOURCE, result);
+    }
+
+    /** In-band registration (XEP-0077) + login on the built-in server. User supplies only the login. */
+    public void register(String localpart, String password, Result result) {
+        register(XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
+                localpart, password, XmppDefaults.RESOURCE, result);
+    }
 
     /** Connect + login. Runs async; result delivered on a background thread. */
     public void connectAndLogin(final String host, final int port, final String domain,
