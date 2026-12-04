@@ -52,14 +52,11 @@ public class HomeActivity extends AppCompatActivity {
         ImageView logo = findViewById(R.id.logo);
         View halo = findViewById(R.id.halo);
 
-        ObjectAnimator rotate = ObjectAnimator.ofFloat(logo, "rotation", 0f, 360f);
-        rotate.setDuration(9000);
-        rotate.setRepeatCount(ValueAnimator.INFINITE);
-        rotate.setInterpolator(new LinearInterpolator());
-
-        ObjectAnimator pulseX = ObjectAnimator.ofFloat(logo, "scaleX", 1f, 1.06f, 1f);
-        ObjectAnimator pulseY = ObjectAnimator.ofFloat(logo, "scaleY", 1f, 1.06f, 1f);
-        pulseX.setDuration(1800); pulseY.setDuration(1800);
+        // "HG Pulse" concept: the HG monogram breathes + a glowing halo,
+        // no full rotation. Lightweight property animation only.
+        ObjectAnimator pulseX = ObjectAnimator.ofFloat(logo, "scaleX", 1f, 1.07f, 1f);
+        ObjectAnimator pulseY = ObjectAnimator.ofFloat(logo, "scaleY", 1f, 1.07f, 1f);
+        pulseX.setDuration(1600); pulseY.setDuration(1600);
         pulseX.setRepeatCount(ValueAnimator.INFINITE); pulseY.setRepeatCount(ValueAnimator.INFINITE);
 
         ObjectAnimator haloAlpha = ObjectAnimator.ofFloat(halo, "alpha", 0.18f, 0.45f, 0.18f);
@@ -72,7 +69,7 @@ public class HomeActivity extends AppCompatActivity {
         haloScaleX.setRepeatCount(ValueAnimator.INFINITE); haloScaleY.setRepeatCount(ValueAnimator.INFINITE);
 
         animation = new AnimatorSet();
-        animation.playTogether(rotate, pulseX, pulseY, haloAlpha, haloScaleX, haloScaleY);
+        animation.playTogether(pulseX, pulseY, haloAlpha, haloScaleX, haloScaleY);
         animation.start();
     }
 

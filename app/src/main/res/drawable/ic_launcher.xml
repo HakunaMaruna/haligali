@@ -1,9 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- HG monogram app icon (not a Messenger clone). Concept name: "HG". -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0084FF" android:pathData="M0,0h108v108h-108z" />
-    <!-- speech bubble -->
+
+    <!-- squircle background: unique teal -> we use solid accent + slight inset ring -->
+    <path android:fillColor="#0A1F1A"
+        android:pathData="M24,0 L84,0 A24,24 0,0 1,108 24 L108,84 A24,24 0,0 1,84 108 L24,108 A24,24 0,0 1,0 84 L0,24 A24,24 0,0 1,24 0 Z"/>
+
+    <path android:fillColor="#0ABF9C" android:strokeColor="#0ABF9C" android:strokeWidth="0"
+        android:pathData="M27,3 L81,3 A24,24 0,0 1,105 27 L105,81 A24,24 0,0 1,81 105 L27,105 A24,24 0,0 1,3 81 L3,27 A24,24 0,0 1,27 3 Z"/>
+
+    <!-- ===== letter H (white) ===== -->
     <path android:fillColor="#FFFFFF"
-        android:pathData="M54,24C36,24 21,37.4 21,54c0,9.2 4.3,17.4 11.2,23 -0.5,4.2 -2.1,8.2 -4.6,11.6 5.2,-1.2 9.8,-3.4 13.5,-6.2 3.4,0.9 7,1.4 10.9,1.4C72,84.8 87,71.4 87,54S72,24 54,24zM49,62 L49,46 L66,54 L49,62z" />
+        android:pathData="M20,30 h6 v18 h4 v-18 h6 v46 h-6 v-20 h-4 v20 h-6 z"/>
+    <!-- H crossbar -->
+    <path android:fillColor="#FFFFFF" android:pathData="M26,50 h8 v5 h-8 z"/>
+
+    <!-- ===== letter G (white) ===== -->
+    <!-- outer arc (open on the right) -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M88,30 A22,22 0,1,0 88,78 L88,72 A16,16 0,1,1 88,36 Z"/>
+    <!-- G spur -->
+    <path android:fillColor="#FFFFFF" android:pathData="M66,49 L66,55 L92,55 L92,49 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M86,52 L86,62 L92,62 L92,52 Z"/>
+
+    <!-- tiny "conversation pulse" dot, accent on dark corner -->
+    <path android:fillColor="#FFFFFF" android:pathData="M84.8,84 m-3.2,0 a3.2,3.2 0,1,0 6.4,0 a3.2,3.2 0,1,0 -6.4,0"/>
+    <path android:fillColor="#0ABF9C" android:pathData="M84.8,84 m-1.4,0 a1.4,1.4 0,1,0 2.8,0 a1.4,1.4 0,1,0 -2.8,0"/>
 </vector>
