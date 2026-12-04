@@ -203,6 +203,7 @@ public class XmppManager {
                 registerSelfKey();
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
+                syncMam(connection);
                 if (result != null) result.onResult(true, null);
             } catch (Throwable t) {
                 String msg = describe(t);
@@ -245,6 +246,7 @@ public class XmppManager {
                 registerSelfKey();
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
+                syncMam(connection);
                 if (result != null) result.onResult(true, null);
             } catch (Throwable t) {
                 String msg = describe(t);
@@ -296,6 +298,23 @@ public class XmppManager {
     };
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
+    private void syncMam(AbstractXMPPConnection connection) {
+        new Thread(() -> {
+            try {
+                org.jivesoftware.smackx.mam.MamManager mam = org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
+                if (!mam.isSupported()) return;
+                org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                        .setResultPageSizeTo(50)
+                        .queryLastPage()
+                        .build();
+                org.jivesoftware.smackx.mam.MamManager.MamQuery query = mam.queryArchive(args);
+                for (org.jivesoftware.smack.packet.Message msg : query.getMessages()) {
+                    try { handleIncoming(msg); } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {}
+        }, "xmpp-mam").start();
+    }
+
     private void enableAutoReconnect(AbstractXMPPConnection connection) {
         try {
             org.jivesoftware.smack.ReconnectionManager rm = org.jivesoftware.smack.ReconnectionManager.getInstanceFor(connection);
