@@ -82,6 +82,7 @@ public class XmppManager {
         this.prefs = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE);
         this.keyPrefs = ctx.getSharedPreferences("haligali_keys", Context.MODE_PRIVATE);
         loadOrCreateOwnKey();
+        resetStaleContactKeysOnce();
     }
 
     // ---------------- listeners ----------------
@@ -124,6 +125,24 @@ public class XmppManager {
         }
     }
 
+    /**
+     * Older builds stored their <em>own</em> key under the peer's JID when a carbon copy of a
+     * key announcement came back. Those entries make every incoming message undecryptable, so
+     * drop all stored contact keys once. Our own key pair is kept; peers are re-asked lazily.
+     */
+    private void resetStaleContactKeysOnce() {
+        try {
+            if (keyPrefs.getBoolean("keys_reset_v2", false)) return;
+            SharedPreferences.Editor e = keyPrefs.edit();
+            for (String k : new java.util.ArrayList<>(keyPrefs.getAll().keySet())) {
+                if (k.startsWith("key:")) e.remove(k);
+            }
+            e.putBoolean("keys_reset_v2", true);
+            e.apply();
+            com.haligali.messenger.util.DiagLog.i("KEY", "one-time reset of stored contact keys");
+        } catch (Throwable ignored) {}
+    }
+
     public String ownPublicKeyB64() { return crypto.publicKeyB64(); }
 
     public boolean hasKeyFor(String bareJid) { return keyPrefs.getString("key:" + bareJid, null) != null; }
@@ -133,6 +152,12 @@ public class XmppManager {
     private PublicKey contactPublicKey(String bareJid) {
         String b64 = keyPrefs.getString("key:" + bareJid, null);
         if (b64 == null) return null;
+        if (b64.equals(crypto.publicKeyB64())) {
+            // Corrupted entry from the old carbon-copy bug: this is our own key, not the peer's.
+            com.haligali.messenger.util.DiagLog.w("KEY", "discarding own key stored for " + bareJid);
+            keyPrefs.edit().remove("key:" + bareJid).apply();
+            return null;
+        }
         try { return Crypto.parsePublicKey(b64); } catch (GeneralSecurityException e) { return null; }
     }
 
@@ -800,6 +825,10 @@ public class XmppManager {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
         String body = m.getBody();
+        String preview = body == null ? "null" : (body.length() > 14 ? body.substring(0, 14) : body);
+        com.haligali.messenger.util.DiagLog.i("RECV", "raw from=" + m.getFrom() + " to=" + m.getTo()
+                + " type=" + m.getType() + " id=" + (stableId != null ? stableId : m.getStanzaId())
+                + " body=" + preview);
         if (body == null || body.isEmpty()) return;
         Jid from = m.getFrom();
         Jid to = m.getTo();
@@ -846,7 +875,9 @@ public class XmppManager {
                 try {
                     text = crypto.decryptFrom(body, senderKey);
                     encrypted = true;
+                    com.haligali.messenger.util.DiagLog.i("CRYPTO", "decrypted ok peer=" + peer);
                 } catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.w("CRYPTO", "decrypt failed peer=" + peer + ": " + e);
                     // Stale/foreign key (e.g. peer reinstalled): re-announce ours so the
                     // next message can be decrypted with a fresh shared secret.
                     announceKey(peer);
