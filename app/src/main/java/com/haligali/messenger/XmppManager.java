@@ -980,7 +980,7 @@ public class XmppManager {
         Message m = (Message) stanza;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
         try {
-            org.jivesoftware.smack.packet.ExtensionElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");
+            org.jivesoftware.smack.packet.XmlElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");
             if (de instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
                 String readId = ((org.jivesoftware.smack.packet.StandardExtensionElement) de).getAttributeValue("id");
                 if (readId != null && !readId.isEmpty()) {
