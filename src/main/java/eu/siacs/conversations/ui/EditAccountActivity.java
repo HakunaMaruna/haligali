@@ -301,7 +301,8 @@ public class EditAccountActivity extends OmemoActivity
                             }
                         }
                     } else {
-                        hostname = null;
+                        hostname = BuildConfig.XMPP_HOST;
+                        numericPort = BuildConfig.XMPP_PORT;
                     }
 
                     if (jid.getLocal() == null) {
@@ -725,7 +726,10 @@ public class EditAccountActivity extends OmemoActivity
         this.binding.hostname.addTextChangedListener(mTextWatcher);
         this.binding.hostname.setOnFocusChangeListener(mEditTextFocusListener);
         this.binding.clearDevices.setOnClickListener(v -> showWipePepDialog());
-        this.binding.port.setText(String.valueOf(Resolver.XMPP_PORT_STARTTLS));
+        this.binding.port.setText(String.valueOf(BuildConfig.XMPP_PORT));
+        this.binding.hostname.setText(BuildConfig.XMPP_HOST);
+        this.binding.accountJidLayout.setHint(getString(R.string.username_hint));
+        this.mUsernameMode = true;
         this.binding.port.addTextChangedListener(mTextWatcher);
         this.binding.saveButton.setOnClickListener(this.mSaveButtonClickListener);
         this.binding.cancelButton.setOnClickListener(this.mCancelButtonClickListener);
@@ -984,7 +988,7 @@ public class EditAccountActivity extends OmemoActivity
         if (mAccount != null && mAccount.getJid().getDomain() != null) {
             return mAccount.getServer();
         } else {
-            return null;
+            return BuildConfig.XMPP_DOMAIN;
         }
     }
 
