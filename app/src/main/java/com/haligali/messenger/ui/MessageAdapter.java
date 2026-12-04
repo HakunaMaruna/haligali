@@ -83,15 +83,91 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bindImage(H h, Msg m) {
         h.image.setVisibility(View.VISIBLE);
+        h.image.setAdjustViewBounds(true);
+        h.image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         String src = m.mediaLocalPath != null ? Uri.fromFile(new File(m.mediaLocalPath)).toString() : m.imageUri;
         if (src != null) {
-            try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+            try {
+                android.graphics.Bitmap bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
+                if (bmp != null) h.image.setImageBitmap(bmp);
+                else h.image.setImageURI(Uri.parse(src));
+            } catch (Throwable t) {
+                try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+            }
         }
         if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷")) {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(m.text);
         }
         h.image.setOnClickListener(v -> open(h, m));
+    }
+
+    private static android.graphics.Bitmap decodeBitmapRespectExif(android.content.Context ctx, String src, int maxPx) {
+        try {
+            Uri uri = Uri.parse(src);
+            // bounds
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            decodeStream(ctx, uri, o);
+            int w = o.outWidth, h = o.outHeight;
+            if (w <= 0 || h <= 0) return null;
+            int sample = 1;
+            while (w / sample > maxPx || h / sample > maxPx) sample *= 2;
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = Math.max(1, sample);
+            o2.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap bmp = decodeStream(ctx, uri, o2);
+            if (bmp == null) return null;
+            int rotation = exifRotation(ctx, uri);
+            if (rotation == 0) return bmp;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(rotation);
+            android.graphics.Bitmap rotated = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (rotated != bmp) bmp.recycle();
+            return rotated;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static android.graphics.Bitmap decodeStream(android.content.Context ctx, Uri uri, android.graphics.BitmapFactory.Options opts) throws Exception {
+        if ("file".equals(uri.getScheme()) || uri.getScheme() == null) {
+            String p = uri.getPath();
+            return android.graphics.BitmapFactory.decodeFile(p, opts);
+        }
+        java.io.InputStream in = ctx.getContentResolver().openInputStream(uri);
+        if (in == null) return null;
+        try { return android.graphics.BitmapFactory.decodeStream(in, null, opts); }
+        finally { try { in.close(); } catch (Throwable ignored) {} }
+    }
+
+    private static int exifRotation(android.content.Context ctx, Uri uri) {
+        try {
+            java.io.InputStream in = null;
+            if ("file".equals(uri.getScheme()) || uri.getScheme() == null) {
+                String p = uri.getPath();
+                if (p == null) return 0;
+                androidx.exifinterface.media.ExifInterface exif = new androidx.exifinterface.media.ExifInterface(p);
+                return exifToDegrees(exif);
+            }
+            in = ctx.getContentResolver().openInputStream(uri);
+            if (in == null) return 0;
+            try {
+                androidx.exifinterface.media.ExifInterface exif = new androidx.exifinterface.media.ExifInterface(in);
+                return exifToDegrees(exif);
+            } finally { try { in.close(); } catch (Throwable ignored) {} }
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static int exifToDegrees(androidx.exifinterface.media.ExifInterface exif) {
+        int o = exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL);
+        if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90) return 90;
+        if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180) return 180;
+        if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270) return 270;
+        return 0;
     }
 
     private void bindFile(H h, Msg m) {

@@ -907,10 +907,11 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.i("CRYPTO", "decrypted ok peer=" + peer);
                 } catch (GeneralSecurityException e) {
                     com.haligali.messenger.util.DiagLog.w("CRYPTO", "decrypt failed peer=" + peer + ": " + e);
-                    // Stale/foreign key (e.g. peer reinstalled): re-announce ours so the
-                    // next message can be decrypted with a fresh shared secret.
-                    announceKey(peer);
-                    text = "⚠️ [не удалось расшифровать сообщение]";
+                    // Stale/foreign key: drop it and force key re-exchange so the next
+                    // message can be decrypted with a fresh shared secret.
+                    keyPrefs.edit().remove("key:" + peer).apply();
+                    announceKey(peer, true);
+                    text = "⚠️ [не удалось расшифровать — нажмите, чтобы обновить ключ]";
                     encrypted = true;
                 }
             } else {
