@@ -504,15 +504,15 @@ public class XmppManager {
             }
             if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
             String peer = bare(toBareJid);
-            // 1) Prefer XEP-0384 OMEMO (real E2EE with forward secrecy)
-            try {
-                if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text)) {
-                    com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, true));
-                    return true;
-                }
-            } catch (Throwable omemoErr) {
-                // OMEMO failed - fall back below
-            }
+            // 1) OMEMO disabled by default for delivery stability (can be re-enabled)
+            // try {
+            //     if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text)) {
+            //         com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, true));
+            //         return true;
+            //     }
+            // } catch (Throwable omemoErr) {
+            //     // OMEMO failed - fall back below
+            // }
             // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
             boolean encrypted = false;
             String body;
