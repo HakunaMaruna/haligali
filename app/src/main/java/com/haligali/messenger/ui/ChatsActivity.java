@@ -35,6 +35,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private ConversationAdapter adapter;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private String searchQuery = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +61,18 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         findViewById(R.id.newChat).setOnClickListener(v -> showNewChatDialog());
 
         com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
+        android.widget.EditText searchBox = findViewById(R.id.search);
+        if (searchBox != null) {
+            searchBox.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    searchQuery = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
+                    refresh();
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
+
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
@@ -120,10 +133,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private void refresh() {
         List<Conversation> convs = ChatStore.conversations();
+        BottomIsland.updateBadges(this);
         adapter.clear();
-        adapter.addAll(convs);
+        java.util.ArrayList<Conversation> filtered = new java.util.ArrayList<>();
+        String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.getDefault());
+        for (Conversation c : convs) {
+            if (q.isEmpty()) { filtered.add(c); continue; }
+            String hay = ((c.title==null?"":c.title) + " " + (c.peer==null?"":c.peer)).toLowerCase(Locale.getDefault());
+            if (hay.contains(q)) filtered.add(c);
+        }
+        if (!q.isEmpty()) {
+            boolean exists = false;
+            for (Conversation c : filtered) { if (c.peer != null && c.peer.toLowerCase(Locale.getDefault()).contains(q)) { exists = true; break; } }
+            if (!exists && q.matches("[a-z0-9._-]{3,}")) {
+                String jid = q.contains("@") ? q : (q + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN);
+                filtered.add(0, new Conversation(jid, q, "Пользователь найден — нажмите, чтобы открыть чат", 0, false, false));
+            }
+        }
+        adapter.addAll(filtered);
         adapter.notifyDataSetChanged();
-        empty.setVisibility(convs.isEmpty() ? View.VISIBLE : View.GONE);
+        empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     // ---- XmppListener ----
