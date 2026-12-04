@@ -377,6 +377,33 @@ public class XmppManager {
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
     }
 
+    private synchronized void ensureConnectedBlocking() {
+        AbstractXMPPConnection c = conn;
+        if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        String pwd = prefs.getString("password", "");
+        String u = prefs.getString("username", "");
+        String h = prefs.getString("host", host);
+        int p = prefs.getInt("port", port);
+        String d = prefs.getString("domain", domain);
+        String r = prefs.getString("resource", resource);
+        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) return;
+        try {
+            disconnectQuietly();
+            XMPPTCPConnection connection = buildConnection(localpart(u, d==null||d.isEmpty()?h:d), pwd);
+            connection.addConnectionListener(connectionListener);
+            connection.connect();
+            connection.login();
+            this.conn = connection;
+            attachMessageListener(connection);
+            enableAutoReconnect(connection);
+            setupOmemo(connection);
+            registerSelfKey();
+            emitConnected(ownBareJid());
+        } catch (Throwable t) {
+            emitError(describe(t));
+        }
+    }
+
     /** Ensure connection is alive (reconnect if needed). Safe to call from UI. */
     public void ensureConnected() {
         AbstractXMPPConnection c = conn;
@@ -402,6 +429,10 @@ public class XmppManager {
     public boolean sendMessage(String toBareJid, String text) {
         try {
             AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                ensureConnectedBlocking();
+                c = conn;
+            }
             if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
             String peer = bare(toBareJid);
             // 1) Prefer XEP-0384 OMEMO (real E2EE with forward secrecy)
