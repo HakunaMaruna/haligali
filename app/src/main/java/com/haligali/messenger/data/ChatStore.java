@@ -19,7 +19,11 @@ public final class ChatStore {
     private static final Map<String, List<Msg>> threads = new HashMap<>();
     private static final Map<String, String> titles = new HashMap<>();
     private static final Map<String, com.haligali.messenger.model.ChatType> types = new HashMap<>();
+    private static final Map<String, Integer> unread = new HashMap<>();
+    private static final Map<String, Boolean> mentions = new HashMap<>();
     private static final List<StoreListener> listeners = new ArrayList<>();
+    private static String activePeer = null;
+    private static String ownLocal = null; // for @mention detection
 
     private ChatStore() {}
 
@@ -36,8 +40,27 @@ public final class ChatStore {
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
         list.add(m);
+        if (!m.outgoing && (activePeer == null || !activePeer.equals(m.peer))) {
+            unread.put(m.peer, unreadCount(m.peer) + 1);
+            if (isMention(m.text)) mentions.put(m.peer, true);
+        }
         notifyChanged();
     }
+
+    public static synchronized void setOwnLocal(String local) { ownLocal = local == null ? null : local.toLowerCase(); }
+
+    private static boolean isMention(String text) {
+        if (text == null || ownLocal == null || ownLocal.isEmpty()) return false;
+        String t = text.toLowerCase();
+        return t.contains("@" + ownLocal) || t.contains("@" + ownLocal + " ");
+    }
+
+    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); } }
+    public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
+    public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); notifyChanged(); }
+    public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
+    public static synchronized boolean hasMention(String peer) { Boolean v = mentions.get(peer); return v != null && v; }
+    public static synchronized int totalUnread() { int n=0; for (Integer v: unread.values()) if (v!=null) n+=v; return n; }
 
     public static synchronized List<Msg> messagesFor(String peer) {
         List<Msg> list = threads.get(peer);

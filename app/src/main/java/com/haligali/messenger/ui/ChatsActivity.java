@@ -58,6 +58,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         findViewById(R.id.newChat).setOnClickListener(v -> showNewChatDialog());
 
+        com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
@@ -102,8 +103,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         XmppManager.get(this).addListener(this);
         ChatStore.add(this);
         XmppManager x = XmppManager.get(this);
+        com.haligali.messenger.data.ChatStore.setOwnLocal(x.ownBareJid() != null ? x.ownBareJid().split("@")[0] : null);
         me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         refresh();
+        BottomIsland.updateBadges(this);
     }
 
     @Override protected void onPause() {
@@ -142,6 +145,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView time = convertView.findViewById(R.id.time);
             ImageView lock = convertView.findViewById(R.id.lock);
             TextView tag = convertView.findViewById(R.id.tag);
+            TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
+            TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
@@ -150,6 +155,16 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
             applyTag(tag, c.type);
+
+            int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
+            boolean mention = com.haligali.messenger.data.ChatStore.hasMention(c.peer);
+            if (unread > 0) {
+                unreadBadge.setVisibility(View.VISIBLE);
+                unreadBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            } else {
+                unreadBadge.setVisibility(View.GONE);
+            }
+            mentionBadge.setVisibility(mention && unread > 0 ? View.VISIBLE : View.GONE);
             return convertView;
         }
 

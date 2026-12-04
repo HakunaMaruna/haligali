@@ -67,4 +67,9 @@ public class WallActivity extends AppCompatActivity {
             return convertView;
         }
     }
+
+    @Override protected void onResume() {
+        super.onResume();
+        BottomIsland.updateBadges(this);
+    }
 }

@@ -74,7 +74,18 @@ public class ShopsActivity extends AppCompatActivity {
             ((TextView) convertView.findViewById(R.id.tagline)).setText(s.tagline);
             ((TextView) convertView.findViewById(R.id.rating)).setText(
                     String.format("★ %.1f · %d отзывов · релевантность %.2f", s.rating, s.reviewCount, s.relevance));
+            int unread = com.haligali.messenger.data.ChatStore.unreadCount(s.jid);
+            TextView ub = convertView.findViewById(R.id.unreadBadge);
+            if (ub != null) {
+                if (unread > 0) { ub.setVisibility(View.VISIBLE); ub.setText(unread > 99 ? "99+" : String.valueOf(unread)); }
+                else ub.setVisibility(View.GONE);
+            }
             return convertView;
         }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        BottomIsland.updateBadges(this);
     }
 }

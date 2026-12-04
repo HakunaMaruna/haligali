@@ -142,6 +142,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     @Override protected void onResume() {
         super.onResume();
+        ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
+        ChatStore.setActivePeer(peer);
+        ChatStore.markRead(peer);
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();
@@ -149,6 +152,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     @Override protected void onPause() {
         super.onPause();
+        ChatStore.clearActivePeer(peer);
         xmpp.removeListener(this);
         ChatStore.remove(this);
     }

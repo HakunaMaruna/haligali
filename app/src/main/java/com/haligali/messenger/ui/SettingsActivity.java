@@ -43,4 +43,9 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.back).setOnClickListener(v -> finish());
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
     }
+
+    @Override protected void onResume() {
+        super.onResume();
+        BottomIsland.updateBadges(this);
+    }
 }
