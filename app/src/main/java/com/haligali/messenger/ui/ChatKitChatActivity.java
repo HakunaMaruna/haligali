@@ -187,6 +187,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     @Override protected void onResume() {
         super.onResume();
+        try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
         ChatStore.setActivePeer(peer);
         ChatStore.markRead(peer);

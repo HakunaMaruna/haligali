@@ -198,9 +198,10 @@ public class XmppManager {
                 connection.login();
                 this.conn = connection;
                 attachMessageListener(connection);
+                enableAutoReconnect(connection);
                 setupOmemo(connection);
                 registerSelfKey();
-                persistAccount(host, port, this.domain, username, resource);
+                persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
                 if (result != null) result.onResult(true, null);
             } catch (Throwable t) {
@@ -239,9 +240,10 @@ public class XmppManager {
                 connection.login();
                 this.conn = connection;
                 attachMessageListener(connection);
+                enableAutoReconnect(connection);
                 setupOmemo(connection);
                 registerSelfKey();
-                persistAccount(host, port, this.domain, username, resource);
+                persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
                 if (result != null) result.onResult(true, null);
             } catch (Throwable t) {
@@ -266,8 +268,21 @@ public class XmppManager {
     }
 
     private final ConnectionListener connectionListener = new ConnectionListener() {
-        @Override public void connected(org.jivesoftware.smack.XMPPConnection connection) {}
-        @Override public void authenticated(org.jivesoftware.smack.XMPPConnection connection, boolean resumed) {}
+        @Override public void connected(org.jivesoftware.smack.XMPPConnection connection) {
+            // re-attach on reconnect before login completes
+            if (connection instanceof AbstractXMPPConnection) {
+                try { attachMessageListener((AbstractXMPPConnection) connection); } catch (Throwable ignored) {}
+            }
+        }
+        @Override public void authenticated(org.jivesoftware.smack.XMPPConnection connection, boolean resumed) {
+            if (connection instanceof AbstractXMPPConnection) {
+                AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
+                conn = c;
+                try { attachMessageListener(c); } catch (Throwable ignored) {}
+                try { setupOmemo(c); } catch (Throwable ignored) {}
+                emitConnected(ownBareJid());
+            }
+        }
         @Override public void connectionClosed() { emitDisconnected("closed"); }
         @Override public void connectionClosedOnError(Exception e) { emitDisconnected(describe(e)); }
     };
@@ -281,6 +296,17 @@ public class XmppManager {
     };
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
+    private void enableAutoReconnect(AbstractXMPPConnection connection) {
+        try {
+            org.jivesoftware.smack.ReconnectionManager rm = org.jivesoftware.smack.ReconnectionManager.getInstanceFor(connection);
+            rm.enableAutomaticReconnection();
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smackx.ping.PingManager pm = org.jivesoftware.smackx.ping.PingManager.getInstanceFor(connection);
+            pm.setPingInterval(60);
+        } catch (Throwable ignored) {}
+    }
+
     private void setupOmemo(AbstractXMPPConnection connection) {
         try {
             com.haligali.messenger.util.OmemoSupport.get().setup(connection, ctx,
@@ -328,7 +354,24 @@ public class XmppManager {
     // ---------------- messaging ----------------
 
     private void attachMessageListener(AbstractXMPPConnection connection) {
+        try { connection.removeAsyncStanzaListener(messageListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
+    }
+
+    /** Ensure connection is alive (reconnect if needed). Safe to call from UI. */
+    public void ensureConnected() {
+        AbstractXMPPConnection c = conn;
+        if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        if (username == null || username.isEmpty()) return;
+        String pwd = prefs.getString("password", "");
+        String u = prefs.getString("username", "");
+        String h = prefs.getString("host", host);
+        int p = prefs.getInt("port", port);
+        String d = prefs.getString("domain", domain);
+        String r = prefs.getString("resource", resource);
+        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) return;
+        // avoid storm
+        connectAndLogin(h, p, d, u, pwd, r, null);
     }
 
     // called once inside connectAndLogin/register after login
@@ -484,11 +527,12 @@ public class XmppManager {
 
     // ---------------- persistence ----------------
 
-    private void persistAccount(String host, int port, String domain, String username, String resource) {
+    private void persistAccount(String host, int port, String domain, String username, String resource, String password) {
         prefs.edit()
                 .putString("host", host).putInt("port", port)
                 .putString("domain", domain).putString("username", username)
-                .putString("resource", resource).putBoolean("saved", true)
+                .putString("resource", resource).putString("password", password)
+                .putBoolean("saved", true)
                 .apply();
     }
 

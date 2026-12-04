@@ -122,6 +122,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
     @Override protected void onResume() {
         super.onResume();
+        try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();
