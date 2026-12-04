@@ -19,6 +19,9 @@
             android:layout_gravity="end|bottom"
             android:layout_margin="16dp"
             android:text="@string/start_chat"
-            app:icon="@drawable/ic_chat_24dp" />
+            android:textColor="@color/hg_white"
+            app:backgroundTint="@color/hg_blue"
+            app:icon="@drawable/ic_chat_24dp"
+            app:iconTint="@color/hg_white" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </layout>

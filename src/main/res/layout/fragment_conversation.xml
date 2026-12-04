@@ -62,7 +62,7 @@
                 android:layout_centerVertical="true"
                 android:layout_toStartOf="@+id/textSendButton"
                 android:background="@drawable/background_message_bubble"
-                android:backgroundTint="?colorTertiaryContainer"
+                android:backgroundTint="@color/hg_input_bg"
                 android:orientation="vertical"
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="8dp">
@@ -74,7 +74,7 @@
                     android:layout_marginBottom="8sp"
                     android:maxLines="1"
                     android:textAppearance="?textAppearanceBodySmall"
-                    android:textColor="?colorOnTertiaryContainer"
+                    android:textColor="@color/hg_text_secondary"
                     android:visibility="visible"
                     tools:text="@string/private_message_to" />
 
@@ -101,8 +101,8 @@
                     android:maxLines="8"
                     android:minHeight="32dp"
                     android:minLines="1"
-                    android:textColor="?colorOnTertiaryContainer"
-                    android:textColorHint="@color/hint_on_tertiary_container"
+                    android:textColor="@color/hg_text_primary"
+                    android:textColorHint="@color/hg_text_secondary"
                     android:textCursorDrawable="@drawable/cursor_on_tertiary_container">
 
                     <requestFocus />
@@ -118,9 +118,10 @@
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
                 android:layout_marginStart="8dp"
-                android:backgroundTint="?colorSurfaceContainerHigh"
+                android:backgroundTint="@color/hg_blue"
                 android:contentDescription="@string/send_message"
                 app:icon="@drawable/ic_send_24dp"
+                app:iconTint="@color/hg_white"
                 app:iconSize="32dp" />
         </RelativeLayout>
 

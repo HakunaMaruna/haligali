@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hg_blue">#0084FF</color>
+    <color name="hg_blue_dark">#0064C8</color>
+    <color name="hg_white">#FFFFFF</color>
+    <color name="hg_text_primary">#050505</color>
+    <color name="hg_text_secondary">#65676B</color>
+    <color name="hg_divider">#E4E4E4</color>
+    <color name="hg_input_bg">#F0F0F0</color>
+    <color name="hg_screen_bg">#FFFFFF</color>
+    <color name="hg_incoming_bubble">#EEF1F6</color>
+    <color name="hg_outgoing_bubble">#D7DEE8</color>
+    <color name="hg_online_green">#41C357</color>
+    <color name="hg_shop_accent">#FF8C00</color>
+</resources>
