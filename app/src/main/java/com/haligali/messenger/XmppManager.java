@@ -772,11 +772,31 @@ public class XmppManager {
         try {
             ensureConnectedBlocking();
             AbstractXMPPConnection c = conn;
-            if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return out; }
+            // Wait for connection like text send does (connection can be in progress).
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                for (int i = 0; i < 40; i++) {
+                    try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    c = conn;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) break;
+                    if (i % 10 == 0) ensureConnectedBlocking();
+                }
+            }
+            // Upload encrypted blob first (works over HTTP even if XMPP is flaky).
             com.haligali.messenger.util.MediaStore.UploadResult up =
                     com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source);
             out.mediaUrl = up.url;
             out.mediaKey = up.keyB64;
+            com.haligali.messenger.util.DiagLog.i("MEDIA", "uploaded kind=" + kind + " url=" + up.url);
+
+            c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                // Blob is uploaded but we can't deliver the descriptor now.
+                com.haligali.messenger.util.DiagLog.w("SEND", "media uploaded but XMPP not connected");
+                emitError("Вложение загружено, но нет соединения — откройте чат снова");
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
+                return out;
+            }
+
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
                     out.fileName, durationMs, waveform, caption);
             PublicKey recipient = contactPublicKey(peer);
