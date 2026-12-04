@@ -41,6 +41,12 @@ public class LoginActivity extends AppCompatActivity {
         XmppManager xmpp = XmppManager.get(this);
         if (xmpp.hasSavedAccount()) {
             username.setText(XmppManager.displayName(xmpp.savedUsername()));
+            String savedPw = xmpp.savedPassword();
+            if (savedPw != null && !savedPw.isEmpty()) {
+                password.setText(savedPw);
+                // auto-login
+                doLogin();
+            }
         } else {
             username.setText(BuildConfig.TEST_USER); // pre-filled test login for the alice/bob test build
             password.setText("123456"); // TEST-ONLY demo password; server account set to match. NOT for production.

@@ -45,6 +45,7 @@ public class XmppManager {
     }
 
     private static XmppManager instance;
+    private volatile boolean connecting = false;
 
     public static synchronized XmppManager get(Context ctx) {
         if (instance == null) instance = new XmppManager(ctx.getApplicationContext());
@@ -188,8 +189,10 @@ public class XmppManager {
         this.domain = (domain == null || domain.isEmpty()) ? host : domain;
         this.username = localpart(username, this.domain);
         this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
+        if (connecting) { if (result != null) result.onResult(false, "connecting"); return; }
 
         new Thread(() -> {
+            connecting = true;
             try {
                 disconnectQuietly();
                 XMPPTCPConnection connection = buildConnection(this.username, password);
@@ -209,6 +212,8 @@ public class XmppManager {
                 String msg = describe(t);
                 emitError(msg);
                 if (result != null) result.onResult(false, msg);
+            } finally {
+                connecting = false;
             }
         }, "xmpp-connect").start();
     }
@@ -380,6 +385,7 @@ public class XmppManager {
     private synchronized void ensureConnectedBlocking() {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        if (connecting) return;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
         String h = prefs.getString("host", host);
@@ -408,7 +414,7 @@ public class XmppManager {
     public void ensureConnected() {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
-        if (username == null || username.isEmpty()) return;
+        if (connecting) return;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
         String h = prefs.getString("host", host);
@@ -591,6 +597,7 @@ public class XmppManager {
     public String savedDomain() { return prefs.getString("domain", ""); }
     public String savedUsername() { return prefs.getString("username", ""); }
     public boolean hasSavedAccount() { return prefs.getBoolean("saved", false); }
+    public String savedPassword() { return prefs.getString("password", ""); }
 
     // ---------------- helpers ----------------
 
