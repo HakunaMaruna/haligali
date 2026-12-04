@@ -18,16 +18,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Do NOT use android-actions/setup-android (it asks sdkmanager for the
+      # removed 'tools' package and fails). ubuntu-latest ships an Android SDK;
+      # we just ensure platform + build-tools and licenses.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        shell: bash
+        run: |
+          set -e
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          TOOLS="$(ls -d "$ANDROID_HOME"/cmdline-tools/* 2>/dev/null | sort -V | tail -n1)"
+          SDKM="$TOOLS/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
 
       - name: Grant execute permission for gradlew
-        run: chmod +x gradlew || true
+        run: chmod +x gradlew
 
       - name: Build debug APK
-        # No secrets needed to compile. Any release signing key must be provided
-        # via GitHub Actions secrets, never committed. See README.
-        run: ./gradlew :app:assembleDebug --no-daemon || gradle :app:assembleDebug --no-daemon
+        # No secrets needed to compile. Release signing keys must be GitHub
+        # Actions secrets, never committed. See README.
+        shell: bash
+        run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
