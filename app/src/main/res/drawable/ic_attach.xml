@@ -1,1 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#0084FF" android:pathData="M12,2a10,10 0,1 0,0 20,10 10,0 0,0 0,-20zM12,6a1,1 0,0 1,1 1v4h4a1,1 0,1 1,0 2h-4v4a1,1 0,1 1,-2 0v-4H7a1,1 0,1 1,0 -2h4V7a1,1 0,0 1,1 -1z"/></vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tabler Icons (MIT) - paperclip outline, 24x24 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"/>
+</vector>
