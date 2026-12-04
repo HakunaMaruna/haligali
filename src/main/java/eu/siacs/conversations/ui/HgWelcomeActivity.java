@@ -31,7 +31,7 @@ public class HgWelcomeActivity extends XmppActivity {
         // if already has account, go to conversations
         try {
             if (xmppConnectionService != null && xmppConnectionService.getAccounts().size() > 0) {
-                startActivity(new Intent(this, ConversationActivity.class));
+                startActivity(new Intent(this, HgMainActivity.class));
                 finish();
             }
         } catch (Throwable ignored) {}
@@ -84,7 +84,7 @@ public class HgWelcomeActivity extends XmppActivity {
                 xmppConnectionService.createAccount(account);
             }
             Toast.makeText(this, register ? "Регистрация..." : "Подключение...", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(this, ConversationActivity.class));
+            startActivity(new Intent(this, HgMainActivity.class));
             finish();
         } catch (Exception e) {
             status.setText("Ошибка: " + e.getMessage());

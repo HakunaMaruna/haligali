@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="divider">#2A2A2A</color>
+    <color name="text_secondary">#A0A0A0</color>
+    <color name="messenger_blue">#4A90D9</color>
+    <color name="white">#FFFFFF</color>
+    <color name="hg_bg">#111111</color>
+    <color name="hg_surface">#1A1A1A</color>
+    <color name="hg_accent">#C9A96A</color>
+</resources>
