@@ -107,7 +107,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     Uri uri = uris.get(i);
                     if (uri != null) {
                         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-                        sendPickedMedia(uri, MediaStore.KIND_IMAGE, "");
+                        sendPickedMedia(uri, MediaStore.KIND_IMAGE, "", false);
                     }
                 }
                 if (uris.size() > 10) Toast.makeText(this, "Отправлено первые 10 фото", Toast.LENGTH_SHORT).show();
@@ -271,7 +271,19 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void onMediaPicked(Uri uri, String kind) {
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-        // Ask for optional caption/description (useful for files/photos/videos).
+        if (MediaStore.KIND_IMAGE.equals(kind)) {
+            String[] opts = new String[]{"Сжать и отправить", "Отправить как файл"};
+            new AlertDialog.Builder(this)
+                    .setTitle("Фото")
+                    .setItems(opts, (d, which) -> askCaptionAndSend(uri, which == 1 ? MediaStore.KIND_FILE : kind, which == 1))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        askCaptionAndSend(uri, kind, false);
+    }
+
+    private void askCaptionAndSend(Uri uri, String kind, boolean asFile) {
         final EditText cap = new EditText(this);
         cap.setHint("Добавить подпись (необязательно)");
         cap.setSingleLine(false);
@@ -279,22 +291,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         new AlertDialog.Builder(this)
                 .setTitle(R.string.attach)
                 .setView(cap)
-                .setPositiveButton(R.string.send, (d, w) -> sendPickedMedia(uri, kind, cap.getText().toString().trim()))
-                .setNegativeButton(android.R.string.cancel, (d, w) -> sendPickedMedia(uri, kind, ""))
+                .setPositiveButton(R.string.send, (d, w) -> sendPickedMedia(uri, kind, cap.getText().toString().trim(), asFile))
+                .setNegativeButton(android.R.string.cancel, (d, w) -> sendPickedMedia(uri, kind, "", asFile))
                 .show();
     }
 
-    private void sendPickedMedia(Uri uri, String kind, String caption) {
+    private void sendPickedMedia(Uri uri, String kind, String caption, boolean asFile) {
         Toast.makeText(this, "Отправка вложения…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Uri sendUri = uri;
             long dur = 0;
-            if (MediaStore.KIND_IMAGE.equals(kind)) {
+            String sendKind = kind;
+            if (MediaStore.KIND_IMAGE.equals(kind) && !asFile) {
                 sendUri = MediaStore.compressImage(this, uri, 1600, 82);
+            } else if (asFile) {
+                sendKind = MediaStore.KIND_FILE;
             } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
                 dur = readDurationMs(uri);
             }
-            xmpp.sendMedia(peer, sendUri, kind, caption, dur, null);
+            xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null);
             ui.post(this::refresh);
         }, "send-media").start();
     }
@@ -335,8 +350,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (msg == null) return;
         java.util.ArrayList<String> opts = new java.util.ArrayList<>();
         opts.add("Копировать");
-        if (msg.outgoing) opts.add("Удалить");
         opts.add("Ответить");
+        if (msg.outgoing && (msg.mediaKind == null || msg.mediaKind.isEmpty())) opts.add("Редактировать");
+        opts.add("Удалить у меня");
         final String[] arr = opts.toArray(new String[0]);
         new AlertDialog.Builder(this)
                 .setItems(arr, (d, which) -> {
@@ -345,13 +361,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
                         Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
-                    } else if ("Удалить".equals(a)) {
+                    } else if ("Удалить у меня".equals(a)) {
                         com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
                         refresh();
                     } else if ("Ответить".equals(a)) {
-                        input.setText("↪ " + (msg.text == null ? "" : msg.text) + "\n");
+                        input.setText("> " + (msg.text == null ? "" : msg.text).replace("\n", " ") + "\n");
                         input.setSelection(input.getText().length());
                         input.requestFocus();
+                    } else if ("Редактировать".equals(a)) {
+                        final EditText et = new EditText(this);
+                        et.setText(msg.text == null ? "" : msg.text);
+                        new AlertDialog.Builder(this)
+                                .setTitle("Редактировать")
+                                .setView(et)
+                                .setPositiveButton("Сохранить", (d2,w2) -> {
+                                    String nt = et.getText().toString().trim();
+                                    if (!nt.isEmpty()) { com.haligali.messenger.data.ChatStore.editMessage(msg.peer, msg.id, nt); refresh(); }
+                                })
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show();
                     }
                 })
                 .show();
@@ -534,6 +562,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();
+        // Mark last incoming as displayed when opening chat.
+        new Thread(() -> {
+            try {
+                String last = com.haligali.messenger.data.ChatStore.lastIncomingMessageId(peer);
+                if (last != null) xmpp.sendDisplayed(peer, last);
+            } catch (Throwable ignored) {}
+        }, "displayed-on-open").start();
     }
 
     @Override protected void onPause() {

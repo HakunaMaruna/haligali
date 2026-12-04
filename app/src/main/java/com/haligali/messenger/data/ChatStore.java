@@ -111,6 +111,17 @@ public final class ChatStore {
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
     public static synchronized String getActivePeer() { return activePeer; }
 
+    public static synchronized String lastIncomingMessageId(String peer) {
+        init(appCtx);
+        List<Msg> list = threads.get(peer);
+        if (list == null) return null;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Msg m = list.get(i);
+            if (m != null && !m.outgoing && m.id != null && !m.id.isEmpty()) return m.id;
+        }
+        return null;
+    }
+
     public static synchronized List<Msg> failedOutgoingTextMessages() {
         init(appCtx);
         List<Msg> out = new ArrayList<>();
