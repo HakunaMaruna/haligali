@@ -11,11 +11,16 @@
 - **Вход**: `LoginActivity` (сервер/хост/порт/логин/пароль, SASL).
 - **Регистрация**: `RegisterActivity`, in-band **XEP-0077** через `AccountManager`
   (если сервер разрешает регистрацию).
-- **Шифрование сообщений end-to-end**: `util/Crypto.java`.
-  - пара ключей **EC P-256** на устройстве (создаётся автоматически, хранится локально);
-  - публичный ключ (X.509/base64) передаётся контактам внутри обычных `<message>`;
-  - общий секрет — **ECDH**, затем **SHA-256** → ключ **AES-256-GCM** (96-битный IV, 128-битный тег);
-  - тело сообщения на проводе — `base64(IV || ciphertext)` с префиксом `HGENC1:`; сервер видит только шифротекст.
+- **Шифрование сообщений end-to-end**:
+  - **XEP-0384 OMEMO (Signal protocol)** — основное, `util/OmemoSupport.java` на Smack
+    `smack-omemo` + `smack-omemo-signal`. Per-message **forward secrecy**, future secrecy,
+    multi-device, публикация ключей через **XEP-0163 PEP** (нужен сервер с PubSub/PEP).
+    Демо-вариант использует trust-all callback; **в продакшене верифицировать устройства**
+    (fingerprints/BTBV). Own fingerprint: `XmppManager.omemoFingerprint()`.
+  - **Fallback** наша `util/Crypto.java`, если контакт не OMEMO-совместим:
+    пара **EC P-256**, публичный ключ по XMPP, **ECDH**→SHA-256→**AES-256-GCM**
+    (96-bit IV, 128-bit tag), провод `base64(IV||ciphertext)` `HGENC1:`; сервер видит только шифротекст.
+  - **Последний fallback** — открытый текст, если нет ключа (для демо; в проде отключить).
 - **Мессенджер-UI**: чат-лист, переписка с пузырями, поле ввода в стиле Messenger, индикатор шифрования.
 - **Витрины магазина в мессенджере**: `StorefrontActivity` (профиль магазина + товары),
   `ProductActivity`, `CartActivity`. Заказ оформляется как **зашифрованное XMPP-сообщение**
@@ -24,9 +29,7 @@
   трактуется как магазин. Сторона магазина в продакшене публикует витрину через
   **XEP-0060 PubSub** и/или своё XML-расширение.
 
-> Шифрование здесь — **демо-схема** без forward secrecy и без верификации устройств.
-> Для продакшена использовать **XEP-0384 OMEMO**: Smack `smack-omemo` + `smack-omemo-signal`
-> (см. `XmppManager`), референс-реализация — Conversations.
+
 
 ## Сборка APK локально
 

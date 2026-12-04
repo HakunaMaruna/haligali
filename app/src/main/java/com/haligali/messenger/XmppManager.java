@@ -197,6 +197,7 @@ public class XmppManager {
                 connection.login();
                 this.conn = connection;
                 attachMessageListener(connection);
+                setupOmemo(connection);
                 registerSelfKey();
                 persistAccount(host, port, this.domain, username, resource);
                 emitConnected(ownBareJid());
@@ -237,6 +238,7 @@ public class XmppManager {
                 connection.login();
                 this.conn = connection;
                 attachMessageListener(connection);
+                setupOmemo(connection);
                 registerSelfKey();
                 persistAccount(host, port, this.domain, username, resource);
                 emitConnected(ownBareJid());
@@ -277,6 +279,39 @@ public class XmppManager {
         }
     };
 
+    /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
+    private void setupOmemo(AbstractXMPPConnection connection) {
+        try {
+            com.haligali.messenger.util.OmemoSupport.get().setup(connection, ctx,
+                new com.haligali.messenger.util.OmemoSupport.Receiver() {
+                    @Override public void onOmemoReceived(org.jivesoftware.smack.packet.Stanza stanza, String body) {
+                        handleOmemoReceived(stanza, body);
+                    }
+                });
+        } catch (Throwable ignored) {}
+    }
+
+    private void handleOmemoReceived(org.jivesoftware.smack.packet.Stanza stanza, String body) {
+        try {
+            org.jxmpp.jid.Jid from = stanza.getFrom();
+            String peer = from != null ? bare(from.toString()) : "";
+            if (peer.isEmpty() || peer.equalsIgnoreCase(ownBareJid())) return;
+            // order passthrough
+            com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, false, body, true));
+            emitMessage(new Msg(peer, false, body, true));
+        } catch (Throwable ignored) {}
+    }
+
+    /** True if OMEMO is active AND the contact is OMEMO-capable. */
+    public boolean isOmemoActiveFor(String peerBare) {
+        return com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(bare(peerBare));
+    }
+
+    /** Own OMEMO fingerprint for display/verification. */
+    public String omemoFingerprint() { return com.haligali.messenger.util.OmemoSupport.get().ownFingerprint(); }
+
+    public boolean isOmemoAvailable() { return com.haligali.messenger.util.OmemoSupport.get().available; }
+
     private void registerSelfKey() {
         try {
             // announce our public key to the server-less world lazily per-peer; nothing global here.
@@ -305,6 +340,12 @@ public class XmppManager {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
         String peer = bare(toBareJid);
+        // 1) Prefer XEP-0384 OMEMO (real E2EE with forward secrecy)
+        if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text)) {
+            com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, true));
+            return true;
+        }
+        // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
         boolean encrypted = false;
         String body;
         PublicKey recipient = contactPublicKey(peer);

@@ -1,0 +1,143 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+
+import org.jivesoftware.smack.AbstractXMPPConnection;
+import org.jivesoftware.smack.packet.Message;
+import org.jivesoftware.smack.packet.MessageBuilder;
+import org.jivesoftware.smack.packet.Stanza;
+import org.jivesoftware.smackx.carbons.packet.CarbonExtension;
+import org.jivesoftware.smackx.omemo.OmemoManager;
+import org.jivesoftware.smackx.omemo.OmemoMessage;
+import org.jivesoftware.smackx.omemo.OmemoService;
+import org.jivesoftware.smackx.omemo.internal.OmemoDevice;
+import org.jivesoftware.smackx.omemo.listener.OmemoMessageListener;
+import org.jivesoftware.smackx.omemo.signal.SignalFileBasedOmemoStore;
+import org.jivesoftware.smackx.omemo.signal.SignalOmemoService;
+import org.jivesoftware.smackx.omemo.trust.OmemoFingerprint;
+import org.jivesoftware.smackx.omemo.trust.OmemoTrustCallback;
+import org.jivesoftware.smackx.omemo.trust.TrustState;
+import org.jxmpp.jid.BareJid;
+import org.jxmpp.jid.Jid;
+import org.jxmpp.jid.impl.JidCreate;
+
+import java.io.File;
+
+/**
+ * Real end-to-end encryption via <b>XEP-0384 OMEMO</b> (Signal protocol),
+ * backed by Smack's {@code smack-omemo} + {@code smack-omemo-signal}.
+ *
+ * <p>OMEMO provides per-message forward secrecy, future secrecy, multi-device
+ * support and device identities, and requires a server with <b>XEP-0163 PEP</b>
+ * (XEP-0060 PubSub) to publish key bundles. Our built-in server must support
+ * PEP. On top of OMEMO we keep {@link Crypto} as a fallback when a peer is not
+ * OMEMO-capable.
+ *
+ * <p>NOTE: for a production app, replace the demo trust callback with real
+ * device verification (fingerprints / BTBV); do not blindly trust all devices.
+ */
+public final class OmemoSupport {
+
+    public interface Receiver {
+        void onOmemoReceived(Stanza stanza, String body);
+    }
+
+    private OmemoManager omemoManager;
+    public volatile boolean available;
+
+    private static volatile OmemoSupport instance;
+
+    public static OmemoSupport get() {
+        if (instance == null) instance = new OmemoSupport();
+        return instance;
+    }
+
+    public synchronized void setup(AbstractXMPPConnection conn, Context ctx, final Receiver receiver) {
+        if (conn == null) { available = false; return; }
+        if (omemoManager != null && available) return;
+        try {
+            // Smack requires explicitly accepting the libsignal license in OMEMO-Signal.
+            SignalOmemoService.acknowledgeLicense();
+            SignalOmemoService.setup(); // registers SignalOmemoService
+
+            OmemoService service = OmemoService.getInstance();
+            File dir = new File(ctx.getFilesDir(), "omemo");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            service.setOmemoStoreBackend(new SignalFileBasedOmemoStore(dir));
+
+            OmemoManager manager = OmemoManager.getInstanceFor(conn);
+            manager.setTrustCallback(new OmemoTrustCallback() {
+                @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
+                    // DEMO trust-all. Production: verify fingerprints / trusted devices.
+                    return TrustState.trusted;
+                }
+                @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {}
+            });
+
+            manager.addOmemoMessageListener(new OmemoMessageListener() {
+                @Override public void onOmemoMessageReceived(Stanza stanza, OmemoMessage.Received received) {
+                    if (received == null || received.isKeyTransportMessage()) return;
+                    String body = received.getBody();
+                    if (body == null || body.isEmpty()) return;
+                    if (receiver != null) receiver.onOmemoReceived(stanza, body);
+                }
+                @Override public void onOmemoCarbonCopyReceived(CarbonExtension.Direction direction,
+                                                                Message carbonCopy, Message wrapping,
+                                                                OmemoMessage.Received received) {
+                    // carbon copies / MAM are out of scope for this demo
+                }
+            });
+
+            manager.initialize(); // build + publish our device + prekeys (needs PEP on server)
+            this.omemoManager = manager;
+            this.available = true;
+        } catch (Throwable t) {
+            // OMEMO unavailable (no PEP, server issue, libsignal, ...) -> fall back to custom E2EE
+            this.omemoManager = null;
+            this.available = false;
+        }
+    }
+
+    public OmemoManager manager() { return omemoManager; }
+
+    /** True if OMEMO initialized AND the contact has an OMEMO-capable device. */
+    public boolean contactSupportsOmemo(String peerBare) {
+        OmemoManager m = omemoManager;
+        if (!available || m == null || peerBare == null) return false;
+        try {
+            BareJid to = JidCreate.bareFrom(peerBare);
+            return m.contactSupportsOmemo(to);
+        } catch (Throwable t) { return false; }
+    }
+
+    /**
+     * Encrypt + send a chat message with OMEMO. Returns false to let caller
+     * fall back to {@link Crypto} / plaintext.
+     */
+    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text) {
+        OmemoManager m = omemoManager;
+        if (!available || m == null || conn == null || peerBare == null || text == null) return false;
+        try {
+            BareJid to = JidCreate.bareFrom(peerBare);
+            if (!m.contactSupportsOmemo(to)) return false;
+            OmemoMessage.Sent sent = m.encrypt(to, text);
+            MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
+                    .to(to).ofType(Message.Type.chat);
+            Jid from = conn.getUser() != null ? conn.getUser().asBareJid() : null;
+            Message msg = sent.buildMessage(mb, from != null ? from : to);
+            conn.sendStanza(msg);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Own OMEMO fingerprint (for display / verification), or null. */
+    public String ownFingerprint() {
+        OmemoManager m = omemoManager;
+        if (!available || m == null) return null;
+        try { OmemoFingerprint fp = m.getOwnFingerprint(); return fp != null ? fp.toString() : null; }
+        catch (Throwable t) { return null; }
+    }
+}

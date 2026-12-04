@@ -72,4 +72,8 @@ dependencies {
     implementation 'org.igniterealtime.smack:smack-im:4.5.0'
     implementation 'org.igniterealtime.smack:smack-extensions:4.5.0'   // in-band registration (XEP-0077)
     implementation 'org.igniterealtime.smack:smack-sasl-provided:4.5.0' // SASL PLAIN / SCRAM on Android
+
+    // ---- XEP-0384 OMEMO end-to-end encryption (Signal protocol) ----
+    implementation 'org.igniterealtime.smack:smack-omemo:4.5.0'
+    implementation 'org.igniterealtime.smack:smack-omemo-signal:4.5.0'
 }
