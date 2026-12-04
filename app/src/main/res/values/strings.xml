@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="tab_wall">Стена</string>
+    <string name="tab_chats">Чаты</string>
+    <string name="tab_shop">Витрина</string>
+    <string name="tab_settings">Настройки</string>
     <string name="app_name">HaliGali</string>
     <string name="app_name_short">HG</string>
     <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>

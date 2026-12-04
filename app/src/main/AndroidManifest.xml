@@ -51,6 +51,9 @@
             android:theme="@style/AppThemeChatKit"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".ui.WallActivity" android:exported="false" android:label="@string/tab_wall" />
+        <activity android:name=".ui.SettingsActivity" android:exported="false" android:label="@string/tab_settings" />
+
         <activity android:name=".ui.ShopsActivity" android:exported="false" android:label="@string/shops_title" />
 
         <activity

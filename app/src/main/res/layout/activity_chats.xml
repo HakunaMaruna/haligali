@@ -11,8 +11,6 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/chats_title" android:textColor="@color/text_primary"
             android:textSize="24sp" android:textStyle="bold"/>
-        <ImageButton android:id="@+id/openShop" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_shop" android:background="@null" android:contentDescription="@string/open_shop"/>
         <ImageButton android:id="@+id/newChat" android:layout_width="44dp" android:layout_height="44dp"
             android:src="@drawable/ic_plus" android:background="@drawable/avatar_bg"
             android:padding="10dp" android:contentDescription="@string/new_chat"/>
@@ -38,4 +36,34 @@
     <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center" android:padding="32dp" android:text="@string/no_chats"
         android:textColor="@color/text_secondary" android:textSize="14sp" android:visibility="gone"/>
+
+    <!-- Telegram-style bottom navigation "island" -->
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="8dp" android:background="@color/screen_bg">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="60dp"
+            android:layout_gravity="center" android:orientation="horizontal"
+            android:background="@drawable/island_bg" android:elevation="8dp"
+            android:paddingStart="8dp" android:paddingEnd="8dp">
+            <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
+                <ImageView android:id="@+id/icWall" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_wall"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_wall" android:textSize="10sp" android:textColor="@color/text_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
+                <ImageView android:id="@+id/icChats" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chats"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_chats" android:textSize="10sp" android:textColor="@color/text_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/tabShop" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
+                <ImageView android:id="@+id/icShopTab" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_shop"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_shop" android:textSize="10sp" android:textColor="@color/text_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple">
+                <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_settings"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_settings" android:textSize="10sp" android:textColor="@color/text_secondary"/>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 </LinearLayout>
