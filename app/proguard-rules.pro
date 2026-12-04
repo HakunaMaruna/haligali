@@ -1,7 +1,0 @@
--dontwarn org.jivesoftware.smack.**
--dontwarn org.jxmpp.**
--dontwarn org.minidns.**
--dontwarn javax.**
--keep class org.jivesoftware.smack.** { *; }
--keep class org.jxmpp.** { *; }
--keep class com.haligali.messenger.** { *; }
