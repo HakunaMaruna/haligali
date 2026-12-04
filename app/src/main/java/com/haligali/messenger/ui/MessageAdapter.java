@@ -54,11 +54,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
 
         // reset
-        h.image.setVisibility(View.GONE);
+        h.imageWrap.setVisibility(View.GONE);
         h.voiceRow.setVisibility(View.GONE);
         h.voiceSpeed.setVisibility(View.GONE);
         h.fileRow.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
+        h.meta.setVisibility(View.VISIBLE);
+        h.body.setPadding(dp(h,10), dp(h,6), dp(h,10), 0);
 
         String kind = m.mediaKind;
         if ("voice".equals(kind) || "audio".equals(kind)) {
@@ -82,9 +84,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindImage(H h, Msg m) {
-        h.image.setVisibility(View.VISIBLE);
-        h.image.setAdjustViewBounds(true);
-        h.image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        h.imageWrap.setVisibility(View.VISIBLE);
+        h.meta.setVisibility(View.GONE);
         String src = m.mediaLocalPath != null ? Uri.fromFile(new File(m.mediaLocalPath)).toString() : m.imageUri;
         if (src != null) {
             try {
@@ -95,9 +96,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
             }
         }
-        if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷")) {
+        String meta = fmt.format(new Date(m.timestamp));
+        if (m.outgoing) meta += m.status >= 1 ? "  ✓✓" : "  ✓";
+        h.imageMeta.setText(meta);
+        boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");
+        if (hasCaption) {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(m.text);
+            h.body.setPadding(dp(h,10), dp(h,6), dp(h,10), dp(h,0));
+            h.meta.setVisibility(View.VISIBLE);
+            h.meta.setText(meta);
+            h.imageMeta.setVisibility(View.GONE);
+        } else {
+            h.imageMeta.setVisibility(View.VISIBLE);
         }
         h.image.setOnClickListener(v -> open(h, m));
     }
@@ -280,13 +291,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     static class H extends RecyclerView.ViewHolder {
         final LinearLayout bubble, voiceRow, fileRow;
+        final android.widget.FrameLayout imageWrap;
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
+            imageWrap = v.findViewById(R.id.imageWrap);
             image = v.findViewById(R.id.image);
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
@@ -297,6 +310,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             fileName = v.findViewById(R.id.fileName);
             body = v.findViewById(R.id.body);
             meta = v.findViewById(R.id.meta);
+            imageMeta = v.findViewById(R.id.imageMeta);
         }
     }
+
+    private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
 }
