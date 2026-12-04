@@ -980,7 +980,7 @@ public class XmppManager {
         Message m = (Message) stanza;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
         try {
-            org.jivesoftware.smack.packet.ExtensionElement de = m.getExtension("displayed", "urn:xmpp:chat-markers:0");
+            org.jivesoftware.smack.packet.ExtensionElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");
             if (de instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
                 String readId = ((org.jivesoftware.smack.packet.StandardExtensionElement) de).getAttributeValue("id");
                 if (readId != null && !readId.isEmpty()) {
@@ -993,11 +993,11 @@ public class XmppManager {
         try {
             String fromBare = m.getFrom() != null ? bare(m.getFrom().toString()) : "";
             if (!fromBare.isEmpty()) {
-                if (m.getExtension("composing", "http://jabber.org/protocol/chatstates") != null) {
+                if (m.getExtensionElement("composing", "http://jabber.org/protocol/chatstates") != null) {
                     com.haligali.messenger.data.ChatStore.setTyping(fromBare, true);
-                } else if (m.getExtension("paused", "http://jabber.org/protocol/chatstates") != null
-                        || m.getExtension("active", "http://jabber.org/protocol/chatstates") != null
-                        || m.getExtension("gone", "http://jabber.org/protocol/chatstates") != null) {
+                } else if (m.getExtensionElement("paused", "http://jabber.org/protocol/chatstates") != null
+                        || m.getExtensionElement("active", "http://jabber.org/protocol/chatstates") != null
+                        || m.getExtensionElement("gone", "http://jabber.org/protocol/chatstates") != null) {
                     com.haligali.messenger.data.ChatStore.setTyping(fromBare, false);
                 }
             }
@@ -1090,7 +1090,7 @@ public class XmppManager {
         if (!outgoing) {
             try {
                 String markerId = (stableId != null && !stableId.isEmpty()) ? stableId : m.getStanzaId();
-                boolean markable = m.getExtension("markable", "urn:xmpp:chat-markers:0") != null;
+                boolean markable = m.getExtensionElement("markable", "urn:xmpp:chat-markers:0") != null;
                 boolean active = peer.equalsIgnoreCase(com.haligali.messenger.data.ChatStore.getActivePeer());
                 if (markable && active && markerId != null && !markerId.isEmpty()) {
                     sendDisplayed(peer, markerId);
