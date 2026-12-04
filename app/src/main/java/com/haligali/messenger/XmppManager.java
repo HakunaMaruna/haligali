@@ -78,9 +78,18 @@ public class XmppManager {
         this.domain = XmppDefaults.XMPP_DOMAIN;
         this.host = XmppDefaults.XMPP_HOST;
         this.port = XmppDefaults.XMPP_PORT;
-        this.resource = XmppDefaults.RESOURCE;
         this.prefs = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE);
         this.keyPrefs = ctx.getSharedPreferences("haligali_keys", Context.MODE_PRIVATE);
+        // A stable per-install resource. Using the same fixed resource on every
+        // launch made a fresh session kick the previous one ("Replaced by new
+        // connection"), which dropped live messages during reconnects.
+        String savedResource = prefs.getString("resource", "");
+        if (savedResource == null || savedResource.isEmpty()
+                || savedResource.equals("haligali") || savedResource.equals("haligali-android")) {
+            savedResource = "haligali-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+            prefs.edit().putString("resource", savedResource).apply();
+        }
+        this.resource = savedResource;
         loadOrCreateOwnKey();
         resetStaleContactKeysOnce();
     }
@@ -204,13 +213,13 @@ public class XmppManager {
     /** Connect + login on the built-in server. User supplies only the login (before '@'). */
     public void connectAndLogin(String localpart, String password, Result result) {
         connectAndLogin(XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
-                localpart, password, XmppDefaults.RESOURCE, result);
+                localpart, password, resource, result);
     }
 
     /** In-band registration (XEP-0077) + login on the built-in server. User supplies only the login. */
     public void register(String localpart, String password, Result result) {
         register(XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
-                localpart, password, XmppDefaults.RESOURCE, result);
+                localpart, password, resource, result);
     }
 
     /** Connect + login. Runs async; result delivered on a background thread. */
@@ -360,7 +369,7 @@ public class XmppManager {
     private volatile long lastMamSync = 0;
     private void syncMam(AbstractXMPPConnection connection) {
         final long now = System.currentTimeMillis();
-        if (now - lastMamSync < 5000) return;
+        if (now - lastMamSync < 3000) return;
         lastMamSync = now;
         new Thread(() -> {
             try {
@@ -368,105 +377,74 @@ public class XmppManager {
                         org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
                 boolean supported = false;
                 try { supported = mam.isSupported(); } catch (Throwable ignored) {}
-                // One-time migration: the server archive used to be 99% key-announcement
-                // noise, so older clients may have a cursor past the real history. Reset it
-                // once to re-pull the (now clean) last page.
-                if (!prefs.getBoolean("mam_reset_v2", false)) {
-                    prefs.edit().putLong("mam_since", 0L).putBoolean("mam_reset_v2", true).apply();
-                    com.haligali.messenger.util.DiagLog.i("MAM", "one-time cursor reset (archive cleaned)");
+                if (!supported) {
+                    com.haligali.messenger.util.DiagLog.w("MAM", "not supported by server");
+                    return;
                 }
-                long since = prefs.getLong("mam_since", 0L);
-                com.haligali.messenger.util.DiagLog.i("MAM", "supported=" + supported
-                        + " since=" + since + " mode=" + (since > 0 ? "catchup" : "first-run"));
 
-                java.util.List<org.jivesoftware.smack.packet.Message> msgs = null;
-                java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext = null;
+                // Always re-read the tail of the archive and let ChatStore dedupe.
+                // The old cursor-based catch-up trusted server-side "since" semantics
+                // that ejabberd does not always honour, so messages that arrived while
+                // the app was offline/backgrounded could be skipped forever. Pulling
+                // the last page(s) is cheap and guarantees recency.
+                java.util.List<org.jivesoftware.smack.packet.Message> msgs = new java.util.ArrayList<>();
+                java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
+                        new java.util.ArrayList<>();
                 try {
-                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.Builder b =
-                            org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder().setResultPageSizeTo(50);
-                    if (since > 0) {
-                        b.limitResultsSince(new java.util.Date(Math.max(0L, since - 60000L)));
-                    } else {
-                        b.queryLastPage();
+                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args =
+                            org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                                    .setResultPageSizeTo(50)
+                                    .queryLastPage()
+                                    .build();
+                    org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(args);
+                    msgs.addAll(q.getMessages());
+                    ext.addAll(q.getMamResultExtensions());
+                    int pages = 0;
+                    while (!q.isComplete() && pages < 8 && msgs.size() < 400) {
+                        java.util.List<org.jivesoftware.smack.packet.Message> prev;
+                        try { prev = q.pagePrevious(50); } catch (Throwable t) { break; }
+                        if (prev == null || prev.isEmpty()) break;
+                        msgs.addAll(0, prev);
+                        ext.addAll(0, q.getMamResultExtensions());
+                        pages++;
                     }
-                    org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(b.build());
-                    msgs = new java.util.ArrayList<>(q.getMessages());
-                    ext = new java.util.ArrayList<>(q.getMamResultExtensions());
-
-                    if (since > 0) {
-                        // catch-up: walk forward from the stored cursor
-                        int pages = 0;
-                        while (!q.isComplete() && pages < 20 && msgs.size() < 2000) {
-                            java.util.List<org.jivesoftware.smack.packet.Message> next;
-                            try { next = q.pageNext(50); } catch (Throwable t) { break; }
-                            if (next == null || next.isEmpty()) break;
-                            msgs.addAll(next);
-                            ext.addAll(q.getMamResultExtensions());
-                            pages++;
-                        }
-                    } else {
-                        // first run: show the most recent history
-                        int pages = 0;
-                        while (!q.isComplete() && pages < 6 && msgs.size() < 400) {
-                            java.util.List<org.jivesoftware.smack.packet.Message> prev;
-                            try { prev = q.pagePrevious(50); } catch (Throwable t) { break; }
-                            if (prev == null || prev.isEmpty()) break;
-                            msgs.addAll(0, prev);
-                            ext.addAll(0, q.getMamResultExtensions());
-                            pages++;
-                        }
-                    }
+                    com.haligali.messenger.util.DiagLog.i("MAM", "tail fetched=" + msgs.size()
+                            + " pages=" + (pages + 1));
                 } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("MAM", "paged query failed: " + t);
-                    try {
-                        org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args2 =
-                                org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                                        .setResultPageSizeTo(50)
-                                        .queryLastPage()
-                                        .build();
-                        org.jivesoftware.smackx.mam.MamManager.MamQuery q2 = mam.queryArchive(args2);
-                        msgs = new java.util.ArrayList<>(q2.getMessages());
-                        ext = new java.util.ArrayList<>(q2.getMamResultExtensions());
-                    } catch (Throwable t2) {
-                        com.haligali.messenger.util.DiagLog.w("MAM", "fallback query failed: " + t2);
-                    }
+                    com.haligali.messenger.util.DiagLog.w("MAM", "query failed: " + t);
                 }
 
-                final java.util.List<org.jivesoftware.smack.packet.Message> list = msgs;
-                final java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> extIds = ext;
-                int n = 0;
-                long maxTs = since;
-                if (list != null && !list.isEmpty()) {
-                    final long[] stamps = new long[list.size()];
+                int before = com.haligali.messenger.data.ChatStore.totalCount();
+                long maxTs = prefs.getLong("mam_since", 0L);
+                if (!msgs.isEmpty()) {
+                    final long[] stamps = new long[msgs.size()];
                     for (int i = 0; i < stamps.length; i++) {
                         long ts = 0L;
-                        if (extIds != null && i < extIds.size() && extIds.get(i) != null) ts = tsOf(extIds.get(i));
-                        if (ts <= 0L) ts = tsOf(list.get(i));
+                        if (i < ext.size() && ext.get(i) != null) ts = tsOf(ext.get(i));
+                        if (ts <= 0L) ts = tsOf(msgs.get(i));
                         stamps[i] = ts;
                     }
-                    Integer[] order = new Integer[list.size()];
+                    Integer[] order = new Integer[msgs.size()];
                     for (int i = 0; i < order.length; i++) order[i] = i;
                     java.util.Arrays.sort(order, (a, b) -> Long.compare(stamps[a], stamps[b]));
                     for (int idx : order) {
-                        org.jivesoftware.smack.packet.Message msg = list.get(idx);
+                        org.jivesoftware.smack.packet.Message msg = msgs.get(idx);
                         long ts = stamps[idx];
                         if (ts > maxTs) maxTs = ts;
                         String sid = msg.getStanzaId();
                         if (sid == null || sid.isEmpty()) {
-                            if (extIds != null && idx < extIds.size() && extIds.get(idx) != null) {
-                                sid = extIds.get(idx).getId();
-                            }
+                            if (idx < ext.size() && ext.get(idx) != null) sid = ext.get(idx).getId();
                         }
-                        try { handleIncoming(msg, sid, ts); n++; } catch (Throwable ignored) {}
+                        try { handleIncoming(msg, sid, ts); } catch (Throwable ignored) {}
                     }
                 }
-                if (maxTs > since) {
+                if (maxTs > prefs.getLong("mam_since", 0L)) {
                     prefs.edit().putLong("mam_since", maxTs).apply();
                 }
-                com.haligali.messenger.util.DiagLog.i("MAM", "sync done count=" + n
-                        + " cursor=" + maxTs + " pages=" + (list == null ? 0 : list.size()));
-                if (n == 0) emitError("MAM: 0 сообщений (supported=" + supported + ")");
-                else emitError("MAM: загружено " + n);
+                int n = com.haligali.messenger.data.ChatStore.totalCount() - before;
+                com.haligali.messenger.util.DiagLog.i("MAM", "sync done new=" + n
+                        + " scanned=" + msgs.size() + " cursor=" + maxTs);
+                if (n > 0) emitError("MAM: загружено " + n);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("MAM", "sync failed: " + t);
                 emitError("MAM ошибка: " + t);

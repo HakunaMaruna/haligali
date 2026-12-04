@@ -60,7 +60,8 @@ public final class ChatStore {
         for (StoreListener l : copy) l.onStoreChanged();
     }
 
-    public static synchronized void addMessage(Msg m) {
+    /** @return true if the message was new, false if it was already stored (duplicate). */
+    public static synchronized boolean addMessage(Msg m) {
         init(appCtx);
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
@@ -68,7 +69,7 @@ public final class ChatStore {
             for (Msg e : list) {
                 if (m.id.equals(e.id)) {
                     com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate id=" + m.id + " peer=" + m.peer);
-                    return;
+                    return false;
                 }
             }
         }
@@ -80,7 +81,7 @@ public final class ChatStore {
                         && m.text.equals(e.text)) {
                     com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                             + " outgoing=" + m.outgoing + " ts=" + m.timestamp);
-                    return;
+                    return false;
                 }
             }
         }
@@ -94,6 +95,7 @@ public final class ChatStore {
         upsertConversationFor(m.peer);
         dbInsert(m);
         notifyChanged();
+        return true;
     }
 
     public static synchronized void setOwnLocal(String local) { ownLocal = local == null ? null : local.toLowerCase(); }
@@ -132,6 +134,14 @@ public final class ChatStore {
         init(appCtx);
         List<Msg> list = threads.get(peer);
         return list == null ? new ArrayList<Msg>() : new ArrayList<>(list);
+    }
+
+    /** Total number of stored messages across all conversations (used to count MAM additions). */
+    public static synchronized int totalCount() {
+        init(appCtx);
+        int n = 0;
+        for (List<Msg> l : threads.values()) n += l.size();
+        return n;
     }
 
     public static synchronized void setTitle(String peer, String title) {
