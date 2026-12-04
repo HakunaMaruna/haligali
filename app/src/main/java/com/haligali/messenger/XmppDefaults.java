@@ -18,10 +18,10 @@ package com.haligali.messenger;
 public final class XmppDefaults {
 
     /** XMPP service domain (the part after '@' in JIDs). Hidden from users. */
-    public static final String XMPP_DOMAIN = "haligali.app";
+    public static final String XMPP_DOMAIN = "localhost"; // test build -> local ejabberd in sandbox
 
     /** Network address of the XMPP server (host or IP). */
-    public static final String XMPP_HOST = "xmpp.haligali.app";
+    public static final String XMPP_HOST = "144.31.226.113"; // test build -> sandbox ejabberd external IPv4 (ephemeral; inbound 5222 not guaranteed)
 
     /** Client-to-server port (5222 plain+STARTTLS; 5223 for legacy direct TLS). */
     public static final int XMPP_PORT = 5222;
