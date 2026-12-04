@@ -752,6 +752,57 @@ public class XmppManager {
         }
     }
 
+    /**
+     * Upload an encrypted media file and send a media descriptor as an E2EE message.
+     * Call off the UI thread. The message is added to the store optimistically.
+     */
+    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
+                         String caption, long durationMs, String waveform) {
+        String peer = bare(toBareJid);
+        Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
+        out.mediaKind = kind;
+        out.mime = com.haligali.messenger.util.MediaStore.guessMime(ctx, source, null);
+        out.fileName = com.haligali.messenger.util.MediaStore.guessName(ctx, source, kind);
+        out.durationMs = durationMs;
+        out.waveform = waveform;
+        out.mediaLocalPath = source.toString(); // local until replaced by cached decrypted copy
+        if ("image".equals(kind)) out.imageUri = source.toString();
+        if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
+        com.haligali.messenger.data.ChatStore.addMessage(out);
+        try {
+            ensureConnectedBlocking();
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return out; }
+            com.haligali.messenger.util.MediaStore.UploadResult up =
+                    com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source);
+            out.mediaUrl = up.url;
+            out.mediaKey = up.keyB64;
+            String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
+                    out.fileName, durationMs, waveform, caption);
+            PublicKey recipient = contactPublicKey(peer);
+            String wire;
+            boolean encrypted;
+            if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
+            else { wire = body; encrypted = false; announceKey(peer); }
+            String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
+            out.id = stanzaId;
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(wire)
+                    .build();
+            msg.setStanzaId(stanzaId);
+            try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
+            c.sendStanza(msg);
+            com.haligali.messenger.util.DiagLog.i("SEND", "media sent kind=" + kind + " id=" + stanzaId + " enc=" + encrypted);
+            com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.e("SEND", "media failed: " + t);
+            emitError("Не отправлено: " + describe(t));
+        }
+        return out;
+    }
+
     /** Send a raw (already-prepared) body, e.g. encrypted orders. */
     public boolean sendRawBody(String toBareJid, String body) {
         AbstractXMPPConnection c = conn;
@@ -883,6 +934,33 @@ public class XmppManager {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
             if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
         } catch (Throwable ignored) {}
+
+        // Media payload (encrypted E2EE body contains a small JSON descriptor).
+        if (com.haligali.messenger.util.MediaStore.isMediaBody(text)) {
+            com.haligali.messenger.util.MediaStore.applyMediaBody(msgObj, text);
+            // Keep a human label as text for notifications / chat list.
+            if (msgObj.text == null || msgObj.text.isEmpty()) {
+                msgObj.text = com.haligali.messenger.util.MediaStore.displayLabel(msgObj);
+            }
+            final Msg mediaMsg = msgObj;
+            new Thread(() -> {
+                try {
+                    if (mediaMsg.mediaUrl != null && mediaMsg.mediaKey != null) {
+                        java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                        mediaMsg.mediaLocalPath = f.getAbsolutePath();
+                        if ("image".equals(mediaMsg.mediaKind)) {
+                            mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
+                        }
+                        com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MEDIA", "download failed: " + t);
+                }
+            }, "media-dl").start();
+        }
+
         com.haligali.messenger.data.ChatStore.addMessage(msgObj);
         emitMessage(msgObj);
     }

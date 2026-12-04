@@ -244,6 +244,28 @@ public final class ChatStore {
         }
     }
 
+    public static synchronized void updateMediaLocal(String msgId, String localPath, String imageUri) {
+        if (msgId == null) return;
+        boolean changed = false;
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (msgId.equals(m.id)) {
+                    m.mediaLocalPath = localPath;
+                    if (imageUri != null) m.imageUri = imageUri;
+                    dbInsert(m); // upsert-like via REPLACE semantics would be nicer, but insert ignores conflicts; update directly
+                    if (appCtx != null) {
+                        try {
+                            com.haligali.messenger.db.MessageEntity e = toEntity(m);
+                            AppDatabase.get(appCtx).messages().upsert(e);
+                        } catch (Throwable ignored) {}
+                    }
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
     // ---- persistence ----
     private static void upsertConversationFor(String peer) {
         if (appCtx == null || peer == null) return;
@@ -281,6 +303,14 @@ public final class ChatStore {
         e.timestamp = m.timestamp;
         e.imageUri = m.imageUri;
         e.status = m.status;
+        e.mediaUrl = m.mediaUrl;
+        e.mediaKey = m.mediaKey;
+        e.mime = m.mime;
+        e.fileName = m.fileName;
+        e.durationMs = m.durationMs;
+        e.waveform = m.waveform;
+        e.mediaLocalPath = m.mediaLocalPath;
+        e.mediaKind = m.mediaKind;
         return e;
     }
 
@@ -294,6 +324,14 @@ public final class ChatStore {
         m.timestamp = e.timestamp;
         m.imageUri = e.imageUri;
         m.status = e.status;
+        m.mediaUrl = e.mediaUrl;
+        m.mediaKey = e.mediaKey;
+        m.mime = e.mime;
+        m.fileName = e.fileName;
+        m.durationMs = e.durationMs;
+        m.waveform = e.waveform;
+        m.mediaLocalPath = e.mediaLocalPath;
+        m.mediaKind = e.mediaKind;
         return m;
     }
 

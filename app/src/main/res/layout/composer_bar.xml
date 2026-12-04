@@ -1,31 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="horizontal" android:gravity="center_vertical"
-    android:padding="8dp" android:background="@color/screen_bg">
+    android:orientation="vertical" android:background="@color/screen_bg">
 
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+    <LinearLayout
+        android:id="@+id/recordLockHint"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="end" android:layout_marginEnd="16dp" android:layout_marginBottom="4dp"
+        android:orientation="vertical" android:gravity="center" android:visibility="gone">
+        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_lock" android:contentDescription="@string/record_lock"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▲" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/bg_input" android:paddingStart="4dp" android:paddingEnd="4dp"
-        android:minHeight="44dp">
+        android:padding="8dp">
 
-        <ImageButton android:id="@+id/emoji" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_emoji" android:background="@null"
-            android:contentDescription="@string/emoji" android:padding="6dp" android:scaleType="centerInside"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="@drawable/bg_input" android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:minHeight="48dp">
 
-        <EditText android:id="@+id/input" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:hint="@string/type_message" android:background="@null" android:paddingTop="10dp" android:paddingBottom="10dp"
-            android:paddingStart="4dp" android:paddingEnd="4dp"
-            android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
-            android:textSize="15sp" android:maxLines="5"
-            android:inputType="textCapSentences|textMultiLine" android:autofillHints=""/>
+            <ImageButton android:id="@+id/emoji" android:layout_width="44dp" android:layout_height="44dp"
+                android:src="@drawable/ic_emoji" android:background="@null"
+                android:contentDescription="@string/emoji" android:padding="6dp" android:scaleType="centerInside"/>
 
-        <ImageButton android:id="@+id/attach" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_attach" android:background="@null"
-            android:contentDescription="@string/attach" android:padding="6dp" android:scaleType="centerInside"/>
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <EditText android:id="@+id/input" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="@string/type_message" android:background="@null" android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:paddingStart="4dp" android:paddingEnd="4dp"
+                    android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                    android:textSize="15sp" android:maxLines="5"
+                    android:inputType="textCapSentences|textMultiLine" android:autofillHints=""/>
 
-        <ImageButton android:id="@+id/send" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_mic" android:background="@null"
-            android:contentDescription="@string/send" android:padding="6dp" android:scaleType="centerInside"/>
+                <LinearLayout android:id="@+id/recordingBar"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:visibility="gone" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <View android:id="@+id/recordDot" android:layout_width="10dp" android:layout_height="10dp"
+                        android:background="@android:drawable/presence_busy" />
+                    <TextView android:id="@+id/recordTimer" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp" android:text="0:00"
+                        android:textColor="@color/text_primary" android:textSize="15sp" />
+                    <TextView android:id="@+id/recordHint" android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:layout_marginStart="12dp"
+                        android:text="@string/slide_cancel" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                </LinearLayout>
+            </FrameLayout>
+
+            <ImageButton android:id="@+id/attach" android:layout_width="44dp" android:layout_height="44dp"
+                android:src="@drawable/ic_attach" android:background="@null"
+                android:contentDescription="@string/attach" android:padding="6dp" android:scaleType="centerInside"/>
+
+            <ImageButton android:id="@+id/send" android:layout_width="48dp" android:layout_height="48dp"
+                android:src="@drawable/ic_mic" android:background="@null"
+                android:contentDescription="@string/send" android:padding="8dp" android:scaleType="centerInside"/>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

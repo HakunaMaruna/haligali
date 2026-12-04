@@ -18,20 +18,12 @@
         </LinearLayout>
     </LinearLayout>
 
-    <com.stfalcon.chatkit.messages.MessagesList
+    <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/messagesList"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:background="@color/screen_bg"
-        app:outcomingDefaultBubbleColor="@color/bubble_outgoing"
-        app:outcomingDefaultBubbleSelectedColor="@color/bubble_outgoing"
-        app:outcomingDefaultBubblePressedColor="@color/bubble_outgoing"
-        app:incomingDefaultBubbleColor="@color/bubble_incoming"
-        app:incomingDefaultBubbleSelectedColor="@color/bubble_incoming"
-        app:incomingDefaultBubblePressedColor="@color/bubble_incoming"
-        app:outcomingTextColor="@color/text_primary"
-        app:incomingTextColor="@color/text_primary"
-        app:outcomingTimeTextColor="@color/text_secondary"
-        app:incomingTimeTextColor="@color/text_secondary"/>
+        android:clipToPadding="false"
+        android:padding="8dp"/>
 
     <include layout="@layout/composer_bar"/>
 </LinearLayout>

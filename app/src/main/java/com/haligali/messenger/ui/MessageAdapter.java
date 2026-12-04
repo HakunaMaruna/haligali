@@ -1,0 +1,226 @@
+package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.util.VoicePlayer;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
+    private final List<Msg> items = new ArrayList<>();
+    private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+
+    public void setItems(List<Msg> msgs) {
+        items.clear();
+        if (msgs != null) items.addAll(msgs);
+        notifyDataSetChanged();
+    }
+
+    @NonNull @Override public H onCreateViewHolder(@NonNull ViewGroup p, int vt) {
+        View v = LayoutInflater.from(p.getContext()).inflate(R.layout.item_message, p, false);
+        return new H(v);
+    }
+
+    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos)); }
+
+    @Override public int getItemCount() { return items.size(); }
+
+    private void bind(H h, Msg m) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
+        boolean out = m.outgoing;
+        lp.gravity = out ? Gravity.END : Gravity.START;
+        h.bubble.setLayoutParams(lp);
+        h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+
+        // reset
+        h.image.setVisibility(View.GONE);
+        h.voiceRow.setVisibility(View.GONE);
+        h.voiceSpeed.setVisibility(View.GONE);
+        h.fileRow.setVisibility(View.GONE);
+        h.body.setVisibility(View.GONE);
+
+        String kind = m.mediaKind;
+        if ("voice".equals(kind) || "audio".equals(kind)) {
+            bindVoice(h, m);
+        } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
+            bindImage(h, m);
+        } else if ("video".equals(kind) || "file".equals(kind)) {
+            bindFile(h, m);
+        } else {
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(m.text == null ? "" : m.text);
+        }
+
+        String meta = fmt.format(new Date(m.timestamp));
+        if (out) {
+            if (m.status >= 2) meta += "  ✓✓";
+            else if (m.status == 1) meta += "  ✓✓";
+            else meta += "  ✓";
+        }
+        h.meta.setText(meta);
+    }
+
+    private void bindImage(H h, Msg m) {
+        h.image.setVisibility(View.VISIBLE);
+        String src = m.mediaLocalPath != null ? Uri.fromFile(new File(m.mediaLocalPath)).toString() : m.imageUri;
+        if (src != null) {
+            try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+        }
+        if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷")) {
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(m.text);
+        }
+        h.image.setOnClickListener(v -> open(h, m));
+    }
+
+    private void bindFile(H h, Msg m) {
+        h.fileRow.setVisibility(View.VISIBLE);
+        String name = m.fileName != null ? m.fileName : ("video".equals(m.mediaKind) ? "Видео" : "Файл");
+        h.fileName.setText(name);
+        if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📎") && !m.text.startsWith("🎬")) {
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(m.text);
+        }
+        View.OnClickListener open = v -> open(h, m);
+        h.fileRow.setOnClickListener(open);
+        h.bubble.setOnClickListener(open);
+    }
+
+    private void bindVoice(H h, Msg m) {
+        h.voiceRow.setVisibility(View.VISIBLE);
+        h.voiceSpeed.setVisibility(View.VISIBLE);
+        float[] samples = WaveformView.parse(m.waveform);
+        h.voiceWave.setSamples(samples);
+        int played = m.outgoing ? 0xFFFFFFFF : Color.parseColor("#1F6BFF");
+        int unplayed = m.outgoing ? 0x80FFFFFF : 0x401F6BFF;
+        h.voiceWave.setColors(played, unplayed);
+
+        VoicePlayer vp = VoicePlayer.get();
+        boolean playing = vp.isPlaying(m.id);
+        h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        h.voiceDuration.setText(formatMs(m.durationMs));
+        h.voiceSpeed.setText(speedLabel(vp.speed()));
+
+        h.voicePlay.setOnClickListener(v -> {
+            String path = resolvePath(m);
+            if (path == null) return;
+            vp.toggle(m.id, path, new VoicePlayer.Listener() {
+                @Override public void onProgress(String id, int ms, int dur, boolean isPlaying) {
+                    if (!id.equals(m.id)) return;
+                    h.voicePlay.post(() -> {
+                        h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                        h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
+                        h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
+                        h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
+                    });
+                }
+                @Override public void onDone(String id) {
+                    if (!id.equals(m.id)) return;
+                    h.voicePlay.post(() -> {
+                        h.voicePlay.setImageResource(R.drawable.ic_play);
+                        h.voiceWave.setProgress(0f);
+                        h.voiceDuration.setText(formatMs(m.durationMs));
+                    });
+                }
+            });
+            boolean now = vp.isPlaying(m.id);
+            h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
+        });
+
+        h.voiceWave.setOnSeekListener(fraction -> {
+            String path = resolvePath(m);
+            if (path == null) return;
+            if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
+            vp.seekTo(m.id, fraction);
+        });
+
+        h.voiceSpeed.setOnClickListener(v -> {
+            vp.cycleSpeed(m.id);
+            h.voiceSpeed.setText(speedLabel(vp.speed()));
+        });
+    }
+
+    private void open(H h, Msg m) {
+        try {
+            String path = resolvePath(m);
+            Uri uri = path != null ? Uri.fromFile(new File(path))
+                    : (m.imageUri != null ? Uri.parse(m.imageUri) : null);
+            if (uri == null) return;
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            String mime = m.mime != null ? m.mime : ("video".equals(m.mediaKind) ? "video/*" : "image/*");
+            i.setDataAndType(uri, mime);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            h.itemView.getContext().startActivity(i);
+        } catch (Throwable ignored) {}
+    }
+
+    private static String resolvePath(Msg m) {
+        if (m.mediaLocalPath != null) {
+            File f = new File(m.mediaLocalPath);
+            if (f.exists()) return f.getAbsolutePath();
+        }
+        if (m.imageUri != null && m.imageUri.startsWith("file:")) {
+            File f = new File(Uri.parse(m.imageUri).getPath());
+            if (f.exists()) return f.getAbsolutePath();
+        }
+        if (m.imageUri != null && m.imageUri.startsWith("/")) {
+            File f = new File(m.imageUri);
+            if (f.exists()) return f.getAbsolutePath();
+        }
+        return null;
+    }
+
+    private static String formatMs(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
+    }
+
+    private static String speedLabel(float s) {
+        if (s == 1.5f) return "1.5x";
+        if (s == 2f) return "2x";
+        return "1x";
+    }
+
+    static class H extends RecyclerView.ViewHolder {
+        final LinearLayout bubble, voiceRow, fileRow;
+        final ImageView image;
+        final ImageButton voicePlay;
+        final WaveformView voiceWave;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta;
+        H(View v) {
+            super(v);
+            bubble = v.findViewById(R.id.bubble);
+            image = v.findViewById(R.id.image);
+            voiceRow = v.findViewById(R.id.voiceRow);
+            voicePlay = v.findViewById(R.id.voicePlay);
+            voiceWave = v.findViewById(R.id.voiceWave);
+            voiceDuration = v.findViewById(R.id.voiceDuration);
+            voiceSpeed = v.findViewById(R.id.voiceSpeed);
+            fileRow = v.findViewById(R.id.fileRow);
+            fileName = v.findViewById(R.id.fileName);
+            body = v.findViewById(R.id.body);
+            meta = v.findViewById(R.id.meta);
+        }
+    }
+}

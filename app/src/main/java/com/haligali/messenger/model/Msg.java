@@ -8,8 +8,18 @@ public class Msg {
     public String text;      // decrypted, human-readable body
     public boolean encrypted;
     public long timestamp;
-    public String imageUri; // local content:// or file:// uri
+    public String imageUri; // local content:// / file:// / cached path
     public int status; // 0=sent,1=delivered,2=read
+
+    // ---- media (photos, voice, video, audio, files) ----
+    public String mediaUrl;       // remote URL (server stores ciphertext)
+    public String mediaKey;       // base64 AES key for the remote blob
+    public String mime;           // e.g. image/jpeg, audio/mp4
+    public String fileName;       // original name
+    public long durationMs;       // voice/video length
+    public String waveform;       // comma-separated amplitudes 0..100
+    public String mediaLocalPath; // decrypted local file (cache) once available
+    public String mediaKind;      // "image" | "voice" | "video" | "audio" | "file"
 
     public Msg() {}
 
@@ -20,5 +30,9 @@ public class Msg {
         this.text = text;
         this.encrypted = encrypted;
         this.timestamp = System.currentTimeMillis();
+    }
+
+    public boolean hasMedia() {
+        return mediaKind != null || mediaUrl != null || mediaLocalPath != null || imageUri != null;
     }
 }

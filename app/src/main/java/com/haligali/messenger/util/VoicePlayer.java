@@ -1,0 +1,113 @@
+package com.haligali.messenger.util;
+
+import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.File;
+
+/** Tiny singleton voice/file audio player used by chat bubbles. */
+public final class VoicePlayer {
+    public interface Listener {
+        void onProgress(String id, int ms, int durationMs, boolean playing);
+        void onDone(String id);
+    }
+
+    private static final VoicePlayer I = new VoicePlayer();
+    public static VoicePlayer get() { return I; }
+
+    private MediaPlayer mp;
+    private String currentId;
+    private float speed = 1f;
+    private Listener listener;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            MediaPlayer p = mp;
+            if (p == null || currentId == null) return;
+            try {
+                if (p.isPlaying()) {
+                    if (listener != null) listener.onProgress(currentId, p.getCurrentPosition(), p.getDuration(), true);
+                    ui.postDelayed(this, 60);
+                }
+            } catch (Throwable ignored) {}
+        }
+    };
+
+    private VoicePlayer() {}
+
+    public synchronized void setListener(Listener l) { this.listener = l; }
+    public synchronized String currentId() { return currentId; }
+    public synchronized boolean isPlaying(String id) { return id != null && id.equals(currentId) && mp != null && mp.isPlaying(); }
+    public synchronized float speed() { return speed; }
+
+    public synchronized void toggle(String id, String path, Listener l) {
+        this.listener = l;
+        if (id != null && id.equals(currentId) && mp != null) {
+            try {
+                if (mp.isPlaying()) { mp.pause(); if (listener != null) listener.onProgress(id, mp.getCurrentPosition(), mp.getDuration(), false); }
+                else { applySpeed(); mp.start(); ui.post(tick); }
+            } catch (Throwable ignored) {}
+            return;
+        }
+        play(id, path, l);
+    }
+
+    public synchronized void play(String id, String path, Listener l) {
+        stop();
+        this.listener = l;
+        if (path == null) return;
+        try {
+            File f = new File(path);
+            if (!f.exists()) return;
+            MediaPlayer p = new MediaPlayer();
+            p.setDataSource(f.getAbsolutePath());
+            p.prepare();
+            p.setOnCompletionListener(mp1 -> {
+                if (listener != null) listener.onDone(id);
+                stop();
+            });
+            currentId = id;
+            mp = p;
+            applySpeed();
+            p.start();
+            ui.post(tick);
+        } catch (Throwable t) {
+            stop();
+        }
+    }
+
+    public synchronized void seekTo(String id, float fraction) {
+        if (id == null || !id.equals(currentId) || mp == null) return;
+        try {
+            int dur = mp.getDuration();
+            mp.seekTo((int) (Math.max(0f, Math.min(1f, fraction)) * dur));
+            if (listener != null) listener.onProgress(id, mp.getCurrentPosition(), dur, mp.isPlaying());
+        } catch (Throwable ignored) {}
+    }
+
+    public synchronized void cycleSpeed(String id) {
+        if (speed == 1f) speed = 1.5f; else if (speed == 1.5f) speed = 2f; else speed = 1f;
+        if (id != null && id.equals(currentId)) applySpeed();
+    }
+
+    private void applySpeed() {
+        try {
+            if (mp != null && android.os.Build.VERSION.SDK_INT >= 23) {
+                android.media.PlaybackParams pp = mp.getPlaybackParams();
+                pp.setSpeed(speed);
+                mp.setPlaybackParams(pp);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public synchronized void stop() {
+        ui.removeCallbacks(tick);
+        if (mp != null) {
+            try { mp.stop(); } catch (Throwable ignored) {}
+            try { mp.release(); } catch (Throwable ignored) {}
+        }
+        mp = null;
+        currentId = null;
+    }
+}

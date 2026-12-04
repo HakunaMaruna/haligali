@@ -24,4 +24,14 @@ public class MessageEntity {
     public String replyToId;
     public String replyPreview;
     public String forwardedFrom;
+
+    // media
+    public String mediaUrl;
+    public String mediaKey;
+    public String mime;
+    public String fileName;
+    public long durationMs;
+    public String waveform;
+    public String mediaLocalPath;
+    public String mediaKind;
 }

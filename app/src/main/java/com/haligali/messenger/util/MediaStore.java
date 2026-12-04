@@ -1,0 +1,243 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+import android.net.Uri;
+import android.util.Base64;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.SecureRandom;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * Encrypted media upload/download for HaliGali.
+ *
+ * <p>Flow: generate a random AES-256 key per file -> encrypt bytes locally
+ * (AES-GCM) -> upload ciphertext to the demo media store -> send the URL+key
+ * inside the normal E2EE XMPP message. The media server only stores ciphertext.
+ */
+public final class MediaStore {
+    public static final String KIND_VOICE = "voice";
+    public static final String KIND_IMAGE = "image";
+    public static final String KIND_VIDEO = "video";
+    public static final String KIND_AUDIO = "audio";
+    public static final String KIND_FILE = "file";
+
+    // Demo media endpoint (tiny Python store on the HaliGali VPS).
+    public static final String UPLOAD_URL = "http://179.253.136.224:8080/upload";
+
+    private static final int GCM_IV = 12;
+    private static final int GCM_TAG = 128;
+
+    private MediaStore() {}
+
+    public static final class UploadResult {
+        public final String url;
+        public final String keyB64;
+        public UploadResult(String url, String keyB64) { this.url = url; this.keyB64 = keyB64; }
+    }
+
+    public static UploadResult uploadEncrypted(Context ctx, Uri source) throws Exception {
+        byte[] plain = readAll(ctx, source);
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        byte[] cipher = encrypt(key, plain);
+        String url = httpPut(cipher);
+        return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
+    }
+
+    public static File downloadDecrypted(Context ctx, String url, String keyB64, String nameHint) throws Exception {
+        File dir = new File(ctx.getCacheDir(), "media");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        String safe = (nameHint == null ? "media" : nameHint).replaceAll("[^a-zA-Z0-9._-]", "_");
+        String fn = Math.abs(url.hashCode()) + "_" + safe;
+        File out = new File(dir, fn);
+        if (out.exists() && out.length() > 0) return out;
+        byte[] cipher = httpGet(url);
+        byte[] key = Base64.decode(keyB64, Base64.NO_WRAP);
+        byte[] plain = decrypt(key, cipher);
+        File tmp = new File(dir, fn + ".tmp");
+        try (FileOutputStream fos = new FileOutputStream(tmp)) { fos.write(plain); }
+        if (!tmp.renameTo(out)) {
+            // fallback copy
+            try (FileInputStream in = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) {
+                copy(in, fos);
+            }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+        return out;
+    }
+
+    public static byte[] encrypt(byte[] key, byte[] plain) throws Exception {
+        byte[] iv = new byte[GCM_IV];
+        new SecureRandom().nextBytes(iv);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG, iv));
+        byte[] ct = c.doFinal(plain);
+        byte[] out = new byte[iv.length + ct.length];
+        System.arraycopy(iv, 0, out, 0, iv.length);
+        System.arraycopy(ct, 0, out, iv.length, ct.length);
+        return out;
+    }
+
+    public static byte[] decrypt(byte[] key, byte[] blob) throws Exception {
+        if (blob.length < GCM_IV + 1) throw new IllegalArgumentException("bad blob");
+        byte[] iv = new byte[GCM_IV];
+        System.arraycopy(blob, 0, iv, 0, GCM_IV);
+        byte[] ct = new byte[blob.length - GCM_IV];
+        System.arraycopy(blob, GCM_IV, ct, 0, ct.length);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG, iv));
+        return c.doFinal(ct);
+    }
+
+    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
+                                        long durationMs, String waveform, String caption) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("v", 1);
+            o.put("kind", kind);
+            o.put("url", up.url);
+            o.put("key", up.keyB64);
+            if (mime != null) o.put("mime", mime);
+            if (name != null) o.put("name", name);
+            if (durationMs > 0) o.put("dur", durationMs);
+            if (waveform != null) o.put("wave", waveform);
+            if (caption != null) o.put("caption", caption);
+            return "HGMEDIA1:" + o.toString();
+        } catch (Throwable t) {
+            return "HGMEDIA1:{\"url\":\"" + up.url + "\"}";
+        }
+    }
+
+    public static boolean isMediaBody(String body) {
+        return body != null && body.startsWith("HGMEDIA1:");
+    }
+
+    public static void applyMediaBody(com.haligali.messenger.model.Msg m, String body) {
+        if (m == null || body == null || !body.startsWith("HGMEDIA1:")) return;
+        try {
+            JSONObject o = new JSONObject(body.substring("HGMEDIA1:".length()));
+            m.mediaKind = o.optString("kind", null);
+            m.mediaUrl = o.optString("url", null);
+            m.mediaKey = o.optString("key", null);
+            m.mime = o.optString("mime", null);
+            m.fileName = o.optString("name", null);
+            m.durationMs = o.optLong("dur", 0);
+            m.waveform = o.optString("wave", null);
+            String caption = o.optString("caption", "");
+            m.text = caption;
+            // legacy field for image rendering in existing UI
+            if (KIND_IMAGE.equals(m.mediaKind) && m.mediaLocalPath != null) m.imageUri = Uri.fromFile(new File(m.mediaLocalPath)).toString();
+        } catch (Throwable ignored) {}
+    }
+
+    public static String displayLabel(com.haligali.messenger.model.Msg m) {
+        if (m == null || m.mediaKind == null) return m == null ? "" : m.text;
+        switch (m.mediaKind) {
+            case KIND_VOICE: return "🎤 Голосовое сообщение";
+            case KIND_IMAGE: return "📷 Фото";
+            case KIND_VIDEO: return "🎬 Видео";
+            case KIND_AUDIO: return "🎵 Аудио";
+            case KIND_FILE: return "📎 " + (m.fileName == null ? "Файл" : m.fileName);
+            default: return "📎 Вложение";
+        }
+    }
+
+    public static String guessMime(Context ctx, Uri uri, String fallback) {
+        try {
+            String t = ctx.getContentResolver().getType(uri);
+            if (t != null) return t;
+        } catch (Throwable ignored) {}
+        String s = uri == null ? null : uri.toString();
+        if (s != null) {
+            String l = s.toLowerCase();
+            if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
+            if (l.endsWith(".png")) return "image/png";
+            if (l.endsWith(".mp4")) return "video/mp4";
+            if (l.endsWith(".m4a")) return "audio/mp4";
+            if (l.endsWith(".ogg") || l.endsWith(".opus")) return "audio/ogg";
+            if (l.endsWith(".mp3")) return "audio/mpeg";
+            if (l.endsWith(".pdf")) return "application/pdf";
+        }
+        return fallback != null ? fallback : "application/octet-stream";
+    }
+
+    public static String guessName(Context ctx, Uri uri, String kind) {
+        try {
+            android.database.Cursor c = ctx.getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                try { if (c.moveToFirst()) { String n = c.getString(0); if (n != null && !n.isEmpty()) return n; } }
+                finally { c.close(); }
+            }
+        } catch (Throwable ignored) {}
+        String ext = ".bin";
+        if (KIND_IMAGE.equals(kind)) ext = ".jpg";
+        else if (KIND_VOICE.equals(kind)) ext = ".m4a";
+        else if (KIND_VIDEO.equals(kind)) ext = ".mp4";
+        else if (KIND_AUDIO.equals(kind)) ext = ".audio";
+        return kind + "_" + System.currentTimeMillis() + ext;
+    }
+
+    private static String httpPut(byte[] data) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(UPLOAD_URL).openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        c.setRequestProperty("Content-Type", "application/octet-stream");
+        c.setFixedLengthStreamingMode(data.length);
+        try (OutputStream os = c.getOutputStream()) { os.write(data); }
+        int code = c.getResponseCode();
+        InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+        String body = new String(readStream(is), "UTF-8").trim();
+        if (code < 200 || code >= 300) throw new RuntimeException("upload " + code + ": " + body);
+        if (!body.startsWith("http")) throw new RuntimeException("bad upload response: " + body);
+        return body;
+    }
+
+    private static byte[] httpGet(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        int code = c.getResponseCode();
+        InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+        byte[] body = readStream(is);
+        if (code < 200 || code >= 300) throw new RuntimeException("download " + code);
+        return body;
+    }
+
+    private static byte[] readAll(Context ctx, Uri uri) throws Exception {
+        try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IllegalArgumentException("cannot open " + uri);
+            return readStream(in);
+        }
+    }
+
+    private static byte[] readStream(InputStream in) throws Exception {
+        if (in == null) return new byte[0];
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        copy(in, bos);
+        return bos.toByteArray();
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws Exception {
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+    }
+}
