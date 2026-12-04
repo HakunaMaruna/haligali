@@ -21,5 +21,8 @@ public class SettingsActivity extends AppCompatActivity {
         SwitchCompat noir = findViewById(R.id.noirSwitch);
         noir.setChecked(ThemePrefs.isNoir(this));
         noir.setOnCheckedChangeListener((b, checked) -> { ThemePrefs.setNoir(this, checked); recreate(); });
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
     }
 }

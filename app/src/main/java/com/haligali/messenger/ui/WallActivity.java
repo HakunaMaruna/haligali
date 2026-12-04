@@ -40,6 +40,9 @@ public class WallActivity extends AppCompatActivity {
         WallAdapter adapter = new WallAdapter(this);
         adapter.addAll(sampleFeed()); // subscribed channels
         list.setAdapter(adapter);
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+
+        BottomIsland.attach(this, BottomIsland.TAB_WALL);
     }
 
     private List<WallPost> sampleFeed() {

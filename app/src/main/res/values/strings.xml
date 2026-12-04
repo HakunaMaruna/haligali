@@ -4,6 +4,11 @@
     <string name="tab_chats">Чаты</string>
     <string name="tab_shop">Витрина</string>
     <string name="tab_settings">Настройки</string>
+    <string name="tag_chat">чат</string>
+    <string name="tag_shop">магазин</string>
+    <string name="tag_group">группа</string>
+    <string name="tag_channel">канал</string>
+    <string name="back">Назад</string>
     <string name="app_name">HaliGali</string>
     <string name="app_name_short">HG</string>
     <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>

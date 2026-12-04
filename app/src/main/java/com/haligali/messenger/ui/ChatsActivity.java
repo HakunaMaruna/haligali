@@ -58,15 +58,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         findViewById(R.id.newChat).setOnClickListener(v -> showNewChatDialog());
 
-        // bottom navigation "island"
-        findViewById(R.id.tabWall).setOnClickListener(v -> startActivity(new Intent(this, WallActivity.class)));
-        findViewById(R.id.tabChats).setOnClickListener(v -> { /* already on chats */ });
-        findViewById(R.id.tabShop).setOnClickListener(v -> startActivity(new Intent(this, ShopsActivity.class)));
-        findViewById(R.id.tabSettings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        // bottom navigation "island" (shared)
+        BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
         // demo shop contact always available
         String shopJid = ShopSampleData.DEMO_SHOP_JID;
-        ChatStore.ensureThread(shopJid, ShopSampleData.DEMO_SHOP_NAME);
+        ChatStore.ensureThread(shopJid, ShopSampleData.DEMO_SHOP_NAME, com.haligali.messenger.model.ChatType.SHOP);
     }
 
     private void openDemoShop() {
@@ -144,6 +141,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView preview = convertView.findViewById(R.id.preview);
             TextView time = convertView.findViewById(R.id.time);
             ImageView lock = convertView.findViewById(R.id.lock);
+            TextView tag = convertView.findViewById(R.id.tag);
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
@@ -151,7 +149,25 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             preview.setText(c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' '));
             time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
+            applyTag(tag, c.type);
             return convertView;
+        }
+
+        private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
+            if (tag == null) return;
+            int color; String label; int bg;
+            com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
+            switch (t) {
+                case SHOP:    label = getString(R.string.tag_shop);    color = R.color.tag_shop;    bg = R.drawable.tag_shop;    break;
+                case GROUP:   label = getString(R.string.tag_group);   color = R.color.tag_group;   bg = R.drawable.tag_group;   break;
+                case CHANNEL: label = getString(R.string.tag_channel); color = R.color.tag_channel; bg = R.drawable.tag_channel; break;
+                case DIRECT:
+                default:      label = getString(R.string.tag_chat);    color = R.color.tag_chat;    bg = R.drawable.tag_chat;    break;
+            }
+            tag.setText(label);
+            tag.setTextColor(getResources().getColor(color, null));
+            tag.setBackgroundResource(bg);
+            tag.setVisibility(View.VISIBLE);
         }
     }
 

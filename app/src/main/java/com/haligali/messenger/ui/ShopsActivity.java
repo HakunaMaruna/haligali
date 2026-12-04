@@ -53,6 +53,7 @@ public class ShopsActivity extends AppCompatActivity {
         });
 
         refresh();
+        BottomIsland.attach(this, BottomIsland.TAB_SHOP);
     }
 
     private void refresh() {

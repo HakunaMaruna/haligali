@@ -1,5 +1,6 @@
 package com.haligali.messenger.data;
 
+import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.model.Msg;
 
@@ -17,6 +18,7 @@ public final class ChatStore {
 
     private static final Map<String, List<Msg>> threads = new HashMap<>();
     private static final Map<String, String> titles = new HashMap<>();
+    private static final Map<String, com.haligali.messenger.model.ChatType> types = new HashMap<>();
     private static final List<StoreListener> listeners = new ArrayList<>();
 
     private ChatStore() {}
@@ -54,11 +56,14 @@ public final class ChatStore {
             Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
             String title = titles.getOrDefault(peer, peer);
             boolean isShop = peer.toLowerCase().startsWith("shop") || peer.contains("shop");
+            ChatType type = types.get(peer);
+            if (type == null) type = isShop ? ChatType.SHOP : ChatType.DIRECT;
+            boolean shopFlag = type == ChatType.SHOP || isShop;
             out.add(new Conversation(peer, title,
                     last != null ? last.text : "",
                     last != null ? last.timestamp : 0,
                     last != null && last.encrypted,
-                    isShop));
+                    shopFlag, type));
         }
         Collections.sort(out, new Comparator<Conversation>() {
             @Override public int compare(Conversation a, Conversation b) {
@@ -73,5 +78,14 @@ public final class ChatStore {
         if (!threads.containsKey(peer)) threads.put(peer, new ArrayList<Msg>());
         if (title != null) titles.put(peer, title);
         notifyChanged();
+    }
+
+    public static synchronized void ensureThread(String peer, String title, com.haligali.messenger.model.ChatType type) {
+        ensureThread(peer, title);
+        if (type != null) { types.put(peer, type); notifyChanged(); }
+    }
+
+    public static synchronized void setType(String peer, com.haligali.messenger.model.ChatType type) {
+        types.put(peer, type); notifyChanged();
     }
 }
