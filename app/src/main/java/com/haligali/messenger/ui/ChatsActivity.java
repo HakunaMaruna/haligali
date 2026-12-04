@@ -13,7 +13,9 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.ImageView;
-import android.widget.ListView;
+import com.stfalcon.chatkit.dialogs.DialogsList;
+import com.stfalcon.chatkit.dialogs.DialogsListAdapter;
+import com.stfalcon.chatkit.commons.models.IUser;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -25,14 +27,15 @@ import com.haligali.messenger.model.Conversation;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public class ChatsActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
 
-    private ListView list;
+    private DialogsList list;
     private TextView empty, me;
-    private ConversationAdapter adapter;
+    private DialogsListAdapter<ChatKitDialog> adapter;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
@@ -45,14 +48,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         empty = findViewById(R.id.empty);
         me = findViewById(R.id.me);
 
-        adapter = new ConversationAdapter(this);
+        adapter = new DialogsListAdapter<>(AppImageLoader.INSTANCE);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            Conversation c = adapter.getItem(position);
-            if (c == null) return;
+        adapter.setOnDialogClickListener((dialog) -> {
+            if (dialog == null) return;
             Intent i = new Intent(this, chatActivityClass());
-            i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
-            i.putExtra(ChatActivity.EXTRA_TITLE, c.title);
+            i.putExtra(ChatActivity.EXTRA_PEER, dialog.getId());
+            i.putExtra(ChatActivity.EXTRA_TITLE, dialog.getDialogName());
             startActivity(i);
         });
 
@@ -114,10 +116,18 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private void refresh() {
         List<Conversation> convs = ChatStore.conversations();
-        adapter.clear();
-        adapter.addAll(convs);
-        adapter.notifyDataSetChanged();
-        empty.setVisibility(convs.isEmpty() ? View.VISIBLE : View.GONE);
+        List<ChatKitDialog> dialogs = new ArrayList<>();
+        for (Conversation c : convs) {
+            String name = XmppManager.displayName(c.title.isEmpty() ? c.peer : c.title);
+            ChatKitUser peer = new ChatKitUser(c.peer, name, null);
+            ChatKitMessage last = c.lastMessage == null || c.lastMessage.isEmpty()
+                    ? null
+                    : new ChatKitMessage(c.peer + "-last", c.lastMessage, peer, new java.util.Date(c.lastTimestamp));
+            dialogs.add(new ChatKitDialog(c.peer, name, null, c.isShop, 0, last, peer));
+        }
+        adapter.setItems(dialogs);
+        adapter.sortByLastMessageDate();
+        empty.setVisibility(dialogs.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     // ---- XmppListener ----
@@ -126,29 +136,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
     @Override public void onError(String message) { ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show()); }
-
-    // ---- adapter ----
-    class ConversationAdapter extends ArrayAdapter<Conversation> {
-        ConversationAdapter(Context ctx) { super(ctx, 0); }
-
-        @Override public View getView(int position, View convertView, ViewGroup parent) {
-            if (convertView == null) convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_chat, parent, false);
-            Conversation c = getItem(position);
-            TextView avatar = convertView.findViewById(R.id.avatar);
-            TextView title = convertView.findViewById(R.id.title);
-            TextView preview = convertView.findViewById(R.id.preview);
-            TextView time = convertView.findViewById(R.id.time);
-            ImageView lock = convertView.findViewById(R.id.lock);
-
-            String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
-            avatar.setText(letter);
-            title.setText(XmppManager.displayName(c.title.isEmpty()?c.peer:c.title));
-            preview.setText(c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' '));
-            time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
-            lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
-            return convertView;
-        }
-    }
 
     private Class<? extends AppCompatActivity> chatActivityClass() {
         // We use ChatKit for the conversation screen.

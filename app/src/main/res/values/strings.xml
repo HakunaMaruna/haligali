@@ -33,6 +33,7 @@
     <string name="my_jid">Вы: %1$s</string>
     <string name="encryption_badge">E2E шифрование</string>
 
+    <string name="send_first_message">Напишите первое сообщение</string>
     <string name="type_message">Сообщение</string>
     <string name="send">Отправить</string>
     <string name="attach">Вложение</string>

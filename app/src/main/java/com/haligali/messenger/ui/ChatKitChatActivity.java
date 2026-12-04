@@ -14,6 +14,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Msg;
 import com.stfalcon.chatkit.commons.ImageLoader;
+import com.stfalcon.chatkit.messages.MessageHolders;
 import com.stfalcon.chatkit.messages.MessagesList;
 import com.stfalcon.chatkit.messages.MessagesListAdapter;
 
@@ -49,6 +50,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         ((TextView) findViewById(R.id.title)).setText(XmppManager.displayName(title));
+        TextView introName = findViewById(R.id.introName);
+        if (introName != null) introName.setText(XmppManager.displayName(title));
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
         xmpp = XmppManager.get(this);
@@ -57,11 +60,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         other = new ChatKitUser(peer, XmppManager.displayName(peer), null);
 
         MessagesList messagesList = findViewById(R.id.messagesList);
-        // No avatars in this demo; provide a no-op ImageLoader.
-        ImageLoader imageLoader = new ImageLoader() {
-            @Override public void loadImage(ImageView imageView, String url, Object payload) {}
-        };
-        adapter = new MessagesListAdapter<>(selfId, imageLoader);
+        // ChatKit MessageHolders + shared no-op ImageLoader (letter avatars; no remote images).
+        ImageLoader imageLoader = AppImageLoader.INSTANCE;
+        MessageHolders holders = new MessageHolders();
+        adapter = new MessagesListAdapter<>(selfId, holders, imageLoader);
         messagesList.setAdapter(adapter);
 
         input = findViewById(R.id.input);
