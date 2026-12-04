@@ -10,6 +10,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.haligali.messenger.BuildConfig;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppDefaults;
 import com.haligali.messenger.XmppManager;
@@ -38,7 +39,11 @@ public class LoginActivity extends AppCompatActivity {
                 + ". Ничего вводить не нужно — только логин (до @) и пароль.");
 
         XmppManager xmpp = XmppManager.get(this);
-        if (xmpp.hasSavedAccount()) username.setText(XmppManager.displayName(xmpp.savedUsername()));
+        if (xmpp.hasSavedAccount()) {
+            username.setText(XmppManager.displayName(xmpp.savedUsername()));
+        } else {
+            username.setText(BuildConfig.TEST_USER); // pre-filled test login for the alice/bob test build
+        }
 
         login.setOnClickListener(v -> doLogin());
         register.setOnClickListener(v -> startActivity(new Intent(this, RegisterActivity.class)));

@@ -20,6 +20,27 @@ android {
     }
 
     buildFeatures { buildConfig = true }
+
+    // Two installable test builds for one phone (different applicationId + name).
+    flavorDimensions "testUser"
+    productFlavors {
+        alice {
+            dimension "testUser"
+            applicationIdSuffix ".alice"
+            versionNameSuffix "-alice"
+            buildConfigField "String", "TEST_USER", "\"alice\""
+            resValue "string", "app_name", "HG Alice"
+            resValue "string", "app_name_short", "HG·A"
+        }
+        bob {
+            dimension "testUser"
+            applicationIdSuffix ".bob"
+            versionNameSuffix "-bob"
+            buildConfigField "String", "TEST_USER", "\"bob\""
+            resValue "string", "app_name", "HG Bob"
+            resValue "string", "app_name_short", "HG·B"
+        }
+    }
     buildTypes {
         debug {
             minifyEnabled false
