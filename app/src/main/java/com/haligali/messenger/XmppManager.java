@@ -337,43 +337,52 @@ public class XmppManager {
 
     /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
     public boolean sendMessage(String toBareJid, String text) {
-        AbstractXMPPConnection c = conn;
-        if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
-        String peer = bare(toBareJid);
-        // 1) Prefer XEP-0384 OMEMO (real E2EE with forward secrecy)
-        if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text)) {
-            com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, true));
-            return true;
-        }
-        // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
-        boolean encrypted = false;
-        String body;
-        PublicKey recipient = contactPublicKey(peer);
         try {
-            if (recipient != null) {
-                body = crypto.encryptFor(text, recipient);
-                encrypted = true;
-            } else {
-                body = text;
-                announceKey(peer); // ask peer to send us their key + share ours
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected()) { emitError("not connected"); return false; }
+            String peer = bare(toBareJid);
+            // 1) Prefer XEP-0384 OMEMO (real E2EE with forward secrecy)
+            try {
+                if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text)) {
+                    com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, true));
+                    return true;
+                }
+            } catch (Throwable omemoErr) {
+                // OMEMO failed - fall back below
             }
-        } catch (GeneralSecurityException e) {
-            body = text;
-            encrypted = false;
-        }
-        try {
-            Message msg = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peer))
-                    .ofType(Message.Type.chat)
-                    .setBody(body)
-                    .build();
-            c.sendStanza(msg);
+            // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
+            boolean encrypted = false;
+            String body;
+            PublicKey recipient = contactPublicKey(peer);
+            try {
+                if (recipient != null) {
+                    body = crypto.encryptFor(text, recipient);
+                    encrypted = true;
+                } else {
+                    body = text;
+                    announceKey(peer); // ask peer to send us their key + share ours
+                }
+            } catch (GeneralSecurityException e) {
+                body = text;
+                encrypted = false;
+            }
+            try {
+                Message msg = c.getStanzaFactory().buildMessageStanza()
+                        .to(JidCreate.entityBareFrom(peer))
+                        .ofType(Message.Type.chat)
+                        .setBody(body)
+                        .build();
+                c.sendStanza(msg);
+            } catch (Throwable t) {
+                emitError(describe(t));
+                return false;
+            }
+            com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, encrypted));
+            return true;
         } catch (Throwable t) {
             emitError(describe(t));
             return false;
         }
-        com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, true, text, encrypted));
-        return true;
     }
 
     /** Send a raw (already-prepared) body, e.g. encrypted orders. */

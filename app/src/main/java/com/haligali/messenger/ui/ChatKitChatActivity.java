@@ -136,8 +136,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void send() {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
-        xmpp.sendMessage(peer, text);
         input.setText("");
+        final String msgText = text;
+        new Thread(() -> xmpp.sendMessage(peer, msgText)).start();
     }
 
     private void updateSendIcon(ImageButton btn) {

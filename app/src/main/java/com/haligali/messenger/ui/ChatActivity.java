@@ -115,8 +115,9 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
     private void send() {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
-        xmpp.sendMessage(peer, text);
         input.setText("");
+        final String msgText = text;
+        new Thread(() -> xmpp.sendMessage(peer, msgText)).start();
     }
 
     @Override protected void onResume() {
