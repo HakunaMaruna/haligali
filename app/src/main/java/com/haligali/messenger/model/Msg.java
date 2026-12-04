@@ -9,6 +9,7 @@ public class Msg {
     public boolean encrypted;
     public long timestamp;
     public String imageUri; // local content:// or file:// uri
+    public int status; // 0=sent,1=delivered,2=read
 
     public Msg() {}
 

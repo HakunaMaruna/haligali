@@ -92,11 +92,6 @@ public final class ChatStore {
     public static synchronized String getStatus(String peer) {
         String s = statuses.get(peer);
         if (s != null) return s;
-        // demo defaults
-        if (peer == null) return STATUS_OFFLINE;
-        String p = peer.toLowerCase();
-        if (p.startsWith("shop")) return STATUS_ONLINE;
-        if (p.startsWith("alice") || p.startsWith("bob")) return STATUS_ONLINE;
         return STATUS_OFFLINE;
     }
 
@@ -170,6 +165,7 @@ public final class ChatStore {
                     o.put("enc", m.encrypted);
                     o.put("ts", m.timestamp);
                     if (m.imageUri != null) o.put("img", m.imageUri);
+                    o.put("st", m.status);
                     arr.put(o);
                 }
                 th.put(e.getKey(), arr);
@@ -220,6 +216,7 @@ public final class ChatStore {
                             m.timestamp = o.optLong("ts", 0L);
                             m.imageUri = o.optString("img", null);
                             if (m.imageUri != null && m.imageUri.isEmpty()) m.imageUri = null;
+                            m.status = o.optInt("st", m.outgoing ? 1 : 0);
                             list.add(m);
                         }
                     }
