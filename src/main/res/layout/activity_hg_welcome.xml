@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#111111"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="28dp"
+        android:gravity="center_horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="HG"
+            android:textColor="#C9A96A"
+            android:textSize="44sp"
+            android:textStyle="bold"
+            android:layout_marginTop="48dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="HaliGali"
+            android:textColor="#F2F2F2"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Приватный мессенджер"
+            android:textColor="#A0A0A0"
+            android:textSize="14sp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="36dp" />
+
+        <EditText
+            android:id="@+id/hg_username"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:hint="Имя пользователя"
+            android:textColor="#F2F2F2"
+            android:textColorHint="#777777"
+            android:background="#1E1E1E"
+            android:padding="14dp"
+            android:inputType="textVisiblePassword"
+            android:singleLine="true" />
+
+        <EditText
+            android:id="@+id/hg_password"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:hint="Пароль"
+            android:textColor="#F2F2F2"
+            android:textColorHint="#777777"
+            android:background="#1E1E1E"
+            android:padding="14dp"
+            android:inputType="textPassword"
+            android:singleLine="true"
+            android:layout_marginTop="12dp" />
+
+        <TextView
+            android:id="@+id/hg_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#C9A96A"
+            android:textSize="13sp"
+            android:layout_marginTop="12dp" />
+
+        <Button
+            android:id="@+id/hg_login"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="Войти"
+            android:textAllCaps="false"
+            android:layout_marginTop="18dp" />
+
+        <Button
+            android:id="@+id/hg_register"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="Создать аккаунт"
+            android:textAllCaps="false"
+            android:layout_marginTop="10dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Сервер HaliGali подключится автоматически"
+            android:textColor="#777777"
+            android:textSize="12sp"
+            android:layout_marginTop="20dp" />
+    </LinearLayout>
+</ScrollView>
