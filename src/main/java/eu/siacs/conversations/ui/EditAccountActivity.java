@@ -719,6 +719,9 @@ public class EditAccountActivity extends OmemoActivity
         this.binding = DataBindingUtil.setContentView(this, R.layout.activity_edit_account);
         Activities.setStatusAndNavigationBarColors(this, binding.getRoot());
         setSupportActionBar(binding.toolbar);
+        try { binding.avater.setVisibility(android.view.View.GONE); } catch (Throwable ignored) {}
+        try { binding.accountJidLayout.setHint(getString(R.string.username_hint)); } catch (Throwable ignored) {}
+        try { binding.namePort.setVisibility(android.view.View.GONE); } catch (Throwable ignored) {}
         binding.accountJid.addTextChangedListener(this.mTextWatcher);
         binding.accountJid.setOnFocusChangeListener(this.mEditTextFocusListener);
         this.binding.accountPassword.addTextChangedListener(this.mTextWatcher);
