@@ -288,6 +288,7 @@ public class XmppManager {
                 try { attachMessageListener(c); } catch (Throwable ignored) {}
                 try { setupOmemo(c); } catch (Throwable ignored) {}
                 emitConnected(ownBareJid());
+                try { syncMam(c); } catch (Throwable ignored) {}
             }
         }
         @Override public void connectionClosed() { emitDisconnected("closed"); }
@@ -345,11 +346,22 @@ public class XmppManager {
     private void handleOmemoReceived(org.jivesoftware.smack.packet.Stanza stanza, String body) {
         try {
             org.jxmpp.jid.Jid from = stanza.getFrom();
-            String peer = from != null ? bare(from.toString()) : "";
-            if (peer.isEmpty() || peer.equalsIgnoreCase(ownBareJid())) return;
-            // order passthrough
-            com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, false, body, true));
-            emitMessage(new Msg(peer, false, body, true));
+            org.jxmpp.jid.Jid to = stanza.getTo();
+            String fromBare = from != null ? bare(from.toString()) : "";
+            String toBare = to != null ? bare(to.toString()) : "";
+            String self = ownBareJid();
+            boolean outgoing = fromBare.equalsIgnoreCase(self);
+            String peer = outgoing ? toBare : fromBare;
+            if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
+            Msg msgObj = new Msg(peer, outgoing, body, true);
+            try {
+                if (stanza instanceof org.jivesoftware.smack.packet.Message) {
+                    org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from((org.jivesoftware.smack.packet.Message) stanza);
+                    if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
+                }
+            } catch (Throwable ignored) {}
+            com.haligali.messenger.data.ChatStore.addMessage(msgObj);
+            emitMessage(msgObj);
         } catch (Throwable ignored) {}
     }
 
@@ -518,11 +530,14 @@ public class XmppManager {
         Message m = (Message) stanza;
         String body = m.getBody();
         if (body == null || body.isEmpty()) return;
-        // ignore our own echoes
         Jid from = m.getFrom();
-        String peer = from != null ? bare(from.toString()) : "";
-        if (peer.isEmpty()) return;
-        if (peer.equalsIgnoreCase(ownBareJid())) return;
+        Jid to = m.getTo();
+        String fromBare = from != null ? bare(from.toString()) : "";
+        String toBare = to != null ? bare(to.toString()) : "";
+        String self = ownBareJid();
+        boolean outgoing = fromBare.equalsIgnoreCase(self);
+        String peer = outgoing ? toBare : fromBare;
+        if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
 
         // key exchange control message (not shown to user)
         if (body.startsWith(Crypto.KEY_PREFIX)) {
@@ -559,8 +574,15 @@ public class XmppManager {
             }
         }
 
-        com.haligali.messenger.data.ChatStore.addMessage(new Msg(peer, false, text, encrypted));
-        emitMessage(new Msg(peer, false, text, encrypted));
+        Msg msgObj = new Msg(peer, !(!outgoing), text, encrypted);
+        msgObj.outgoing = outgoing;
+        // keep original timestamp if present
+        try {
+            org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
+            if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
+        } catch (Throwable ignored) {}
+        com.haligali.messenger.data.ChatStore.addMessage(msgObj);
+        emitMessage(msgObj);
     }
 
     /** Send a shop order as an encrypted XMPP message. */
