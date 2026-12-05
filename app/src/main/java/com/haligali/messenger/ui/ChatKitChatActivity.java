@@ -134,7 +134,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
-        findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.back).setOnClickListener(v -> {
+            if (adapter != null && adapter.isSelectionMode()) { adapter.clearSelection(); return; }
+            finish();
+        });
+        View selDelete = findViewById(R.id.selDelete);
+        if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
+        View selForward = findViewById(R.id.selForward);
+        if (selForward != null) selForward.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
@@ -146,6 +153,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
             @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
         });
+        adapter.setSelectionListener(count -> updateSelectionUi(count));
         list.setAdapter(adapter);
 
         // Swipe right to reply (XEP-0461-style local quote)
@@ -385,6 +393,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
 
         menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
+        View sel = menu.findViewById(R.id.actionSelect);
+        if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
         menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
             popup.dismiss();
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -735,7 +745,64 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void updateTypingTitle() {
+        if (adapter != null && adapter.isSelectionMode()) return;
         bindHeaderStatus();
+    }
+
+    private void updateSelectionUi(int count) {
+        View actions = findViewById(R.id.selectionActions);
+        View statusDot = findViewById(R.id.statusDot);
+        TextView title = findViewById(R.id.title);
+        TextView sub = findViewById(R.id.subtitle);
+        boolean on = count > 0;
+        if (actions != null) actions.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (statusDot != null) statusDot.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (on) {
+            if (title != null) title.setText(String.valueOf(count));
+            if (sub != null) sub.setText(getString(R.string.selected_count));
+        } else {
+            if (title != null) title.setText(titleBase);
+            bindHeaderStatus();
+        }
+    }
+
+    private void deleteSelectedMessages() {
+        java.util.List<Msg> selected = adapter.getSelected();
+        if (selected.isEmpty()) return;
+        View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        ((TextView) menu.findViewById(R.id.confirmTitle)).setText(R.string.msg_delete);
+        ((TextView) menu.findViewById(R.id.confirmText)).setText(getString(R.string.delete_selected_confirm, selected.size()));
+        ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.msg_delete);
+        menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
+            popup.dismiss();
+            for (Msg m : selected) com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
+            adapter.clearSelection();
+            refresh();
+        });
+        menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+    }
+
+    private void exportSelectedMessages() {
+        java.util.List<Msg> selected = adapter.getSelected();
+        if (selected.isEmpty()) return;
+        StringBuilder sb = new StringBuilder();
+        for (Msg m : selected) {
+            String who = m.outgoing ? "Я" : (titleBase == null ? peer : titleBase);
+            String text = m.text == null ? "" : m.text;
+            sb.append(who).append(": ").append(text).append("\n");
+        }
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(android.content.Intent.EXTRA_TEXT, sb.toString().trim());
+        adapter.clearSelection();
+        startActivity(android.content.Intent.createChooser(send, getString(R.string.export_chat)));
     }
 
     private void bindHeaderStatus() {

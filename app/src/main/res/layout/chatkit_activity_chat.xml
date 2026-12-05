@@ -30,6 +30,19 @@
                 android:layout_height="@dimen/hg_presence_dot"
                 android:layout_marginStart="8dp" android:background="@drawable/status_offline"/>
         </LinearLayout>
+
+        <LinearLayout android:id="@+id/selectionActions" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical" android:visibility="gone">
+            <ImageButton android:id="@+id/selForward" android:layout_width="@dimen/hg_touch_target"
+                android:layout_height="@dimen/hg_touch_target" android:src="@drawable/ic_forward"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/msg_forward"/>
+            <ImageButton android:id="@+id/selDelete" android:layout_width="@dimen/hg_touch_target"
+                android:layout_height="@dimen/hg_touch_target" android:src="@drawable/ic_trash"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/msg_delete"/>
+        </LinearLayout>
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

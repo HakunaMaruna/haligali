@@ -34,11 +34,47 @@ import java.util.Locale;
 
 public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     public interface ActionListener { void onRetry(Msg msg); void onMessageAction(Msg msg); }
+    public interface SelectionListener { void onSelectionChanged(int count); }
     private final List<Msg> items = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
     private ActionListener actionListener;
+    private SelectionListener selectionListener;
+    private final java.util.LinkedHashSet<String> selectedIds = new java.util.LinkedHashSet<>();
+    private boolean selectionMode = false;
+    private String pulseId = null;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
+    public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
+
+    public boolean isSelectionMode() { return selectionMode; }
+    public java.util.List<Msg> getSelected() {
+        java.util.ArrayList<Msg> out = new java.util.ArrayList<>();
+        for (Msg m : items) if (m.id != null && selectedIds.contains(m.id)) out.add(m);
+        return out;
+    }
+    public void clearSelection() {
+        selectionMode = false;
+        selectedIds.clear();
+        pulseId = null;
+        notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(0);
+    }
+    public void startSelection(Msg m) {
+        selectionMode = true;
+        selectedIds.clear();
+        if (m != null && m.id != null) { selectedIds.add(m.id); pulseId = m.id; }
+        notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
+    }
+    public void toggleSelection(Msg m) {
+        if (m == null || m.id == null) return;
+        if (selectedIds.contains(m.id)) selectedIds.remove(m.id);
+        else selectedIds.add(m.id);
+        if (selectedIds.isEmpty()) { selectionMode = false; pulseId = null; }
+        notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
+    }
+    public void pulse(Msg m) { pulseId = (m == null ? null : m.id); notifyDataSetChanged(); }
 
     public void setItems(List<Msg> msgs) {
         items.clear();
@@ -84,6 +120,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.dateSeparator.setVisibility(View.GONE);
         }
 
+        // Selection mode visuals
+        boolean selected = m.id != null && selectedIds.contains(m.id);
+        if (h.selectCheck != null) {
+            h.selectCheck.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+            h.selectCheck.setImageResource(selected ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
+        }
+        h.bubble.setAlpha(1f);
+        h.bubble.setScaleX(1f);
+        h.bubble.setScaleY(1f);
+        if (m.id != null && m.id.equals(pulseId)) {
+            h.bubble.animate().cancel();
+            h.bubble.setScaleX(0.97f);
+            h.bubble.setScaleY(0.97f);
+            h.bubble.setAlpha(0.85f);
+            h.bubble.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start();
+        }
+
         // Text and controls follow the bubble role instead of being hard-coded.
         int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
         h.body.setTextColor(bubbleText);
@@ -126,15 +179,33 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         String time = fmt.format(new Date(m.timestamp));
         setMeta(h, h.meta, time, m);
+        View.OnClickListener click = v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+        };
+        h.itemView.setOnClickListener(selectionMode ? click : null);
+        h.bubble.setOnClickListener(selectionMode ? click : null);
+
         if (actionListener != null) {
             h.bubble.setOnLongClickListener(v -> {
                 try { v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
+                if (selectionMode) { toggleSelection(m); return true; }
+                pulseId = m.id;
+                notifyItemChanged(h.getBindingAdapterPosition());
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m);
                 return true;
             });
+            h.itemView.setOnLongClickListener(v -> {
+                if (!selectionMode) {
+                    try { v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
+                    startSelection(m);
+                    return true;
+                }
+                return false;
+            });
         } else {
             h.bubble.setOnLongClickListener(null);
+            h.itemView.setOnLongClickListener(null);
         }
     }
 
@@ -422,6 +493,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview;
         final android.widget.LinearLayout replyBlock;
+        final ImageView selectCheck;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
@@ -443,6 +515,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             replyPreview = v.findViewById(R.id.replyPreview);
+            selectCheck = v.findViewById(R.id.selectCheck);
         }
     }
 
