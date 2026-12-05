@@ -174,7 +174,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         });
         menu.findViewById(R.id.actionDelete).setOnClickListener(v -> {
             popup.dismiss();
-            confirmDeleteChat(c);
+            confirmDeleteChat(anchor, c);
         });
     }
 
@@ -224,19 +224,27 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 .show();
     }
 
-    private void confirmDeleteChat(Conversation c) {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.chat_delete)
-                .setMessage(c.title)
-                .setPositiveButton(R.string.chat_delete, (d, w) -> {
-                    ChatStore.deleteConversation(c.peer);
-                    com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, false);
-                    com.haligali.messenger.util.ChatFolders.assign(this, c.peer, null);
-                    Toast.makeText(this, R.string.chat_deleted, Toast.LENGTH_SHORT).show();
-                    refresh();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    private void confirmDeleteChat(View anchor, Conversation c) {
+        View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        ((TextView) menu.findViewById(R.id.confirmTitle)).setText(R.string.chat_delete);
+        ((TextView) menu.findViewById(R.id.confirmText)).setText(c.title == null ? c.peer : c.title);
+        ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.chat_delete);
+        menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
+            popup.dismiss();
+            ChatStore.deleteConversation(c.peer);
+            com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, false);
+            com.haligali.messenger.util.ChatFolders.assign(this, c.peer, null);
+            Toast.makeText(this, R.string.chat_deleted, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+        menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
+        anchor.post(() -> popup.showAtLocation(anchor, android.view.Gravity.CENTER, 0, 0));
     }
 
     private void openDownloads() {

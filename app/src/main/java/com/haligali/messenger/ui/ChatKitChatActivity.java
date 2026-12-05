@@ -427,23 +427,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     private void confirmDeleteMessage(Msg msg) {
-        java.util.ArrayList<String> opts = new java.util.ArrayList<>();
-        opts.add(getString(R.string.action_delete_local));
-        if (msg.outgoing) opts.add(getString(R.string.action_delete_for_all));
-        String[] arr = opts.toArray(new String[0]);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.msg_delete)
-                .setItems(arr, (d, which) -> {
-                    if (which == 0) {
-                        com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
-                    } else {
-                        com.haligali.messenger.data.ChatStore.deleteMessageForAll(msg.peer, msg.id);
-                        // XEP-0424 message retraction (best-effort) can be wired later; local state is updated.
-                    }
-                    refresh();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        View menu = getLayoutInflater().inflate(R.layout.delete_msg_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        View delAll = menu.findViewById(R.id.actionDeleteAll);
+        if (delAll != null) delAll.setVisibility(msg.outgoing ? View.VISIBLE : View.GONE);
+        menu.findViewById(R.id.actionDeleteLocal).setOnClickListener(v -> {
+            popup.dismiss();
+            com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
+            refresh();
+        });
+        if (delAll != null) delAll.setOnClickListener(v -> {
+            popup.dismiss();
+            com.haligali.messenger.data.ChatStore.deleteMessageForAll(msg.peer, msg.id);
+            // XEP-0424 message retraction (best-effort) can be wired later; local state is updated.
+            refresh();
+        });
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
     }
 
     private void showForwardPicker(Msg msg) {
