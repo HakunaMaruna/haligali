@@ -791,6 +791,64 @@ public class XmppManager {
         }
     }
 
+    private com.haligali.messenger.util.MediaStore.UploadResult uploadEncryptedMedia(android.net.Uri source, com.haligali.messenger.util.MediaStore.ProgressListener progress) throws Exception {
+        // Try XEP-0363 HTTP Upload first (server-provided slot), fallback to demo store.
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c != null && c.isAuthenticated()) {
+                org.jivesoftware.smackx.httpfileupload.HttpFileUploadManager mgr =
+                        org.jivesoftware.smackx.httpfileupload.HttpFileUploadManager.getInstanceFor(c);
+                if (mgr != null && mgr.isUploadServiceDiscovered()) {
+                    byte[] plain = readBytesFromUri(source);
+                    if (progress != null) progress.onProgress(10);
+                    byte[] key = new byte[32];
+                    new java.security.SecureRandom().nextBytes(key);
+                    byte[] cipher = com.haligali.messenger.util.MediaStore.encrypt(key, plain);
+                    if (progress != null) progress.onProgress(25);
+                    String name = "hg_" + System.currentTimeMillis() + ".bin";
+                    org.jivesoftware.smackx.httpfileupload.element.Slot slot = mgr.requestSlot(name, cipher.length, "application/octet-stream");
+                    if (slot != null && slot.getPutUrl() != null) {
+                        java.net.HttpURLConnection connPut = (java.net.HttpURLConnection) slot.getPutUrl().openConnection();
+                        connPut.setDoOutput(true);
+                        connPut.setRequestMethod("PUT");
+                        connPut.setFixedLengthStreamingMode(cipher.length);
+                        connPut.setRequestProperty("Content-Type", "application/octet-stream");
+                        try (java.io.OutputStream os = connPut.getOutputStream()) {
+                            int off = 0;
+                            while (off < cipher.length) {
+                                int n = Math.min(8192, cipher.length - off);
+                                os.write(cipher, off, n);
+                                off += n;
+                                if (progress != null) progress.onProgress(25 + (int)(70L * off / Math.max(1, cipher.length)));
+                            }
+                        }
+                        int code = connPut.getResponseCode();
+                        if (code >= 200 && code < 300) {
+                            if (progress != null) progress.onProgress(100);
+                            String getUrl = slot.getGetUrl() != null ? slot.getGetUrl().toString() : slot.getPutUrl().toString();
+                            return new com.haligali.messenger.util.MediaStore.UploadResult(getUrl, android.util.Base64.encodeToString(key, android.util.Base64.NO_WRAP));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MEDIA", "XEP-0363 upload failed, fallback: " + t);
+        }
+        return com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source, progress);
+    }
+
+    private byte[] readBytesFromUri(android.net.Uri uri) throws Exception {
+        java.io.InputStream in = ctx.getContentResolver().openInputStream(uri);
+        if (in == null) throw new IllegalArgumentException("cannot open " + uri);
+        try {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        } finally { try { in.close(); } catch (Throwable ignored) {} }
+    }
+
     /**
      * Upload an encrypted media file and send a media descriptor as an E2EE message.
      * Call off the UI thread. The message is added to the store optimistically.
@@ -824,7 +882,7 @@ public class XmppManager {
             // Upload encrypted blob first (works over HTTP even if XMPP is flaky).
             final String msgId = out.id;
             com.haligali.messenger.util.MediaStore.UploadResult up =
-                    com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source,
+                    uploadEncryptedMedia(source,
                             pct -> com.haligali.messenger.data.ChatStore.updateUploadProgress(msgId, pct, true));
             out.mediaUrl = up.url;
             out.mediaKey = up.keyB64;
