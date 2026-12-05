@@ -1210,8 +1210,10 @@ public class XmppManager {
                     encrypted = true;
                 }
             } else {
-                // we don't have their key yet; ask + can't decrypt
-                announceKey(peer);
+                // We don't have their key yet. Ask immediately (bypass the 60s
+                // rate limit) so the very next message can be decrypted.
+                com.haligali.messenger.util.DiagLog.w("CRYPTO", "missing key for " + peer + ", requesting now");
+                announceKey(peer, true);
                 text = "⚠️ [ожидание ключа шифрования…]";
                 encrypted = true;
             }
