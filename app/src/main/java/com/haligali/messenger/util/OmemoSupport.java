@@ -120,6 +120,11 @@ public final class OmemoSupport {
      * fall back to {@link Crypto} / plaintext.
      */
     public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId) {
+        return sendOmemo(conn, peerBare, text, stanzaId, null, null);
+    }
+
+    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
+                             String replyToId, String replyToJid) {
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
         try {
@@ -131,6 +136,15 @@ public final class OmemoSupport {
             Jid from = conn.getUser() != null ? conn.getUser().asBareJid() : null;
             Message msg = sent.buildMessage(mb, from != null ? from : to);
             if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
+            if (replyToId != null && !replyToId.isEmpty()) {
+                try {
+                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder rb =
+                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                                    .addAttribute("id", replyToId);
+                    if (replyToJid != null && !replyToJid.isEmpty()) rb.addAttribute("to", replyToJid);
+                    msg.addExtension(rb.build());
+                } catch (Throwable ignored) {}
+            }
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
             conn.sendStanza(msg);
