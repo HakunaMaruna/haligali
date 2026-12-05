@@ -443,7 +443,15 @@ public class XmppManager {
                 }
 
                 int before = com.haligali.messenger.data.ChatStore.totalCount();
-                long maxTs = prefs.getLong("mam_since", 0L);
+                long since = prefs.getLong("mam_since", 0L);
+                if (since <= 0L) {
+                    // Upgrade from builds without a cursor: seed it from the newest
+                    // local message so the archive tail isn't duplicated into chat.
+                    since = com.haligali.messenger.data.ChatStore.maxMessageTimestamp();
+                    if (since > 0L) prefs.edit().putLong("mam_since", since).apply();
+                }
+                long maxTs = since;
+                int skipped = 0;
                 if (!msgs.isEmpty()) {
                     final long[] stamps = new long[msgs.size()];
                     for (int i = 0; i < stamps.length; i++) {
@@ -459,6 +467,10 @@ public class XmppManager {
                         org.jivesoftware.smack.packet.Message msg = msgs.get(idx);
                         long ts = stamps[idx];
                         if (ts > maxTs) maxTs = ts;
+                        // Only apply messages newer than the cursor. Re-reading the
+                        // archive tail on every reconnect must not re-add history we
+                        // already have (that used to bury freshly sent messages).
+                        if (since > 0L && ts <= since) { skipped++; continue; }
                         String sid = msg.getStanzaId();
                         if (sid == null || sid.isEmpty()) {
                             if (idx < ext.size() && ext.get(idx) != null) sid = ext.get(idx).getId();
@@ -466,6 +478,7 @@ public class XmppManager {
                         try { handleIncoming(msg, sid, ts); } catch (Throwable ignored) {}
                     }
                 }
+                com.haligali.messenger.util.DiagLog.i("MAM", "skipped already-synced=" + skipped);
                 if (maxTs > prefs.getLong("mam_since", 0L)) {
                     prefs.edit().putLong("mam_since", maxTs).apply();
                 }

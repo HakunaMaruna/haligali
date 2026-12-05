@@ -248,6 +248,16 @@ public final class ChatStore {
         return list == null ? new ArrayList<Msg>() : new ArrayList<>(list);
     }
 
+    /** Newest timestamp among all stored messages (used to seed the MAM cursor). */
+    public static synchronized long maxMessageTimestamp() {
+        init(appCtx);
+        long max = 0L;
+        for (List<Msg> l : threads.values()) {
+            for (Msg m : l) if (m.timestamp > max) max = m.timestamp;
+        }
+        return max;
+    }
+
     /** Total number of stored messages across all conversations (used to count MAM additions). */
     public static synchronized int totalCount() {
         init(appCtx);

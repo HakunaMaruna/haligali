@@ -567,7 +567,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override protected void onResume() {
         super.onResume();
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
-        try { XmppManager.get(this).requestMamSync(); } catch (Throwable ignored) {}
+        // MAM is synced on login/reconnect; don't re-read the archive on every
+        // onResume — that used to re-add old messages and bury new ones.
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
         ChatStore.setActivePeer(peer);
         ChatStore.markRead(peer);
