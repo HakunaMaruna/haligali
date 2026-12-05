@@ -55,9 +55,74 @@ public class SettingsActivity extends AppCompatActivity {
         logsInfo = findViewById(R.id.logsInfo);
         findViewById(R.id.logsRow).setOnClickListener(v -> showLogsDialog());
 
+        SwitchCompat folders = findViewById(R.id.foldersSwitch);
+        folders.setChecked(com.haligali.messenger.util.ChatFolders.isEnabled(this));
+        folders.setOnCheckedChangeListener((b, checked) -> {
+            com.haligali.messenger.util.ChatFolders.setEnabled(this, checked);
+            updateFoldersInfo();
+        });
+        findViewById(R.id.manageFoldersRow).setOnClickListener(v -> showFoldersManager());
+        updateFoldersInfo();
+
         findViewById(R.id.pickPhoto).setOnClickListener(v -> pickImage.launch("image/*"));
         findViewById(R.id.back).setOnClickListener(v -> finish());
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
+    }
+
+    private void updateFoldersInfo() {
+        TextView info = findViewById(R.id.foldersInfo);
+        if (info == null) return;
+        java.util.List<String> f = com.haligali.messenger.util.ChatFolders.folders(this);
+        if (f.isEmpty()) info.setText("Все чаты" + (com.haligali.messenger.util.ChatFolders.isEnabled(this) ? " (по умолчанию)" : ""));
+        else {
+            StringBuilder sb = new StringBuilder("Все чаты");
+            for (String s : f) sb.append(", ").append(s);
+            info.setText(sb.toString());
+        }
+    }
+
+    private void showFoldersManager() {
+        java.util.ArrayList<String> items = new java.util.ArrayList<>();
+        items.add(getString(R.string.folder_new));
+        final java.util.List<String> existing = com.haligali.messenger.util.ChatFolders.folders(this);
+        for (String f : existing) items.add("Удалить: " + f);
+        String[] arr = items.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.folders_manage)
+                .setItems(arr, (d, which) -> {
+                    if (which == 0) {
+                        promptNewFolder();
+                    } else {
+                        String name = existing.get(which - 1);
+                        com.haligali.messenger.util.ChatFolders.removeFolder(this, name);
+                        Toast.makeText(this, R.string.folder_deleted, Toast.LENGTH_SHORT).show();
+                        updateFoldersInfo();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void promptNewFolder() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint(R.string.folder_name_hint);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.folder_new)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String name = input.getText().toString().trim();
+                    if (name.isEmpty()) return;
+                    com.haligali.messenger.util.ChatFolders.addFolder(this, name);
+                    com.haligali.messenger.util.ChatFolders.setEnabled(this, true);
+                    SwitchCompat sw = findViewById(R.id.foldersSwitch);
+                    if (sw != null) sw.setChecked(true);
+                    Toast.makeText(this, R.string.folder_created, Toast.LENGTH_SHORT).show();
+                    updateFoldersInfo();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void showLogsDialog() {

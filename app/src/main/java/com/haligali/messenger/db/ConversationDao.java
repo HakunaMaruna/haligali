@@ -26,4 +26,7 @@ public interface ConversationDao {
 
     @Query("UPDATE conversations SET muted = :muted WHERE peer = :peer")
     void setMuted(String peer, boolean muted);
+
+    @Query("DELETE FROM conversations WHERE peer = :peer")
+    void deleteByPeer(String peer);
 }

@@ -446,14 +446,7 @@ public class XmppManager {
 
                 int before = com.haligali.messenger.data.ChatStore.totalCount();
                 long since = prefs.getLong("mam_since", 0L);
-                if (since <= 0L) {
-                    // Upgrade from builds without a cursor: seed it from the newest
-                    // local message so the archive tail isn't duplicated into chat.
-                    since = com.haligali.messenger.data.ChatStore.maxMessageTimestamp();
-                    if (since > 0L) prefs.edit().putLong("mam_since", since).apply();
-                }
                 long maxTs = since;
-                int skipped = 0;
                 if (!msgs.isEmpty()) {
                     final long[] stamps = new long[msgs.size()];
                     for (int i = 0; i < stamps.length; i++) {
@@ -469,10 +462,9 @@ public class XmppManager {
                         org.jivesoftware.smack.packet.Message msg = msgs.get(idx);
                         long ts = stamps[idx];
                         if (ts > maxTs) maxTs = ts;
-                        // Only apply messages newer than the cursor. Re-reading the
-                        // archive tail on every reconnect must not re-add history we
-                        // already have (that used to bury freshly sent messages).
-                        if (since > 0L && ts <= since) { skipped++; continue; }
+                        // Do NOT hard-skip by timestamp: clock skew / missed live delivery
+                        // would permanently hide new messages. ChatStore dedupe prevents
+                        // duplicates when we re-read the archive tail.
                         String sid = msg.getStanzaId();
                         if (sid == null || sid.isEmpty()) {
                             if (idx < ext.size() && ext.get(idx) != null) sid = ext.get(idx).getId();
@@ -480,7 +472,6 @@ public class XmppManager {
                         try { handleIncoming(msg, sid, ts); } catch (Throwable ignored) {}
                     }
                 }
-                com.haligali.messenger.util.DiagLog.i("MAM", "skipped already-synced=" + skipped);
                 if (maxTs > prefs.getLong("mam_since", 0L)) {
                     prefs.edit().putLong("mam_since", maxTs).apply();
                 }
@@ -580,6 +571,11 @@ public class XmppManager {
                     if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
                 }
             } catch (Throwable ignored) {}
+            if (msgObj.id != null && !msgObj.id.isEmpty()
+                    && com.haligali.messenger.data.ChatStore.hasMessage(peer, msgObj.id)) {
+                com.haligali.messenger.util.DiagLog.i("OMEMO", "skip already-stored id=" + msgObj.id + " peer=" + peer);
+                return;
+            }
             if (com.haligali.messenger.util.MediaStore.isMediaBody(body)) {
                 com.haligali.messenger.util.MediaStore.applyMediaBody(msgObj, body);
                 if (msgObj.text == null || msgObj.text.isEmpty()) {
@@ -603,9 +599,11 @@ public class XmppManager {
                     }
                 }, "media-dl-omemo").start();
             }
-            com.haligali.messenger.data.ChatStore.addMessage(msgObj);
-            emitMessage(msgObj);
-            if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
+            boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
+            if (added) {
+                emitMessage(msgObj);
+                if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -1297,9 +1295,15 @@ public class XmppManager {
             }
         }
 
+        String resolvedId = (stableId != null && !stableId.isEmpty()) ? stableId : m.getStanzaId();
         com.haligali.messenger.util.DiagLog.i("RECV", "peer=" + peer + " outgoing=" + outgoing
                 + " len=" + text.length() + " encrypted=" + encrypted
-                + " id=" + (stableId != null && !stableId.isEmpty() ? stableId : m.getStanzaId()));
+                + " id=" + resolvedId);
+        // Early dedupe for MAM re-sync: avoid re-decrypt/re-download side effects.
+        if (resolvedId != null && !resolvedId.isEmpty() && com.haligali.messenger.data.ChatStore.hasMessage(peer, resolvedId)) {
+            com.haligali.messenger.util.DiagLog.i("RECV", "skip already-stored id=" + resolvedId + " peer=" + peer);
+            return;
+        }
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
         if (stableId != null && !stableId.isEmpty()) msgObj.id = stableId;
@@ -1349,11 +1353,15 @@ public class XmppManager {
             }, "media-dl").start();
         }
 
-        com.haligali.messenger.data.ChatStore.addMessage(msgObj);
-        emitMessage(msgObj);
-        if (!outgoing) {
-            com.haligali.messenger.util.Notifier.show(ctx, peer,
-                    msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));
+        boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
+        if (added) {
+            emitMessage(msgObj);
+            if (!outgoing) {
+                com.haligali.messenger.util.Notifier.show(ctx, peer,
+                        msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));
+            }
+        } else {
+            com.haligali.messenger.util.DiagLog.i("RECV", "duplicate ignored peer=" + peer + " id=" + msgObj.id);
         }
     }
 

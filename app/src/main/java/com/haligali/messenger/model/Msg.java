@@ -21,6 +21,13 @@ public class Msg {
     public String mediaLocalPath; // decrypted local file (cache) once available
     public String mediaKind;      // "image" | "voice" | "video" | "audio" | "file"
 
+    // reply / forward / edit / delete
+    public String replyToId;
+    public String replyPreview;
+    public String forwardedFrom;
+    public boolean edited;
+    public boolean deletedForAll;
+
     // transient UI state (not persisted)
     public int uploadProgress = -1; // 0..100 while uploading, -1 = none
     public boolean uploading = false;

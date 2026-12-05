@@ -42,6 +42,14 @@
         android:textColorHint="@color/text_secondary"
         android:singleLine="true" android:imeOptions="actionSearch"/>
 
+    <HorizontalScrollView android:id="@+id/folderStrip" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:scrollbars="none"
+        android:paddingStart="@dimen/hg_space_3" android:paddingEnd="@dimen/hg_space_3"
+        android:paddingBottom="6dp" android:visibility="gone">
+        <LinearLayout android:id="@+id/folderChips" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:orientation="horizontal"/>
+    </HorizontalScrollView>
+
     <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:divider="@null" android:dividerHeight="0dp" android:background="@color/screen_bg"
         android:clipToPadding="false"/>

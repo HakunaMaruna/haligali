@@ -91,16 +91,23 @@ public final class ChatStore {
                 }
             }
         }
-        // Extra guard for archived/live copies that carry no stable stanza id.
-        if (m.text != null && !m.text.isEmpty()) {
-            for (Msg e : list) {
-                if (e.outgoing == m.outgoing
-                        && Math.abs(e.timestamp - m.timestamp) < 2000L
-                        && m.text.equals(e.text)) {
-                    com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
-                            + " outgoing=" + m.outgoing + " ts=" + m.timestamp);
-                    return false;
-                }
+        // Extra guard for archived/live copies that carry no stable stanza id,
+        // or when live delivery and MAM use different IDs/timestamps for the same message.
+        for (Msg e : list) {
+            if (e.outgoing != m.outgoing) continue;
+            long dt = Math.abs(e.timestamp - m.timestamp);
+            boolean sameText = (m.text != null && !m.text.isEmpty() && m.text.equals(e.text));
+            boolean sameMedia = (m.mediaUrl != null && !m.mediaUrl.isEmpty() && m.mediaUrl.equals(e.mediaUrl));
+            // MAM archive stamp and live receive stamp can differ by minutes; text match is strong.
+            if (sameText && dt < 10 * 60 * 1000L) {
+                com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
+                        + " outgoing=" + m.outgoing + " dt=" + dt);
+                return false;
+            }
+            if (sameMedia) {
+                com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate media peer=" + m.peer
+                        + " outgoing=" + m.outgoing);
+                return false;
             }
         }
         com.haligali.messenger.util.DiagLog.i("STORE", "add peer=" + m.peer + " outgoing=" + m.outgoing
@@ -120,7 +127,29 @@ public final class ChatStore {
         return true;
     }
 
-    public static synchronized void setOwnLocal(String local) { ownLocal = local == null ? null : local.toLowerCase(); }
+    public static synchronized void setOwnLocal(String local) {
+        ownLocal = local == null ? null : local.toLowerCase();
+        // Purge any accidental "chat with myself" thread left from older builds.
+        if (ownLocal != null && !ownLocal.isEmpty()) {
+            java.util.ArrayList<String> toRemove = new java.util.ArrayList<>();
+            for (String peer : threads.keySet()) {
+                if (peer == null) continue;
+                String p = peer.toLowerCase();
+                int at = p.indexOf('@');
+                String pl = at >= 0 ? p.substring(0, at) : p;
+                if (ownLocal.equals(pl)) toRemove.add(peer);
+            }
+            for (String peer : toRemove) {
+                threads.remove(peer); titles.remove(peer); types.remove(peer);
+                unread.remove(peer); mentions.remove(peer); statuses.remove(peer);
+                if (appCtx != null) {
+                    try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
+                    try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable ignored) {}
+                }
+            }
+            if (!toRemove.isEmpty()) notifyChanged();
+        }
+    }
 
     private static boolean isMention(String text) {
         if (text == null || ownLocal == null || ownLocal.isEmpty()) return false;
@@ -367,11 +396,41 @@ public final class ChatStore {
             if (msgId != null && msgId.equals(m.id)) {
                 m.text = "Сообщение удалено";
                 m.imageUri = null;
+                m.mediaUrl = null; m.mediaLocalPath = null; m.mediaKind = null;
+                m.deletedForAll = true;
                 if (appCtx != null) try { AppDatabase.get(appCtx).messages().deleteForAll(msgId); } catch (Throwable ignored) {}
                 notifyChanged();
                 return;
             }
         }
+    }
+
+    /** Delete a whole conversation locally (messages + thread metadata). */
+    public static synchronized void deleteConversation(String peer) {
+        if (peer == null) return;
+        threads.remove(peer);
+        titles.remove(peer);
+        types.remove(peer);
+        unread.remove(peer);
+        mentions.remove(peer);
+        statuses.remove(peer);
+        typingUntil.remove(peer);
+        if (appCtx != null) {
+            try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
+            try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable ignored) {}
+        }
+        notifyChanged();
+    }
+
+    public static synchronized Msg getMessage(String peer, String msgId) {
+        List<Msg> list = threads.get(peer);
+        if (list == null || msgId == null) return null;
+        for (Msg m : list) if (msgId.equals(m.id)) return m;
+        return null;
+    }
+
+    public static synchronized boolean hasMessage(String peer, String msgId) {
+        return getMessage(peer, msgId) != null;
     }
 
     public static synchronized void updateMediaLocal(String msgId, String localPath, String imageUri) {
@@ -448,6 +507,11 @@ public final class ChatStore {
         e.timestamp = m.timestamp;
         e.imageUri = m.imageUri;
         e.status = m.status;
+        e.edited = m.edited;
+        e.deletedForAll = m.deletedForAll;
+        e.replyToId = m.replyToId;
+        e.replyPreview = m.replyPreview;
+        e.forwardedFrom = m.forwardedFrom;
         e.mediaUrl = m.mediaUrl;
         e.mediaKey = m.mediaKey;
         e.mime = m.mime;
@@ -469,6 +533,11 @@ public final class ChatStore {
         m.timestamp = e.timestamp;
         m.imageUri = e.imageUri;
         m.status = e.status;
+        m.edited = e.edited;
+        m.deletedForAll = e.deletedForAll;
+        m.replyToId = e.replyToId;
+        m.replyPreview = e.replyPreview;
+        m.forwardedFrom = e.forwardedFrom;
         m.mediaUrl = e.mediaUrl;
         m.mediaKey = e.mediaKey;
         m.mime = e.mime;
@@ -540,8 +609,41 @@ public final class ChatStore {
                 boolean dup=false; for (Msg x: list) { if (x.id!=null && x.id.equals(m.id)) { dup=true; break; } }
                 if (!dup) list.add(m);
             }
-            // sort each thread
-            for (List<Msg> list : threads.values()) Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+            // sort each thread and purge duplicates left by older buggy builds
+            for (Map.Entry<String, List<Msg>> e : new java.util.ArrayList<>(threads.entrySet())) {
+                List<Msg> list = e.getValue();
+                Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+                java.util.ArrayList<Msg> clean = new java.util.ArrayList<>();
+                for (Msg m : list) {
+                    boolean dup = false;
+                    for (Msg k : clean) {
+                        if (m.id != null && m.id.equals(k.id)) { dup = true; break; }
+                        if (k.outgoing != m.outgoing) continue;
+                        long dt = Math.abs(k.timestamp - m.timestamp);
+                        boolean sameText = (m.text != null && !m.text.isEmpty() && m.text.equals(k.text));
+                        boolean sameMedia = (m.mediaUrl != null && !m.mediaUrl.isEmpty() && m.mediaUrl.equals(k.mediaUrl));
+                        if ((sameText && dt < 10 * 60 * 1000L) || sameMedia) { dup = true; break; }
+                    }
+                    if (!dup) clean.add(m);
+                    else if (appCtx != null && m.id != null) {
+                        try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
+                    }
+                }
+                if (clean.size() != list.size()) {
+                    threads.put(e.getKey(), clean);
+                }
+            }
+            // purge accidental self-chat threads
+            if (ownLocal != null && !ownLocal.isEmpty()) {
+                java.util.ArrayList<String> rm = new java.util.ArrayList<>();
+                for (String peer : threads.keySet()) {
+                    if (peer == null) continue;
+                    String p = peer.toLowerCase(); int at = p.indexOf('@');
+                    String pl = at >= 0 ? p.substring(0, at) : p;
+                    if (ownLocal.equals(pl)) rm.add(peer);
+                }
+                for (String peer : rm) { threads.remove(peer); titles.remove(peer); types.remove(peer); unread.remove(peer); mentions.remove(peer); statuses.remove(peer); }
+            }
             List<ConversationEntity> convs = db.conversations().all();
             for (ConversationEntity c : convs) {
                 if (c.title != null) titles.put(c.peer, c.title);
