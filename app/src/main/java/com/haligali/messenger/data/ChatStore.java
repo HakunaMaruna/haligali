@@ -398,10 +398,50 @@ public final class ChatStore {
                 m.imageUri = null;
                 m.mediaUrl = null; m.mediaLocalPath = null; m.mediaKind = null;
                 m.deletedForAll = true;
+                markTombstone(msgId);
                 if (appCtx != null) try { AppDatabase.get(appCtx).messages().deleteForAll(msgId); } catch (Throwable ignored) {}
                 notifyChanged();
                 return;
             }
+        }
+    }
+
+    private static void markTombstone(String msgId) {
+        if (appCtx == null || msgId == null) return;
+        try {
+            android.content.SharedPreferences sp = appCtx.getSharedPreferences("tombstones", android.content.Context.MODE_PRIVATE);
+            sp.edit().putLong(msgId, System.currentTimeMillis()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Remove deleted-for-all tombstones after grace period (2 min) or if orphaned from old session. */
+    public static synchronized void purgeTombstones(String peer) {
+        if (peer == null) return;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        long now = System.currentTimeMillis();
+        android.content.SharedPreferences sp = appCtx != null ? appCtx.getSharedPreferences("tombstones", android.content.Context.MODE_PRIVATE) : null;
+        java.util.ArrayList<Msg> keep = new java.util.ArrayList<>();
+        boolean changed = false;
+        for (Msg m : list) {
+            if (m.deletedForAll) {
+                long t = sp != null ? sp.getLong(m.id, 0L) : 0L;
+                // no record => old tombstone from previous session: remove now
+                // has record => remove after 2 minutes
+                if (t == 0L || (now - t) > 2 * 60 * 1000L) {
+                    if (appCtx != null && m.id != null) {
+                        try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
+                    }
+                    if (sp != null && m.id != null) sp.edit().remove(m.id).apply();
+                    changed = true;
+                    continue;
+                }
+            }
+            keep.add(m);
+        }
+        if (changed) {
+            threads.put(peer, keep);
+            notifyChanged();
         }
     }
 

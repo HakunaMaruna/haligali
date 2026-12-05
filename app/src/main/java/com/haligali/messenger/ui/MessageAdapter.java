@@ -103,6 +103,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         lp.gravity = out ? Gravity.END : Gravity.START;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+        if (m.deletedForAll) {
+            h.bubble.setBackgroundResource(R.drawable.bg_tombstone);
+        }
         h.bubble.setHapticFeedbackEnabled(true);
         h.itemView.setHapticFeedbackEnabled(true);
 
@@ -171,15 +174,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         String kind = m.mediaKind;
-        if ("voice".equals(kind) || "audio".equals(kind)) {
-            bindVoice(h, m);
-        } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
-            bindImage(h, m);
-        } else if ("video".equals(kind) || "file".equals(kind)) {
-            bindFile(h, m);
-        } else {
+        boolean tombstone = m.deletedForAll;
+        if (tombstone) {
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText(m.text == null ? "" : m.text);
+            h.body.setText("Сообщение удалено");
+            h.body.setAlpha(0.55f);
+            h.body.setTypeface(null, android.graphics.Typeface.ITALIC);
+            h.bubble.setAlpha(0.65f);
+        } else {
+            h.body.setAlpha(1f);
+            h.body.setTypeface(null, android.graphics.Typeface.NORMAL);
+        }
+        if (!tombstone) {
+            if ("voice".equals(kind) || "audio".equals(kind)) {
+                bindVoice(h, m);
+            } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
+                bindImage(h, m);
+            } else if ("video".equals(kind) || "file".equals(kind)) {
+                bindFile(h, m);
+            } else {
+                h.body.setVisibility(View.VISIBLE);
+                h.body.setText(m.text == null ? "" : m.text);
+            }
+        } else {
+            // keep media hidden for tombstones
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText("Сообщение удалено");
         }
 
         String time = fmt.format(new Date(m.timestamp));

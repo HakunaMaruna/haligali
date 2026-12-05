@@ -471,6 +471,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             com.haligali.messenger.data.ChatStore.deleteMessageForAll(msg.peer, msg.id);
             // XEP-0424 message retraction (best-effort) can be wired later; local state is updated.
             refresh();
+            ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
         });
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
     }
@@ -944,9 +945,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
         ChatStore.setActivePeer(peer);
         ChatStore.markRead(peer);
+        // Remove tombstones left from previous session / older than grace period.
+        try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {}
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();
+        // Also purge after grace period while chat stays open.
+        ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
         // Request MAM sync so history appears quickly (dedupe prevents duplicates).
         try { xmpp.requestMamSync(); } catch (Throwable ignored) {}
         // Mark last incoming as displayed when opening chat.
