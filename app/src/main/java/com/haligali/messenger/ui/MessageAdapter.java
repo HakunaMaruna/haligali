@@ -109,7 +109,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
-        String src = m.mediaLocalPath != null ? Uri.fromFile(new File(m.mediaLocalPath)).toString() : m.imageUri;
+        String src = mediaSource(m);
         if (src != null) {
             try {
                 android.graphics.Bitmap bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
@@ -136,8 +136,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.image.setOnClickListener(v -> open(h, m));
     }
 
+    /** Resolve the image source: content/file URIs are used as-is; only plain paths need wrapping. */
+    private static String mediaSource(Msg m) {
+        String p = m.mediaLocalPath;
+        if (p != null) {
+            if (p.startsWith("content://") || p.startsWith("file://")
+                    || p.startsWith("http://") || p.startsWith("https://")) return p;
+            return Uri.fromFile(new File(p)).toString();
+        }
+        return m.imageUri;
+    }
+
     private void bindProgress(H h, Msg m) {
-        boolean show = m.outgoing && m.uploading && m.uploadProgress >= 0;
+        boolean show = m.outgoing && m.uploading && m.uploadProgress >= 0 && m.uploadProgress < 100;
         h.progressWrap.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
             h.progressBar.setProgress(Math.max(0, Math.min(100, m.uploadProgress)));
