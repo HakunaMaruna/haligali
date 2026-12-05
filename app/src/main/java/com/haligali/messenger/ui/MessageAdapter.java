@@ -36,6 +36,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     public interface ActionListener { void onRetry(Msg msg); void onMessageAction(Msg msg); }
     private final List<Msg> items = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
     private ActionListener actionListener;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
 
@@ -50,17 +51,33 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return new H(v);
     }
 
-    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos)); }
+    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
 
     @Override public int getItemCount() { return items.size(); }
 
-    private void bind(H h, Msg m) {
+    private void bind(H h, Msg m, int pos) {
         Context ctx = h.itemView.getContext();
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+
+        // Date separator (XEP-0313/MAM context: group by day)
+        boolean showDate = false;
+        if (m.timestamp > 0) {
+            if (pos == 0) showDate = true;
+            else {
+                Msg prev = items.get(pos - 1);
+                showDate = !sameDay(prev.timestamp, m.timestamp);
+            }
+        }
+        if (showDate) {
+            h.dateSeparator.setVisibility(View.VISIBLE);
+            h.dateSeparator.setText(formatDay(h.itemView.getContext(), m.timestamp));
+        } else {
+            h.dateSeparator.setVisibility(View.GONE);
+        }
 
         // Text and controls follow the bubble role instead of being hard-coded.
         int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
@@ -355,6 +372,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return "1x";
     }
 
+    private boolean sameDay(long a, long b) {
+        java.util.Calendar ca = java.util.Calendar.getInstance();
+        ca.setTimeInMillis(a);
+        java.util.Calendar cb = java.util.Calendar.getInstance();
+        cb.setTimeInMillis(b);
+        return ca.get(java.util.Calendar.YEAR) == cb.get(java.util.Calendar.YEAR)
+                && ca.get(java.util.Calendar.DAY_OF_YEAR) == cb.get(java.util.Calendar.DAY_OF_YEAR);
+    }
+
+    private String formatDay(Context ctx, long ts) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(ts);
+        if (now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "Сегодня";
+        }
+        java.util.Calendar y = java.util.Calendar.getInstance();
+        y.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (y.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
+                && y.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "Вчера";
+        }
+        return dayFmt.format(new Date(ts));
+    }
+
     static class H extends RecyclerView.ViewHolder {
         final LinearLayout bubble, voiceRow, fileRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
@@ -362,7 +405,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
@@ -381,6 +424,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             body = v.findViewById(R.id.body);
             meta = v.findViewById(R.id.meta);
             imageMeta = v.findViewById(R.id.imageMeta);
+            dateSeparator = v.findViewById(R.id.dateSeparator);
         }
     }
 
