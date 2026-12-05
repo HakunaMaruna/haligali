@@ -922,6 +922,7 @@ public class XmppManager {
                 Thread.sleep(1500);
                 java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
                 java.util.List<com.haligali.messenger.model.Msg> pending = com.haligali.messenger.data.ChatStore.pendingOutgoingTextMessages();
+                java.util.List<com.haligali.messenger.model.Msg> pendingMedia = com.haligali.messenger.data.ChatStore.pendingOutgoingMediaMessages();
                 java.util.ArrayList<com.haligali.messenger.model.Msg> all = new java.util.ArrayList<>();
                 all.addAll(failed);
                 all.addAll(pending);
@@ -932,6 +933,13 @@ public class XmppManager {
                     if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                     com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
                     sendMessage(m.peer, m.text);
+                }
+                int mn = 0;
+                for (com.haligali.messenger.model.Msg m : pendingMedia) {
+                    if (mn++ > 10) break;
+                    if (m == null || m.peer == null) continue;
+                    if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
+                    resendMediaDescriptor(m);
                 }
             } catch (Throwable ignored) {}
         }, "resend-failed").start();

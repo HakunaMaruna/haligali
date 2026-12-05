@@ -153,6 +153,23 @@ public final class ChatStore {
         }
         return out;
     }
+
+    public static synchronized List<Msg> pendingOutgoingMediaMessages() {
+        init(appCtx);
+        List<Msg> out = new ArrayList<>();
+        long cutoff = System.currentTimeMillis() - 20_000L;
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (m != null && m.outgoing && m.status <= 0 && m.mediaKind != null && !m.mediaKind.isEmpty()
+                        && m.mediaUrl != null && !m.mediaUrl.isEmpty()
+                        && m.mediaKey != null && !m.mediaKey.isEmpty()
+                        && m.timestamp < cutoff) {
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
     public static synchronized void setTyping(String peer, boolean composing) {
         if (peer == null) return;
         if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);
