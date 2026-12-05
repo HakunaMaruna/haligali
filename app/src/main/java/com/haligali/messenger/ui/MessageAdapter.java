@@ -103,6 +103,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         lp.gravity = out ? Gravity.END : Gravity.START;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+        h.bubble.setHapticFeedbackEnabled(true);
+        h.itemView.setHapticFeedbackEnabled(true);
 
         // Date separator (XEP-0313/MAM context: group by day)
         boolean showDate = false;
@@ -122,19 +124,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         // Selection mode visuals
         boolean selected = m.id != null && selectedIds.contains(m.id);
+        boolean pulsed = m.id != null && m.id.equals(pulseId);
         if (h.selectCheck != null) {
             h.selectCheck.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
             h.selectCheck.setImageResource(selected ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
         }
+        // Highlight row so selected message is obvious.
+        h.itemView.setBackgroundColor((selected || pulsed) ? 0x226C5CE7 : 0x00000000);
         h.bubble.setAlpha(1f);
         h.bubble.setScaleX(1f);
         h.bubble.setScaleY(1f);
-        if (m.id != null && m.id.equals(pulseId)) {
+        if (pulsed) {
             h.bubble.animate().cancel();
-            h.bubble.setScaleX(0.97f);
-            h.bubble.setScaleY(0.97f);
-            h.bubble.setAlpha(0.85f);
-            h.bubble.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start();
+            h.bubble.setScaleX(0.96f);
+            h.bubble.setScaleY(0.96f);
+            h.bubble.setAlpha(0.7f);
+            h.bubble.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260).start();
         }
 
         // Text and controls follow the bubble role instead of being hard-coded.
@@ -187,7 +192,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         if (actionListener != null) {
             h.bubble.setOnLongClickListener(v -> {
-                try { v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
+                com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
                 notifyItemChanged(h.getBindingAdapterPosition());
@@ -197,7 +202,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
-                    try { v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
+                    com.haligali.messenger.util.UiHaptics.longPress(v);
                     startSelection(m);
                     return true;
                 }

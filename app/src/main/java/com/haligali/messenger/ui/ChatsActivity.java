@@ -65,7 +65,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             Conversation c = adapter.getItem(position);
             if (c == null) return true;
-            try { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
+            com.haligali.messenger.util.UiHaptics.longPress(view);
             showChatMenu(view, c);
             return true;
         });
