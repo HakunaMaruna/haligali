@@ -24,6 +24,7 @@ import com.haligali.messenger.data.ShopSampleData;
 import com.haligali.messenger.model.Conversation;
 
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private ConversationAdapter adapter;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMM", Locale.getDefault());
+    private final SimpleDateFormat shortDateFmt = new SimpleDateFormat("dd.MM.yy", Locale.getDefault());
     private String searchQuery = "";
 
     @Override
@@ -149,7 +152,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             for (Conversation c : filtered) { if (c.peer != null && c.peer.toLowerCase(Locale.getDefault()).contains(q)) { exists = true; break; } }
             if (!exists && q.matches("[a-z0-9._-]{3,}")) {
                 String jid = q.contains("@") ? q : (q + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN);
-                filtered.add(0, new Conversation(jid, q, "Пользователь найден — нажмите, чтобы открыть чат", 0, false, false));
+                filtered.add(0, new Conversation(jid, q, getString(R.string.search_found_user), 0, false, false));
             }
         }
         adapter.addAll(filtered);
@@ -163,6 +166,27 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
     @Override public void onError(String message) { ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show()); }
+
+    private String formatListTime(long ts) {
+        if (ts <= 0) return "";
+        Calendar now = Calendar.getInstance();
+        Calendar then = Calendar.getInstance();
+        then.setTimeInMillis(ts);
+        if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
+                && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
+            return timeFmt.format(new Date(ts));
+        }
+        Calendar yesterday = Calendar.getInstance();
+        yesterday.add(Calendar.DAY_OF_YEAR, -1);
+        if (yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR)
+                && yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
+            return getString(R.string.yesterday);
+        }
+        if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)) {
+            return dayFmt.format(new Date(ts));
+        }
+        return shortDateFmt.format(new Date(ts));
+    }
 
     // ---- adapter ----
     class ConversationAdapter extends ArrayAdapter<Conversation> {
@@ -183,9 +207,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
-            title.setText(XmppManager.displayName(c.title.isEmpty()?c.peer:c.title));
-            preview.setText(c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' '));
-            time.setText(c.lastTimestamp > 0 ? timeFmt.format(new Date(c.lastTimestamp)) : "");
+            String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
+            String previewText = c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' ');
+            String timeText = formatListTime(c.lastTimestamp);
+            title.setText(titleText);
+            preview.setText(previewText);
+            time.setText(timeText);
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
             applyTag(tag, c.type);
             if (statusDot != null) {
@@ -205,19 +232,30 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 unreadBadge.setVisibility(View.GONE);
             }
             mentionBadge.setVisibility(mention && unread > 0 ? View.VISIBLE : View.GONE);
+
+            StringBuilder cd = new StringBuilder(titleText);
+            if (!previewText.isEmpty()) cd.append(", ").append(previewText);
+            if (!timeText.isEmpty()) cd.append(", ").append(timeText);
+            if (unread > 0) cd.append(", ").append(getString(R.string.unread_count, unread));
+            if (c.encrypted) cd.append(", ").append(getString(R.string.encrypted_lock));
+            convertView.setContentDescription(cd.toString());
             return convertView;
         }
 
         private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
             if (tag == null) return;
-            String label; int bg;
             com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
+            if (t == com.haligali.messenger.model.ChatType.DIRECT) {
+                tag.setVisibility(View.GONE);
+                return;
+            }
+            String label;
+            int bg;
             switch (t) {
                 case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
                 case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
                 case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
-                case DIRECT:
-                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
+                default:      tag.setVisibility(View.GONE); return;
             }
             tag.setText(label);
             tag.setTextColor(getResources().getColor(R.color.white, null));

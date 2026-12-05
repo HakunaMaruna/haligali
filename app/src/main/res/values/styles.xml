@@ -1,18 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/messenger_blue</item>
-        <item name="colorPrimaryDark">@color/messenger_blue_dark</item>
-        <item name="colorAccent">@color/messenger_blue</item>
-        <item name="android:windowBackground">@color/screen_bg</item>
-        <item name="android:statusBarColor">@color/status_bar</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:textColorSecondary">@color/text_secondary</item>
+    <!--
+      HG Aurora typography. Use textAppearance on new/updated layouts
+      instead of scattering textSize/textStyle across every view.
+    -->
+    <style name="TextAppearance.HG.Display" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
     </style>
+    <style name="TextAppearance.HG.H1" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.HG.H2" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.HG.Title" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.HG.Body" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="TextAppearance.HG.BodySmall" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="TextAppearance.HG.Label" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.HG.Caption" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="TextAppearance.HG.Micro" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.HG.Time" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/hg_primary</item>
+        <item name="colorPrimaryDark">@color/hg_primary_pressed</item>
+        <item name="colorAccent">@color/hg_primary</item>
+        <item name="android:windowBackground">@color/hg_bg</item>
+        <item name="android:statusBarColor">@color/hg_bg</item>
+        <item name="android:navigationBarColor">@color/hg_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:textColorPrimary">@color/hg_text</item>
+        <item name="android:textColorSecondary">@color/hg_text_2</item>
+        <item name="android:textColorHint">@color/hg_text_3</item>
+    </style>
+
     <style name="AppThemeChatKit" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/messenger_blue</item>
-        <item name="colorAccent">@color/messenger_blue</item>
-        <item name="android:windowBackground">@color/screen_bg</item>
+        <item name="colorPrimary">@color/hg_primary</item>
+        <item name="colorPrimaryDark">@color/hg_primary_pressed</item>
+        <item name="colorAccent">@color/hg_primary</item>
+        <item name="android:windowBackground">@color/hg_bg</item>
+        <item name="android:statusBarColor">@color/hg_bg</item>
+        <item name="android:navigationBarColor">@color/hg_bg</item>
+        <item name="android:textColorPrimary">@color/hg_text</item>
+        <item name="android:textColorSecondary">@color/hg_text_2</item>
+        <item name="android:textColorHint">@color/hg_text_3</item>
     </style>
 </resources>

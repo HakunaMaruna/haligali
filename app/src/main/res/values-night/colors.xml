@@ -1,18 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Noir dark theme overrides -->
-    <color name="incoming_bubble">#2A2D31</color>
-    <color name="incoming_bubble_dark">#23262A</color>
-    <color name="text_primary">#F2F3F5</color>
-    <color name="text_secondary">#9AA0A6</color>
-    <color name="text_tertiary">#B0B6BC</color>
-    <color name="divider">#3A3F45</color>
-    <color name="input_bg">#2A2D31</color>
-    <color name="screen_bg">#121417</color>
-    <color name="card_bg">#24272C</color>
-    <color name="surface">#24272C</color>
-    <color name="status_bar">#121417</color>
-    <color name="island_surface">#2C313A</color>
-    <color name="bubble_outgoing">#2C313A</color>
-    <color name="bubble_incoming">#3A404B</color>
+    <!--
+      HG Aurora design tokens (Noir dark theme).
+      Only hg_* tokens are overridden here. Legacy aliases live in values/colors.xml
+      and resolve through these values at runtime, so they follow the dark theme too.
+    -->
+
+    <!-- Surfaces -->
+    <color name="hg_bg">#0B0D12</color>
+    <color name="hg_surface">#141821</color>
+    <color name="hg_surface_2">#1B202B</color>
+    <color name="hg_surface_3">#232A38</color>
+    <color name="hg_outline">#2C3444</color>
+
+    <!-- Text -->
+    <color name="hg_text">#F2F5FA</color>
+    <color name="hg_text_2">#A6B0C2</color>
+    <color name="hg_text_3">#7C879C</color>
+    <color name="hg_text_disabled">#5F697B</color>
+
+    <!-- Brand / actions -->
+    <color name="hg_primary">#3A5BFF</color>
+    <color name="hg_primary_pressed">#2A46D9</color>
+    <color name="hg_primary_text">#8FA6FF</color>
+    <color name="hg_on_primary">#FFFFFF</color>
+    <color name="hg_primary_container">#1D2748</color>
+    <color name="hg_on_primary_container">#CAD5FF</color>
+
+    <!-- Semantic accents -->
+    <color name="hg_accent">#2EE0BE</color>
+    <color name="hg_shop">#FFB35C</color>
+    <color name="hg_shop_container">#3A2A17</color>
+    <color name="hg_danger">#FF6B78</color>
+    <color name="hg_danger_container">#3D1B20</color>
+    <color name="hg_tag_group">#A78BFA</color>
+    <color name="hg_tag_channel">#2EE0BE</color>
+
+    <!-- Chat bubbles -->
+    <color name="hg_bubble_in">#1B202B</color>
+    <color name="hg_bubble_out">#3A5BFF</color>
+    <color name="hg_bubble_out_text">#FFFFFF</color>
+    <color name="hg_meta_on_primary">#CCFFFFFF</color>
+    <color name="hg_tick_on_primary">#FFFFFF</color>
+    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
+    <color name="hg_tick_error_on_primary">#FFC2C9</color>
+    <color name="hg_wave_in_played">#8FA6FF</color>
+    <color name="hg_wave_in_unplayed">#668FA6FF</color>
+    <color name="hg_wave_out_played">#FFFFFF</color>
+    <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
+    <color name="hg_voice_out_circle">#33FFFFFF</color>
+
+    <!-- Presence -->
+    <color name="hg_status_online">#2EE0BE</color>
+    <color name="hg_status_away">#FFB35C</color>
+    <color name="hg_status_offline">#5F697B</color>
+
+    <!-- Media / progress -->
+    <color name="hg_image_scrim">#66000000</color>
+    <color name="hg_progress_bg">#88000000</color>
+    <color name="hg_progress_track">#30FFFFFF</color>
+    <color name="hg_progress_track_stroke">#80FFFFFF</color>
+    <color name="hg_progress_face">#A0FFFFFF</color>
+
+    <color name="hg_transparent">#00000000</color>
 </resources>

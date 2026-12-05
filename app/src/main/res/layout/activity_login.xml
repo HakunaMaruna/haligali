@@ -17,7 +17,7 @@
             <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_lock"/>
             <TextView android:id="@+id/serverNotice" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="8dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-                android:text="Сервер встроенный. Ничего вводить не нужно — только логин и пароль."/>
+                android:text="@string/login_server_hint"/>
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
@@ -30,7 +30,7 @@
                 android:background="@drawable/bg_field" android:padding="14dp"
                 android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="часть логина до @" android:textColor="@color/text_secondary" android:textSize="11sp"/>
+                android:text="@string/login_username_note" android:textColor="@color/text_secondary" android:textSize="11sp"/>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp"
                 android:text="@string/field_password" android:textColor="@color/text_secondary" android:textSize="12sp"/>
@@ -46,13 +46,13 @@
             android:text="@string/btn_login" android:textAllCaps="false" android:textColor="@color/white" android:textSize="16sp" android:background="@drawable/bg_button"/>
 
         <TextView android:id="@+id/register" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="18dp" android:text="@string/no_account" android:textColor="@color/messenger_blue" android:textSize="14sp" android:textStyle="bold"/>
+            android:layout_marginTop="18dp" android:text="@string/no_account" android:textColor="@color/hg_primary_text" android:textSize="14sp" android:textStyle="bold"/>
 
         <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:gravity="center" android:textColor="@color/text_tertiary" android:textSize="13sp"/>
 
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:gravity="center"
-            android:text="Шифрование сообщений end-to-end. Дизайн: Facebook Messenger UI Kit."
+            android:text="@string/login_footer"
             android:textColor="@color/text_secondary" android:textSize="11sp"/>
     </LinearLayout>
 </ScrollView>

@@ -2,14 +2,14 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="oval">
-            <solid android:color="#30FFFFFF"/>
-            <stroke android:width="2dp" android:color="#80FFFFFF"/>
+            <solid android:color="@color/hg_progress_track"/>
+            <stroke android:width="2dp" android:color="@color/hg_progress_track_stroke"/>
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip android:clipOrientation="vertical" android:gravity="bottom">
             <shape android:shape="oval">
-                <solid android:color="#A04FC3F7"/>
+                <solid android:color="@color/hg_progress_face"/>
             </shape>
         </clip>
     </item>

@@ -35,8 +35,7 @@ public class LoginActivity extends AppCompatActivity {
         serverNotice = findViewById(R.id.serverNotice);
 
         // built-in server: users don't type server details
-        serverNotice.setText("Встроенный сервер: " + XmppDefaults.XMPP_DOMAIN
-                + ". Ничего вводить не нужно — только логин (до @) и пароль.");
+        serverNotice.setText(getString(R.string.login_server_notice, XmppDefaults.XMPP_DOMAIN));
 
         XmppManager xmpp = XmppManager.get(this);
         if (xmpp.hasSavedAccount()) {

@@ -40,7 +40,7 @@ public class ShopsActivity extends AppCompatActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         findViewById(R.id.createShop).setOnClickListener(v ->
-                Toast.makeText(this, "Создание магазина — в следующих версиях", Toast.LENGTH_SHORT).show());
+                Toast.makeText(this, R.string.shops_create_soon, Toast.LENGTH_SHORT).show());
 
         ListView list = findViewById(R.id.list);
         adapter = new ShopAdapter(this);
@@ -73,7 +73,7 @@ public class ShopsActivity extends AppCompatActivity {
             convertView.findViewById(R.id.verified).setVisibility(s.verified ? View.VISIBLE : View.GONE);
             ((TextView) convertView.findViewById(R.id.tagline)).setText(s.tagline);
             ((TextView) convertView.findViewById(R.id.rating)).setText(
-                    String.format("★ %.1f · %d отзывов · релевантность %.2f", s.rating, s.reviewCount, s.relevance));
+                    getContext().getString(R.string.shops_rating, s.rating, s.reviewCount, s.relevance));
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(s.jid);
             TextView ub = convertView.findViewById(R.id.unreadBadge);
             if (ub != null) {

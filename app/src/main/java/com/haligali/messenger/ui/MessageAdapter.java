@@ -1,5 +1,6 @@
 package com.haligali.messenger.ui;
 
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -17,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.haligali.messenger.R;
@@ -53,11 +55,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     @Override public int getItemCount() { return items.size(); }
 
     private void bind(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+
+        // Text and controls follow the bubble role instead of being hard-coded.
+        int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
+        h.body.setTextColor(bubbleText);
+        h.fileName.setTextColor(bubbleText);
+        h.voiceDuration.setTextColor(bubbleText);
+        h.voiceSpeed.setTextColor(bubbleText);
+        h.meta.setTextColor(ContextCompat.getColor(ctx,
+                out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+        h.voicePlay.setBackgroundResource(out ? R.drawable.bg_circle_voice_out : R.drawable.bg_circle_blue);
 
         // reset
         h.imageWrap.setVisibility(View.GONE);
@@ -66,7 +79,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileRow.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
-        h.body.setPadding(dp(h,10), dp(h,6), dp(h,10), 0);
+        h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
 
         String kind = m.mediaKind;
         if ("voice".equals(kind) || "audio".equals(kind)) {
@@ -81,7 +94,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         String time = fmt.format(new Date(m.timestamp));
-        setMeta(h.meta, time, m);
+        setMeta(h, h.meta, time, m);
         if (actionListener != null) {
             h.bubble.setOnLongClickListener(v -> {
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
@@ -112,13 +125,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasCaption) {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(m.text);
-            h.body.setPadding(dp(h,10), dp(h,6), dp(h,10), dp(h,0));
+            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
             h.meta.setVisibility(View.VISIBLE);
-            setMeta(h.meta, time, m);
+            setMeta(h, h.meta, time, m);
             h.imageMeta.setVisibility(View.GONE);
         } else {
             h.imageMeta.setVisibility(View.VISIBLE);
-            setMeta(h.imageMeta, time, m);
+            setMeta(h, h.imageMeta, time, m);
         }
         h.image.setOnClickListener(v -> open(h, m));
     }
@@ -202,7 +215,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bindFile(H h, Msg m) {
         h.fileRow.setVisibility(View.VISIBLE);
-        String name = m.fileName != null ? m.fileName : ("video".equals(m.mediaKind) ? "Видео" : "Файл");
+        String name = m.fileName != null ? m.fileName
+                : ("video".equals(m.mediaKind)
+                    ? h.itemView.getContext().getString(R.string.file_video)
+                    : h.itemView.getContext().getString(R.string.file_file));
         if (m.durationMs > 0 && ("video".equals(m.mediaKind) || "audio".equals(m.mediaKind))) {
             name = name + " · " + formatMs(m.durationMs);
         }
@@ -222,8 +238,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
         h.voiceWave.setSamples(samples);
-        int played = m.outgoing ? Color.parseColor("#FFFFFF") : Color.parseColor("#4FC3F7");
-        int unplayed = m.outgoing ? 0xB3FFFFFF : 0x664FC3F7;
+        Context ctx = h.itemView.getContext();
+        int played = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_played : R.color.hg_wave_in_played);
+        int unplayed = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_unplayed : R.color.hg_wave_in_unplayed);
         h.voiceWave.setColors(played, unplayed);
         h.voicePlay.setColorFilter(Color.WHITE);
 
@@ -358,22 +375,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
 
-    private void setMeta(TextView tv, String time, Msg m) {
-        if (!m.outgoing) { tv.setText(time); return; }
-        String marks;
-        int color;
+    private void setMeta(H h, TextView tv, String time, Msg m) {
+        Context ctx = h.itemView.getContext();
+        boolean onImage = tv.getId() == R.id.imageMeta;
+        String marks = "";
+        int color = ContextCompat.getColor(ctx, R.color.hg_text_3);
         if (m.status >= 2) { // read
             marks = " ✓✓";
-            color = Color.parseColor("#4CAF50");
+            color = ContextCompat.getColor(ctx,
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary : R.color.hg_accent);
         } else if (m.status == 1) { // delivered
             marks = " ✓✓";
-            color = Color.parseColor("#9AA3AD"); // gray
+            color = ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_tick_on_primary_dim
+                            : onImage ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         } else if (m.status < 0) { // failed
             marks = "  !";
-            color = Color.parseColor("#E53935");
+            color = ContextCompat.getColor(ctx,
+                    (m.outgoing || onImage) ? R.color.hg_tick_error_on_primary : R.color.hg_danger);
         } else { // sent
             marks = " ✓";
-            color = Color.parseColor("#9AA3AD"); // gray
+            color = ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_tick_on_primary_dim
+                            : onImage ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         }
         SpannableString ss = new SpannableString(time + marks);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

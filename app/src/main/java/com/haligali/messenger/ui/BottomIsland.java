@@ -1,11 +1,14 @@
 package com.haligali.messenger.ui;
 
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.PorterDuff;
+import android.graphics.Typeface;
 import android.view.View;
-import android.view.animation.AccelerateDecelerateInterpolator;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
 
 import com.haligali.messenger.R;
 
@@ -17,54 +20,85 @@ public final class BottomIsland {
     public static final int TAB_SHOP = 2;
     public static final int TAB_SETTINGS = 3;
 
+    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabShop, R.id.tabSettings};
+    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icShopTab, R.id.icSettings};
+    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelShop, R.id.labelSettings};
+    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indShop, R.id.indSettings};
+
     private BottomIsland() {}
 
     public static void updateBadges(Activity a) {
         View root = a.findViewById(android.R.id.content);
-        if (root != null) applyBadges(root);
+        if (root != null) {
+            applyBadges(root);
+            applyDescriptions(a, root);
+        }
     }
 
     public static void attach(final Activity a, int selectedTab) {
         View root = a.findViewById(android.R.id.content);
         if (root == null) return;
-        // apply selected icon pack to nav icons
+
+        // Apply the selected icon pack to nav icons.
         setIcon(root, R.id.icWall, com.haligali.messenger.util.IconPack.navWall(a));
         setIcon(root, R.id.icChats, com.haligali.messenger.util.IconPack.navChats(a));
         setIcon(root, R.id.icShopTab, com.haligali.messenger.util.IconPack.navShop(a));
         setIcon(root, R.id.icSettings, com.haligali.messenger.util.IconPack.navSettings(a));
         setIcon(root, R.id.back, com.haligali.messenger.util.IconPack.back(a));
 
-        set(root, R.id.tabWall, () -> open(a, WallActivity.class), selectedTab == TAB_WALL);
-        set(root, R.id.tabChats, () -> open(a, ChatsActivity.class), selectedTab == TAB_CHATS);
-        set(root, R.id.tabShop, () -> open(a, ShopsActivity.class), selectedTab == TAB_SHOP);
-        set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class), selectedTab == TAB_SETTINGS);
+        set(root, R.id.tabWall, () -> open(a, WallActivity.class));
+        set(root, R.id.tabChats, () -> open(a, ChatsActivity.class));
+        set(root, R.id.tabShop, () -> open(a, ShopsActivity.class));
+        set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class));
 
-        int selectedIconId = selectedTab == TAB_WALL ? R.id.icWall
-                : selectedTab == TAB_CHATS ? R.id.icChats
-                : selectedTab == TAB_SHOP ? R.id.icShopTab
-                : R.id.icSettings;
-        pulse(root, selectedIconId);
         applyBadges(root);
+        applySelection(a, root, selectedTab);
+        applyInsets(a, root);
     }
 
-    private static void set(View root, int id, Runnable action, boolean selected) {
+    private static void set(View root, int id, Runnable action) {
         View v = root.findViewById(id);
         if (v == null) return;
         v.setOnClickListener(view -> action.run());
-        v.setAlpha(selected ? 1.0f : 0.55f);
     }
 
     private static void setIcon(View root, int id, int drawableId) {
         if (drawableId == 0) return;
         View v = root.findViewById(id);
-        if (v instanceof android.widget.ImageView) ((android.widget.ImageView) v).setImageResource(drawableId);
+        if (v instanceof ImageView) ((ImageView) v).setImageResource(drawableId);
+    }
+
+    /** Static selected state: tint, bold label and a small pill — no infinite animation. */
+    private static void applySelection(Activity a, View root, int selectedTab) {
+        int active = ContextCompat.getColor(a, R.color.hg_primary_text);
+        int idle = ContextCompat.getColor(a, R.color.hg_text_2);
+
+        for (int i = 0; i < TABS.length; i++) {
+            boolean selected = i == selectedTab;
+            View tab = root.findViewById(TABS[i]);
+            ImageView icon = root.findViewById(ICONS[i]);
+            TextView label = root.findViewById(LABELS[i]);
+            View indicator = root.findViewById(INDICATORS[i]);
+
+            if (tab != null) tab.setSelected(selected);
+            if (icon != null) {
+                icon.setColorFilter(selected ? active : idle, PorterDuff.Mode.SRC_IN);
+                icon.setAlpha(selected ? 1f : 0.8f);
+            }
+            if (label != null) {
+                label.setTextColor(selected ? active : idle);
+                label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+                label.setAlpha(selected ? 1f : 0.8f);
+            }
+            if (indicator != null) indicator.setVisibility(selected ? View.VISIBLE : View.GONE);
+        }
+        applyDescriptions(a, root);
     }
 
     private static void applyBadges(View root) {
         int total = com.haligali.messenger.data.ChatStore.totalUnread();
-        // show total on chats tab
         setBadge(root, R.id.badgeChats, total);
-        // mention indicator: any chat mention
+
         boolean anyMention = false;
         for (com.haligali.messenger.model.Conversation c : com.haligali.messenger.data.ChatStore.conversations()) {
             if (com.haligali.messenger.data.ChatStore.hasMention(c.peer)) { anyMention = true; break; }
@@ -72,7 +106,6 @@ public final class BottomIsland {
         View m = root.findViewById(R.id.badgeChatsMention);
         if (m != null) m.setVisibility(anyMention && total > 0 ? View.VISIBLE : View.GONE);
 
-        // shop badge: unread from SHOP-type threads
         int shopUnread = 0;
         for (com.haligali.messenger.model.Conversation c : com.haligali.messenger.data.ChatStore.conversations()) {
             if (c.isShop) shopUnread += com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
@@ -82,8 +115,8 @@ public final class BottomIsland {
 
     private static void setBadge(View root, int id, int count) {
         View v = root.findViewById(id);
-        if (!(v instanceof android.widget.TextView)) return;
-        android.widget.TextView tv = (android.widget.TextView) v;
+        if (!(v instanceof TextView)) return;
+        TextView tv = (TextView) v;
         if (count > 0) {
             tv.setVisibility(View.VISIBLE);
             tv.setText(count > 99 ? "99+" : String.valueOf(count));
@@ -92,16 +125,43 @@ public final class BottomIsland {
         }
     }
 
-    private static void pulse(View root, int iconId) {
-        View v = root.findViewById(iconId);
-        if (v == null) return;
-        ObjectAnimator anim = ObjectAnimator.ofPropertyValuesHolder(v,
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.18f, 1f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.18f, 1f));
-        anim.setDuration(900);
-        anim.setRepeatCount(ObjectAnimator.INFINITE);
-        anim.setInterpolator(new AccelerateDecelerateInterpolator());
-        anim.start();
+    private static void applyDescriptions(Activity a, View root) {
+        int totalUnread = com.haligali.messenger.data.ChatStore.totalUnread();
+        for (int i = 0; i < TABS.length; i++) {
+            View tab = root.findViewById(TABS[i]);
+            TextView label = root.findViewById(LABELS[i]);
+            if (tab == null || label == null) continue;
+            StringBuilder cd = new StringBuilder(label.getText());
+            if (tab.isSelected()) cd.append(", ").append(a.getString(R.string.tab_selected));
+            if (i == TAB_CHATS && totalUnread > 0) {
+                cd.append(", ").append(a.getString(R.string.unread_count, totalUnread));
+            }
+            tab.setContentDescription(cd.toString());
+        }
+    }
+
+    /**
+     * Keep the island above the gesture/navigation bar. The XML padding is the
+     * no-inset fallback; when insets are available we use 8 dp + the inset.
+     */
+    private static void applyInsets(final Activity a, View root) {
+        final View island = root.findViewById(R.id.islandRoot);
+        if (island == null) return;
+        final int start = island.getPaddingStart();
+        final int top = island.getPaddingTop();
+        final int end = island.getPaddingEnd();
+        final int fallback = dp(a, 14);
+        island.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottom = insets.getSystemWindowInsetBottom();
+            int pad = bottom > 0 ? dp(a, 8) + bottom : fallback;
+            v.setPaddingRelative(start, top, end, pad);
+            return insets;
+        });
+        island.requestApplyInsets();
+    }
+
+    private static int dp(Activity a, int value) {
+        return (int) (value * a.getResources().getDisplayMetrics().density);
     }
 
     private static void open(Activity a, Class<? extends Activity> target) {

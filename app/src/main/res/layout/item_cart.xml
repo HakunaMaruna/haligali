@@ -9,7 +9,7 @@
         <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"/>
         <TextView android:id="@+id/price" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:textColor="@color/messenger_blue" android:textSize="13sp"/>
+            android:layout_marginTop="3dp" android:textColor="@color/hg_primary_text" android:textSize="13sp"/>
     </LinearLayout>
     <TextView android:id="@+id/remove" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="@string/remove" android:textColor="@color/danger_red" android:textSize="13sp" android:padding="8dp"/>

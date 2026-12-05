@@ -1,30 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Facebook Messenger palette (from Facebook-Messenger-UI-Kit) -->
-    <color name="messenger_blue">#0084FF</color>
-    <color name="messenger_blue_alt">#0099FF</color>
-    <color name="messenger_blue_dark">#0064C8</color>
+    <!--
+      HG Aurora design tokens (light theme).
+      Everything below hg_* is semantic: screens, text, controls, bubbles, commerce.
+      Legacy Messenger names are kept as aliases so older layouts keep compiling,
+      but they now resolve to the Aurora palette.
+    -->
+
+    <!-- Surfaces -->
+    <color name="hg_bg">#F6F7FB</color>
+    <color name="hg_surface">#FFFFFF</color>
+    <color name="hg_surface_2">#EEF1F7</color>
+    <color name="hg_surface_3">#E4E9F2</color>
+    <color name="hg_outline">#D8DEEA</color>
+
+    <!-- Text -->
+    <color name="hg_text">#0E1116</color>
+    <color name="hg_text_2">#5B6474</color>
+    <color name="hg_text_3">#6E7789</color>
+    <color name="hg_text_disabled">#9AA3B2</color>
+
+    <!-- Brand / actions -->
+    <color name="hg_primary">#3A5BFF</color>
+    <color name="hg_primary_pressed">#2A46D9</color>
+    <color name="hg_primary_text">#3A5BFF</color>
+    <color name="hg_on_primary">#FFFFFF</color>
+    <color name="hg_primary_container">#E4E9FF</color>
+    <color name="hg_on_primary_container">#101E66</color>
+
+    <!-- Semantic accents -->
+    <color name="hg_accent">#18C7A6</color>
+    <color name="hg_shop">#FF9F43</color>
+    <color name="hg_shop_container">#FFF1E0</color>
+    <color name="hg_danger">#FF4757</color>
+    <color name="hg_danger_container">#FFE8EA</color>
+    <color name="hg_tag_group">#845EF7</color>
+    <color name="hg_tag_channel">#18C7A6</color>
+
+    <!-- Chat bubbles -->
+    <color name="hg_bubble_in">#EEF1F7</color>
+    <color name="hg_bubble_out">#3A5BFF</color>
+    <color name="hg_bubble_out_text">#FFFFFF</color>
+    <color name="hg_meta_on_primary">#CCFFFFFF</color>
+    <color name="hg_tick_on_primary">#FFFFFF</color>
+    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
+    <color name="hg_tick_error_on_primary">#FFC2C9</color>
+    <color name="hg_wave_in_played">#3A5BFF</color>
+    <color name="hg_wave_in_unplayed">#663A5BFF</color>
+    <color name="hg_wave_out_played">#FFFFFF</color>
+    <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
+    <color name="hg_voice_out_circle">#33FFFFFF</color>
+
+    <!-- Presence -->
+    <color name="hg_status_online">#18C7A6</color>
+    <color name="hg_status_away">#FF9F43</color>
+    <color name="hg_status_offline">#98A1B3</color>
+
+    <!-- Media / progress -->
+    <color name="hg_image_scrim">#66000000</color>
+    <color name="hg_progress_bg">#88000000</color>
+    <color name="hg_progress_track">#30FFFFFF</color>
+    <color name="hg_progress_track_stroke">#80FFFFFF</color>
+    <color name="hg_progress_face">#A0FFFFFF</color>
+
+    <!-- Transparent helpers -->
+    <color name="hg_transparent">#00000000</color>
+
+    <!-- Legacy aliases (Messenger UI Kit names) -->
+    <color name="messenger_blue">@color/hg_primary</color>
+    <color name="messenger_blue_alt">@color/hg_primary</color>
+    <color name="messenger_blue_dark">@color/hg_primary_pressed</color>
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
-    <color name="incoming_bubble">#F1F0F0</color>
-    <color name="incoming_bubble_dark">#E9E9EB</color>
-    <color name="text_primary">#050505</color>
-    <color name="text_secondary">#979797</color>
-    <color name="text_tertiary">#65676B</color>
-    <color name="divider">#E4E4E4</color>
-    <color name="input_bg">#F0F0F0</color>
-    <color name="screen_bg">#FFFFFF</color>
-    <color name="online_green">#41C357</color>
-    <color name="danger_red">#F02849</color>
-    <color name="card_bg">#FFFFFF</color>
-    <color name="shop_accent">#0084FF</color>
-    <color name="surface">#F8F8F8</color>
-    <color name="tag_chat">#0084FF</color>
-    <color name="tag_shop">#FF8C00</color>
-    <color name="tag_group">#845EF7</color>
-    <color name="tag_channel">#37B24D</color>
-    <color name="status_bar">#FFFFFF</color>
-    <color name="island_surface">#E3E7EE</color>
-    <color name="bubble_outgoing">#D7DEE8</color>
-    <color name="bubble_incoming">#EEF1F6</color>
+    <color name="incoming_bubble">@color/hg_bubble_in</color>
+    <color name="incoming_bubble_dark">@color/hg_surface_2</color>
+    <color name="text_primary">@color/hg_text</color>
+    <color name="text_secondary">@color/hg_text_2</color>
+    <color name="text_tertiary">@color/hg_text_3</color>
+    <color name="divider">@color/hg_outline</color>
+    <color name="input_bg">@color/hg_surface_2</color>
+    <color name="screen_bg">@color/hg_bg</color>
+    <color name="online_green">@color/hg_accent</color>
+    <color name="danger_red">@color/hg_danger</color>
+    <color name="card_bg">@color/hg_surface</color>
+    <color name="shop_accent">@color/hg_shop</color>
+    <color name="surface">@color/hg_surface</color>
+    <color name="tag_chat">@color/hg_primary</color>
+    <color name="tag_shop">@color/hg_shop</color>
+    <color name="tag_group">@color/hg_tag_group</color>
+    <color name="tag_channel">@color/hg_tag_channel</color>
+    <color name="status_bar">@color/hg_bg</color>
+    <color name="island_surface">@color/hg_surface</color>
+    <color name="bubble_outgoing">@color/hg_bubble_out</color>
+    <color name="bubble_incoming">@color/hg_bubble_in</color>
 </resources>

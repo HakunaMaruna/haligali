@@ -32,9 +32,9 @@ public class SettingsActivity extends AppCompatActivity {
                     if (os == null) throw new IllegalStateException("stream");
                     os.write(DiagLog.readTail(500000).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     os.flush();
-                    Toast.makeText(this, "Логи сохранены", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.logs_saved, Toast.LENGTH_SHORT).show();
                 } catch (Throwable t) {
-                    Toast.makeText(this, "Не удалось сохранить: " + t, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(R.string.logs_save_failed, String.valueOf(t)), Toast.LENGTH_LONG).show();
                 }
             });
 
@@ -61,9 +61,9 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void showLogsDialog() {
-        String[] items = new String[]{"Отправить логи", "Сохранить в файл", "Очистить логи"};
+        String[] items = new String[]{getString(R.string.logs_menu_send), getString(R.string.logs_menu_save), getString(R.string.logs_menu_clear)};
         new AlertDialog.Builder(this)
-                .setTitle("Логи приложения")
+                .setTitle(R.string.settings_logs)
                 .setItems(items, (d, which) -> {
                     if (which == 0) shareLogs();
                     else if (which == 1) saveLog.launch("haligali-log.txt");
@@ -79,16 +79,16 @@ public class SettingsActivity extends AppCompatActivity {
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_SUBJECT, "HaliGali logs");
         send.putExtra(Intent.EXTRA_TEXT, body);
-        startActivity(Intent.createChooser(send, "Отправить логи"));
+        startActivity(Intent.createChooser(send, getString(R.string.logs_menu_send)));
     }
 
     private void confirmClearLogs() {
         new AlertDialog.Builder(this)
-                .setTitle("Очистить логи?")
-                .setPositiveButton("Очистить", (d, w) -> {
+                .setTitle(R.string.logs_clear_title)
+                .setPositiveButton(R.string.clear, (d, w) -> {
                     DiagLog.clear();
                     updateLogsInfo();
-                    Toast.makeText(this, "Логи очищены", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.logs_cleared, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -98,15 +98,15 @@ public class SettingsActivity extends AppCompatActivity {
         if (logsInfo == null) return;
         long kb = Math.max(1L, DiagLog.size() / 1024L);
         boolean online = XmppManager.get(this).isConnected();
-        logsInfo.setText(kb + " КБ · " + (online ? "подключено" : "нет соединения")
-                + " · нажмите, чтобы отправить");
+        logsInfo.setText(getString(R.string.logs_info, String.valueOf(kb),
+                getString(online ? R.string.logs_connected : R.string.logs_disconnected)));
     }
 
     private void onPhotoPicked(Uri uri) {
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
         getSharedPreferences("profile", MODE_PRIVATE).edit().putString("photo_uri", uri.toString()).apply();
         loadMyPhoto();
-        Toast.makeText(this, "Фото профиля сохранено", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.photo_saved, Toast.LENGTH_SHORT).show();
     }
 
     private void loadMyPhoto() {

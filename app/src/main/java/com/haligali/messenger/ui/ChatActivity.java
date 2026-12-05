@@ -81,8 +81,8 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
         });
         View attach = findViewById(R.id.attach);
         if (attach != null) attach.setOnClickListener(v -> showAttachMenu());
-        findViewById(R.id.video).setOnClickListener(v -> toast("Видеосвязь — в полной версии"));
-        findViewById(R.id.phone).setOnClickListener(v -> toast("Аудиосвязь — в полной версии"));
+        findViewById(R.id.video).setOnClickListener(v -> toast(getString(R.string.call_video_soon)));
+        findViewById(R.id.phone).setOnClickListener(v -> toast(getString(R.string.call_voice_soon)));
         View emoji = findViewById(R.id.emoji);
         if (emoji != null) emoji.setOnClickListener(v -> showEmojiPicker());
 
@@ -164,7 +164,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
         String[] items = new String[]{getString(R.string.attach_photo), getString(R.string.attach_document), getString(R.string.attach_video_file)};
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle(R.string.attach)
-                .setItems(items, (d, which) -> toast(items[which] + " (демо)"))
+                .setItems(items, (d, which) -> toast(getString(R.string.demo_suffix, items[which])))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }

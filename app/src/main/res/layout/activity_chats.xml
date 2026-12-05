@@ -3,42 +3,51 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/screen_bg">
 
-    <!-- Messenger-style header -->
-    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+    <!-- Header -->
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="@dimen/hg_header_height"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="16dp" android:paddingEnd="12dp"
+        android:paddingStart="@dimen/hg_space_4" android:paddingEnd="@dimen/hg_space_3"
         android:background="@color/screen_bg">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="@string/chats_title" android:textColor="@color/text_primary"
-            android:textSize="24sp" android:textStyle="bold"/>
-        <ImageButton android:id="@+id/newChat" android:layout_width="44dp" android:layout_height="44dp"
+            android:text="@string/chats_title" android:textAppearance="@style/TextAppearance.HG.H1"
+            android:textColor="@color/text_primary"/>
+        <ImageButton android:id="@+id/newChat" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
             android:src="@drawable/ic_plus" android:background="@drawable/avatar_bg"
             android:padding="10dp" android:contentDescription="@string/new_chat"/>
     </LinearLayout>
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"/>
-
-    <!-- status row -->
+    <!-- Encryption / account row -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:padding="10dp" android:background="@color/surface">
-        <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_lock"/>
+        android:paddingStart="@dimen/hg_space_3" android:paddingEnd="@dimen/hg_space_3"
+        android:paddingTop="10dp" android:paddingBottom="10dp" android:background="@color/surface">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_lock"
+            android:importantForAccessibility="no"/>
         <TextView android:id="@+id/me" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="8dp" android:textColor="@color/text_secondary" android:textSize="12sp"
+            android:layout_marginStart="@dimen/hg_space_2" android:textColor="@color/text_secondary" android:textSize="12sp"
             android:singleLine="true" android:ellipsize="end"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/encryption_badge" android:textColor="@color/messenger_blue" android:textSize="11sp" android:textStyle="bold"/>
+            android:text="@string/encryption_badge" android:textColor="@color/hg_primary_text"
+            android:textSize="11sp" android:textStyle="bold"/>
     </LinearLayout>
 
     <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="44dp"
-        android:layout_margin="10dp" android:background="@drawable/bg_input" android:paddingStart="14dp" android:paddingEnd="14dp"
-        android:hint="Поиск пользователей и чатов" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+        android:layout_marginStart="@dimen/hg_space_3" android:layout_marginEnd="@dimen/hg_space_3"
+        android:layout_marginTop="@dimen/hg_space_2" android:layout_marginBottom="@dimen/hg_space_2"
+        android:background="@drawable/bg_input"
+        android:paddingStart="14dp" android:paddingEnd="14dp"
+        android:hint="@string/search_hint" android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_secondary"
         android:singleLine="true" android:imeOptions="actionSearch"/>
+
     <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:divider="@color/divider" android:dividerHeight="0.5dp" android:background="@color/screen_bg"/>
+        android:divider="@null" android:dividerHeight="0dp" android:background="@color/screen_bg"
+        android:clipToPadding="false"/>
 
     <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:padding="32dp" android:text="@string/no_chats"
+        android:gravity="center" android:padding="@dimen/hg_space_8" android:text="@string/no_chats"
         android:textColor="@color/text_secondary" android:textSize="14sp" android:visibility="gone"/>
 
     <include layout="@layout/island"/>

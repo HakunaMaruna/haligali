@@ -1,1 +1,6 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval"><solid android:color="#E74C3C"/><size android:width="10dp" android:height="10dp"/></shape>
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/hg_status_offline"/>
+    <stroke android:width="2dp" android:color="@color/hg_bg"/>
+    <size android:width="@dimen/hg_presence_dot" android:height="@dimen/hg_presence_dot"/>
+</shape>

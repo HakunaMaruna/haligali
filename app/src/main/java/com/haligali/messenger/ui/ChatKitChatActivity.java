@@ -110,12 +110,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         sendPickedMedia(uri, MediaStore.KIND_IMAGE, "", false);
                     }
                 }
-                if (uris.size() > 10) Toast.makeText(this, "Отправлено первые 10 фото", Toast.LENGTH_SHORT).show();
+                if (uris.size() > 10) Toast.makeText(this, getString(R.string.attach_limit_photos, n), Toast.LENGTH_SHORT).show();
             });
     private final ActivityResultLauncher<String> requestAudioPerm =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
                 if (granted) startRecording();
-                else Toast.makeText(this, "Нужно разрешение на микрофон", Toast.LENGTH_SHORT).show();
+                else Toast.makeText(this, R.string.err_mic_permission, Toast.LENGTH_SHORT).show();
             });
 
     @Override
@@ -133,7 +133,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View statusDot = findViewById(R.id.statusDot);
         if (statusDot != null) {
             String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
-            statusDot.setBackgroundResource(com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st)?R.drawable.status_online:com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st)?R.drawable.status_away:R.drawable.status_offline);
+            boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
+            boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
+            statusDot.setBackgroundResource(online ? R.drawable.status_online
+                    : away ? R.drawable.status_away : R.drawable.status_offline);
+            statusDot.setContentDescription(getString(online ? R.string.presence_online
+                    : away ? R.string.presence_away : R.string.presence_offline));
         }
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
@@ -219,7 +224,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             boolean ok = xmpp.sendMessage(peer, msgText);
             if (!ok) ui.post(() -> {
                 if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
-                Toast.makeText(this, "Не отправлено: нет соединения", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
             });
         }, "send-text").start();
     }
@@ -267,16 +272,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
             takePhoto.launch(pendingCameraUri);
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось открыть камеру", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
         }
     }
 
     private void onMediaPicked(Uri uri, String kind) {
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
         if (MediaStore.KIND_IMAGE.equals(kind)) {
-            String[] opts = new String[]{"Сжать и отправить", "Отправить как файл"};
+            String[] opts = new String[]{getString(R.string.compress_and_send), getString(R.string.send_as_file)};
             new AlertDialog.Builder(this)
-                    .setTitle("Фото")
+                    .setTitle(R.string.attach_photo)
                     .setItems(opts, (d, which) -> askCaptionAndSend(uri, which == 1 ? MediaStore.KIND_FILE : kind, which == 1))
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
@@ -287,7 +292,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void askCaptionAndSend(Uri uri, String kind, boolean asFile) {
         final EditText cap = new EditText(this);
-        cap.setHint("Добавить подпись (необязательно)");
+        cap.setHint(R.string.add_caption);
         cap.setSingleLine(false);
         cap.setMaxLines(3);
         new AlertDialog.Builder(this)
@@ -299,7 +304,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void sendPickedMedia(Uri uri, String kind, String caption, boolean asFile) {
-        Toast.makeText(this, "Отправка вложения…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Uri sendUri = uri;
             long dur = 0;
@@ -329,14 +334,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void showRetryDialog(Msg msg) {
         if (msg == null) return;
         new AlertDialog.Builder(this)
-                .setTitle("Повторить отправку?")
+                .setTitle(R.string.retry_title)
                 .setMessage(msg.text == null ? "" : msg.text)
-                .setPositiveButton("Повторить", (d,w) -> {
+                .setPositiveButton(R.string.retry, (d,w) -> {
                     new Thread(() -> {
                         if (msg.mediaKind != null && msg.mediaUrl != null) {
                             xmpp.resendMediaDescriptor(msg);
                         } else if (msg.mediaKind != null) {
-                            ui.post(() -> Toast.makeText(this, "Не удалось повторить вложение", Toast.LENGTH_SHORT).show());
+                            ui.post(() -> Toast.makeText(this, R.string.err_retry_attachment, Toast.LENGTH_SHORT).show());
                         } else {
                             com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
                             xmpp.sendMessage(msg.peer, msg.text);
@@ -351,32 +356,35 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void showMessageActions(Msg msg) {
         if (msg == null) return;
         java.util.ArrayList<String> opts = new java.util.ArrayList<>();
-        opts.add("Копировать");
-        opts.add("Ответить");
-        if (msg.outgoing && (msg.mediaKind == null || msg.mediaKind.isEmpty())) opts.add("Редактировать");
-        opts.add("Удалить у меня");
+        java.util.ArrayList<Integer> actions = new java.util.ArrayList<>();
+        opts.add(getString(R.string.action_copy)); actions.add(0);
+        opts.add(getString(R.string.action_reply)); actions.add(1);
+        if (msg.outgoing && (msg.mediaKind == null || msg.mediaKind.isEmpty())) {
+            opts.add(getString(R.string.action_edit)); actions.add(2);
+        }
+        opts.add(getString(R.string.action_delete_local)); actions.add(3);
         final String[] arr = opts.toArray(new String[0]);
         new AlertDialog.Builder(this)
                 .setItems(arr, (d, which) -> {
-                    String a = arr[which];
-                    if ("Копировать".equals(a)) {
+                    int action = actions.get(which);
+                    if (action == 0) {
                         android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
-                        Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
-                    } else if ("Удалить у меня".equals(a)) {
+                        Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+                    } else if (action == 3) {
                         com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
                         refresh();
-                    } else if ("Ответить".equals(a)) {
+                    } else if (action == 1) {
                         input.setText("> " + (msg.text == null ? "" : msg.text).replace("\n", " ") + "\n");
                         input.setSelection(input.getText().length());
                         input.requestFocus();
-                    } else if ("Редактировать".equals(a)) {
+                    } else if (action == 2) {
                         final EditText et = new EditText(this);
                         et.setText(msg.text == null ? "" : msg.text);
                         new AlertDialog.Builder(this)
-                                .setTitle("Редактировать")
+                                .setTitle(R.string.action_edit)
                                 .setView(et)
-                                .setPositiveButton("Сохранить", (d2,w2) -> {
+                                .setPositiveButton(R.string.save, (d2,w2) -> {
                                     String nt = et.getText().toString().trim();
                                     if (!nt.isEmpty()) { com.haligali.messenger.data.ChatStore.editMessage(msg.peer, msg.id, nt); refresh(); }
                                 })
@@ -467,7 +475,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             ui.post(recordTick);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.e("VOICE", "record start failed: " + t);
-            Toast.makeText(this, "Не удалось начать запись", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.err_record_start, Toast.LENGTH_SHORT).show();
             cleanupRecorder();
             resetRecordUi();
         }
@@ -487,7 +495,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         final long duration = dur;
         final String waveform = wave;
-        Toast.makeText(this, "Отправка голосового…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
             ui.post(this::refresh);
@@ -551,7 +559,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void updateTypingTitle() {
         TextView t = findViewById(R.id.title);
         if (t == null) return;
-        if (com.haligali.messenger.data.ChatStore.isTyping(peer)) t.setText(titleBase + " · печатает…");
+        if (com.haligali.messenger.data.ChatStore.isTyping(peer)) t.setText(getString(R.string.chat_typing_title, titleBase));
         else t.setText(titleBase);
     }
 

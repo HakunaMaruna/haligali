@@ -88,7 +88,7 @@ public class CartActivity extends AppCompatActivity {
             startActivity(i);
             refresh();
         } catch (Exception e) {
-            toast("Ошибка оформления: " + e.getMessage());
+            toast(getString(R.string.err_checkout, String.valueOf(e.getMessage())));
         }
     }
 
