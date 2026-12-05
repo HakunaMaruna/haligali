@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="280dp" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@drawable/island_bg"
+    android:padding="8dp" android:elevation="12dp">
+
+    <LinearLayout android:id="@+id/actPhoto" android:layout_width="match_parent"
+        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_image"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/attach_photo"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actCamera" android:layout_width="match_parent"
+        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_camera"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/attach_camera"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actVideo" android:layout_width="match_parent"
+        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_video"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/attach_video_file"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actAudio" android:layout_width="match_parent"
+        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_mic"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/attach_audio"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actFile" android:layout_width="match_parent"
+        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_attach"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/attach_file"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
+</LinearLayout>

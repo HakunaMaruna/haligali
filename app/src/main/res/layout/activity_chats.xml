@@ -12,10 +12,15 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/chats_title" android:textAppearance="@style/TextAppearance.HG.H1"
             android:textColor="@color/text_primary"/>
-        <ImageButton android:id="@+id/newChat" android:layout_width="@dimen/hg_touch_target"
+
+        <ImageButton android:id="@+id/btnFavorites" android:layout_width="@dimen/hg_touch_target"
             android:layout_height="@dimen/hg_touch_target"
-            android:src="@drawable/ic_plus" android:background="@drawable/avatar_bg"
-            android:padding="10dp" android:contentDescription="@string/new_chat"/>
+            android:src="@drawable/ic_star" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="10dp" android:contentDescription="@string/favorites_title"/>
+        <ImageButton android:id="@+id/btnDownloads" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_download" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="10dp" android:contentDescription="@string/downloads_title"/>
     </LinearLayout>
 
     <!-- Encryption / account row -->
@@ -42,21 +47,40 @@
         android:textColorHint="@color/text_secondary"
         android:singleLine="true" android:imeOptions="actionSearch"/>
 
-    <HorizontalScrollView android:id="@+id/folderStrip" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:scrollbars="none"
-        android:paddingStart="@dimen/hg_space_3" android:paddingEnd="@dimen/hg_space_3"
-        android:paddingBottom="6dp" android:visibility="gone">
-        <LinearLayout android:id="@+id/folderChips" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:orientation="horizontal"/>
-    </HorizontalScrollView>
+    <LinearLayout android:id="@+id/folderStripRow" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingStart="@dimen/hg_space_3"
+        android:paddingEnd="@dimen/hg_space_2" android:paddingBottom="6dp"
+        android:visibility="gone">
+        <HorizontalScrollView android:id="@+id/folderStrip" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:scrollbars="none">
+            <LinearLayout android:id="@+id/folderChips" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+        <ImageButton android:id="@+id/btnAddFolder" android:layout_width="36dp"
+            android:layout_height="36dp" android:src="@drawable/ic_folder_plus"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp" android:contentDescription="@string/folder_new"/>
+    </LinearLayout>
 
-    <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:divider="@null" android:dividerHeight="0dp" android:background="@color/screen_bg"
-        android:clipToPadding="false"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@null" android:dividerHeight="0dp" android:background="@color/screen_bg"
+            android:clipToPadding="false"/>
 
-    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:padding="@dimen/hg_space_8" android:text="@string/no_chats"
-        android:textColor="@color/text_secondary" android:textSize="14sp" android:visibility="gone"/>
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center" android:padding="@dimen/hg_space_8" android:text="@string/no_chats"
+            android:textColor="@color/text_secondary" android:textSize="14sp" android:visibility="gone"/>
+
+        <ImageButton android:id="@+id/newChat" android:layout_width="56dp"
+            android:layout_height="56dp" android:layout_gravity="bottom|end"
+            android:layout_marginEnd="16dp" android:layout_marginBottom="16dp"
+            android:src="@drawable/ic_compose" android:background="@drawable/avatar_bg"
+            android:elevation="6dp" android:padding="14dp"
+            android:scaleType="centerInside"
+            android:contentDescription="@string/new_chat"/>
+    </FrameLayout>
 
     <include layout="@layout/island"/>
 </LinearLayout>

@@ -148,6 +148,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         });
         list.setAdapter(adapter);
 
+        // Swipe right to reply (XEP-0461-style local quote)
+        new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(0, androidx.recyclerview.widget.ItemTouchHelper.RIGHT) {
+            @Override public boolean onMove(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder, RecyclerView.ViewHolder target) { return false; }
+            @Override public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
+                int pos = viewHolder.getBindingAdapterPosition();
+                Msg m = adapter.getItem(pos);
+                adapter.notifyItemChanged(pos); // snap back
+                if (m != null) {
+                    try { viewHolder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
+                    setReply(m);
+                }
+            }
+            @Override public float getSwipeThreshold(RecyclerView.ViewHolder viewHolder) { return 0.25f; }
+        }).attachToRecyclerView(list);
+
         input = findViewById(R.id.input);
         sendBtn = findViewById(R.id.send);
         ImageButton attachBtn = findViewById(R.id.attach);
@@ -242,24 +257,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     // ---------------- attachments ----------------
     private void showAttachMenu() {
-        String[] items = new String[]{
-                getString(R.string.attach_photo),
-                getString(R.string.attach_video_file),
-                getString(R.string.attach_audio),
-                getString(R.string.attach_file),
-                getString(R.string.attach_camera)
-        };
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.attach)
-                .setItems(items, (d, which) -> {
-                    if (which == 0) pickImages.launch("image/*");
-                    else if (which == 1) pickVideo.launch("video/*");
-                    else if (which == 2) pickAudio.launch("audio/*");
-                    else if (which == 3) pickFile.launch(new String[]{"*/*"});
-                    else launchCamera();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        View anchor = findViewById(R.id.attach);
+        if (anchor == null) anchor = list;
+        View menu = getLayoutInflater().inflate(R.layout.attach_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        menu.findViewById(R.id.actPhoto).setOnClickListener(v -> { popup.dismiss(); pickImages.launch("image/*"); });
+        menu.findViewById(R.id.actCamera).setOnClickListener(v -> { popup.dismiss(); launchCamera(); });
+        menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
+        menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
+        menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
+        final View a = anchor;
+        a.post(() -> popup.showAsDropDown(a, -dp(8), -dp(260)));
     }
 
     private void launchCamera() {
@@ -733,6 +746,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();
+        // Request MAM sync so history appears quickly (dedupe prevents duplicates).
+        try { xmpp.requestMamSync(); } catch (Throwable ignored) {}
         // Mark last incoming as displayed when opening chat.
         new Thread(() -> {
             try {

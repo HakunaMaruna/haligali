@@ -46,6 +46,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         notifyDataSetChanged();
     }
 
+    public Msg getItem(int pos) {
+        if (pos < 0 || pos >= items.size()) return null;
+        return items.get(pos);
+    }
+
     @NonNull @Override public H onCreateViewHolder(@NonNull ViewGroup p, int vt) {
         View v = LayoutInflater.from(p.getContext()).inflate(R.layout.item_message, p, false);
         return new H(v);
@@ -123,6 +128,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         setMeta(h, h.meta, time, m);
         if (actionListener != null) {
             h.bubble.setOnLongClickListener(v -> {
+                try { v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m);
                 return true;

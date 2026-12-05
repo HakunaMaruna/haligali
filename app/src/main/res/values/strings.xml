@@ -89,6 +89,9 @@
     <string name="msg_fav_removed">Убрано из избранного</string>
     <string name="profile_title">Профиль</string>
     <string name="profile_open_chat">Написать</string>
+    <string name="favorites_title">Избранное</string>
+    <string name="downloads_title">Загрузки</string>
+    <string name="favorites_empty">Избранных сообщений пока нет</string>
     <string name="new_chat_hint">JID собеседника: user@server</string>
     <string name="shops_title">Магазины</string>
     <string name="shops_sorted">Магазины · по релевантности, отзывам и рейтингу</string>

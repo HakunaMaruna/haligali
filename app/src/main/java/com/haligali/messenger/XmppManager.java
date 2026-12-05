@@ -788,6 +788,7 @@ public class XmppManager {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isAuthenticated()) {
             com.haligali.messenger.util.DiagLog.i("MAM", "manual sync requested");
+            lastMamSync = 0; // bypass throttle for explicit request
             syncMam(c);
         }
     }

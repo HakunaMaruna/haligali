@@ -65,11 +65,20 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             Conversation c = adapter.getItem(position);
             if (c == null) return true;
+            try { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
             showChatMenu(view, c);
             return true;
         });
 
         findViewById(R.id.newChat).setOnClickListener(this::showNewChatMenu);
+        View addFolder = findViewById(R.id.btnAddFolder);
+        if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
+        View fav = findViewById(R.id.btnFavorites);
+        if (fav != null) fav.setOnClickListener(v -> {
+            Toast.makeText(this, R.string.favorites_empty, Toast.LENGTH_SHORT).show();
+        });
+        View dl = findViewById(R.id.btnDownloads);
+        if (dl != null) dl.setOnClickListener(v -> openDownloads());
 
         com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
         android.widget.EditText searchBox = findViewById(R.id.search);
@@ -100,7 +109,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void renderFolderStrip() {
-        View strip = findViewById(R.id.folderStrip);
+        View strip = findViewById(R.id.folderStripRow);
+        if (strip == null) strip = findViewById(R.id.folderStrip);
         android.widget.LinearLayout chips = findViewById(R.id.folderChips);
         if (strip == null || chips == null) return;
         boolean enabled = com.haligali.messenger.util.ChatFolders.isEnabled(this);
@@ -229,6 +239,21 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 .show();
     }
 
+    private void openDownloads() {
+        try {
+            Intent intent = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
+            startActivity(intent);
+        } catch (Throwable t) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setType("*/*");
+                startActivity(Intent.createChooser(intent, getString(R.string.downloads_title)));
+            } catch (Throwable ignored) {
+                Toast.makeText(this, R.string.downloads_title, Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
     private void showNewChatMenu(android.view.View anchor) {
         android.view.View menu = getLayoutInflater().inflate(R.layout.new_chat_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
@@ -284,6 +309,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override protected void onResume() {
         super.onResume();
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
+        try { XmppManager.get(this).requestMamSync(); } catch (Throwable ignored) {}
         XmppManager.get(this).addListener(this);
         ChatStore.add(this);
         XmppManager x = XmppManager.get(this);
