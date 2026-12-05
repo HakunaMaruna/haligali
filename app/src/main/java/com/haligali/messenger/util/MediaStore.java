@@ -35,7 +35,7 @@ public final class MediaStore {
     public static final String KIND_FILE = "file";
 
     // Demo media endpoint (tiny Python store on the HaliGali VPS).
-    public static final String UPLOAD_URL = "http://179.253.136.224:8080/upload";
+    public static final String UPLOAD_URL = "http://23.27.246.211:8080/upload";
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;

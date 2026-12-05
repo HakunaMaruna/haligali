@@ -10,7 +10,7 @@ public final class XmppDefaults {
     /** XMPP domain (users see only the localpart). */
     public static final String XMPP_DOMAIN = "localhost";
     /** Server host. */
-    public static final String XMPP_HOST = "179.253.136.224";
+    public static final String XMPP_HOST = "23.27.246.211";
     public static final int XMPP_PORT = 5222;
     public static final String RESOURCE = "haligali";
 
