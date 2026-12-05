@@ -355,6 +355,7 @@ public class XmppManager {
         @Override public void connectionClosedOnError(Exception e) {
             com.haligali.messenger.util.DiagLog.w("XMPP", "connection closed on error: " + describe(e));
             emitDisconnected(describe(e));
+            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
         }
     };
 
@@ -780,6 +781,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, -1);
                 emitError(describe(t));
+                try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
                 return false;
             }
             return true;
@@ -863,6 +865,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
             emitError("Не отправлено: " + describe(t));
+            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
         }
         return out;
     }
@@ -916,32 +919,41 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    public void resendPendingNow() {
+        try {
+            ensureConnectedBlocking();
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) return;
+        } catch (Throwable ignored) { return; }
+        try {
+            java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
+            java.util.List<com.haligali.messenger.model.Msg> pending = com.haligali.messenger.data.ChatStore.pendingOutgoingTextMessages();
+            java.util.List<com.haligali.messenger.model.Msg> pendingMedia = com.haligali.messenger.data.ChatStore.pendingOutgoingMediaMessages();
+            java.util.ArrayList<com.haligali.messenger.model.Msg> all = new java.util.ArrayList<>();
+            all.addAll(failed);
+            all.addAll(pending);
+            int n = 0;
+            for (com.haligali.messenger.model.Msg m : all) {
+                if (n++ > 20) break;
+                if (m == null || m.peer == null || m.text == null) continue;
+                if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
+                com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
+                sendMessage(m.peer, m.text);
+            }
+            int mn = 0;
+            for (com.haligali.messenger.model.Msg m : pendingMedia) {
+                if (mn++ > 10) break;
+                if (m == null || m.peer == null) continue;
+                if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
+                resendMediaDescriptor(m);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private void resendFailedTextMessages() {
         new Thread(() -> {
-            try {
-                Thread.sleep(1500);
-                java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
-                java.util.List<com.haligali.messenger.model.Msg> pending = com.haligali.messenger.data.ChatStore.pendingOutgoingTextMessages();
-                java.util.List<com.haligali.messenger.model.Msg> pendingMedia = com.haligali.messenger.data.ChatStore.pendingOutgoingMediaMessages();
-                java.util.ArrayList<com.haligali.messenger.model.Msg> all = new java.util.ArrayList<>();
-                all.addAll(failed);
-                all.addAll(pending);
-                int n = 0;
-                for (com.haligali.messenger.model.Msg m : all) {
-                    if (n++ > 20) break;
-                    if (m == null || m.peer == null || m.text == null) continue;
-                    if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
-                    com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
-                    sendMessage(m.peer, m.text);
-                }
-                int mn = 0;
-                for (com.haligali.messenger.model.Msg m : pendingMedia) {
-                    if (mn++ > 10) break;
-                    if (m == null || m.peer == null) continue;
-                    if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
-                    resendMediaDescriptor(m);
-                }
-            } catch (Throwable ignored) {}
+            try { Thread.sleep(1500); } catch (Throwable ignored) {}
+            resendPendingNow();
         }, "resend-failed").start();
     }
 

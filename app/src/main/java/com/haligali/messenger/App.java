@@ -12,5 +12,6 @@ public class App extends Application {
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
         // Smack on Android registers its providers via smack-android's initializer.
+        try { com.haligali.messenger.util.ResendWorker.enqueue(this); } catch (Throwable ignored) {}
     }
 }
