@@ -54,11 +54,28 @@ public final class ChatStore {
     public static synchronized void add(StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
     public static synchronized void remove(StoreListener l) { listeners.remove(l); }
 
+    private static final java.util.concurrent.ScheduledExecutorService persistExecutor =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "chatstore-persist");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final java.util.concurrent.atomic.AtomicLong persistAt = new java.util.concurrent.atomic.AtomicLong(0);
+
     private static void notifyChanged() {
-        persistAll();
+        // UI listeners first (immediate), persistence debounced in background.
         List<StoreListener> copy;
         synchronized (ChatStore.class) { copy = new ArrayList<>(listeners); }
         for (StoreListener l : copy) l.onStoreChanged();
+        long at = System.currentTimeMillis();
+        persistAt.set(at);
+        try {
+            persistExecutor.schedule(() -> {
+                if (persistAt.get() == at) persistAll();
+            }, 400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (Throwable ignored) {
+            persistAll();
+        }
     }
 
     /** @return true if the message was new, false if it was already stored (duplicate). */

@@ -214,6 +214,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         input.setText("");
         final String msgText = text;
         new Thread(() -> {
+            // Clear peer's typing indicator before our message; same thread keeps stanza order.
+            xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, msgText);
             if (!ok) ui.post(() -> {
                 if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
@@ -541,7 +543,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         long now = System.currentTimeMillis();
         if (now - lastComposingSent < 3000) return;
         lastComposingSent = now;
-        new Thread(() -> xmpp.sendChatState(peer, "composing"), "chatstate").start();
+        // Send inline so the composing stanza is ordered before any later message
+        // stanza on the same XMPP connection (separate threads caused reordering).
+        try { xmpp.sendChatState(peer, "composing"); } catch (Throwable ignored) {}
     }
 
     private void updateTypingTitle() {
