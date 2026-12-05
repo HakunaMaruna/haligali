@@ -3,6 +3,7 @@ package com.haligali.messenger.ui;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -15,6 +16,7 @@ import androidx.appcompat.widget.SwitchCompat;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.pet.PetStore;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.ThemePrefs;
 
@@ -51,6 +53,12 @@ public class SettingsActivity extends AppCompatActivity {
         SwitchCompat noir = findViewById(R.id.noirSwitch);
         noir.setChecked(ThemePrefs.isNoir(this));
         noir.setOnCheckedChangeListener((b, checked) -> { ThemePrefs.setNoir(this, checked); recreate(); });
+
+        View petRow = findViewById(R.id.petRow);
+        if (PetStore.featureOn()) {
+            petRow.setVisibility(View.VISIBLE);
+            petRow.setOnClickListener(v -> startActivity(new Intent(this, PetSettingsActivity.class)));
+        }
 
         logsInfo = findViewById(R.id.logsInfo);
         findViewById(R.id.logsRow).setOnClickListener(v -> showLogsDialog());
