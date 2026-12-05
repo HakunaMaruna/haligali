@@ -3,11 +3,11 @@
     android:id="@+id/islandRoot"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:background="@android:color/transparent" android:clipChildren="false" android:clipToPadding="false"
-    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="14dp">
+    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="0dp" android:paddingBottom="14dp">
 
     <LinearLayout android:layout_width="match_parent"
         android:layout_height="@dimen/hg_island_height"
-        android:layout_gravity="center" android:orientation="horizontal"
+        android:layout_gravity="top" android:layout_marginTop="30dp" android:orientation="horizontal"
         android:background="@drawable/island_bg" android:elevation="12dp"
         android:outlineSpotShadowColor="@color/divider"
         android:paddingStart="6dp" android:paddingEnd="6dp">
@@ -82,13 +82,14 @@
     </LinearLayout>
 
     <!-- Optional tiny companion: sits above the bar, outside every menu touch zone.
-         Kept hidden unless the build flag and the user setting are both on. -->
+         Kept hidden unless the user turned it off in settings. -->
     <com.haligali.messenger.ui.PetView
         android:id="@+id/islandPet"
         android:layout_width="36dp"
         android:layout_height="34dp"
         android:layout_gravity="top|start"
-        android:layout_marginStart="2dp"
-        android:layout_marginTop="-34dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="2dp"
+        android:elevation="14dp"
         android:visibility="gone"/>
 </FrameLayout>

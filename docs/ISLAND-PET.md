@@ -1,6 +1,6 @@
 # Питомец на островке — описание реализации
 
-Ветка: `feature/island-pet` · Separate build: `pet` (`HG Pet`, `com.haligali.messenger.pet`)
+Ветка: `feature/island-pet` · Встроено в сборки `alice`/`bob` (отдельный `pet` flavor убран)
 · Статус: **на проверке, в `main` не смержено**.
 
 ## 1. Анализ островка и точка встройки
@@ -33,7 +33,7 @@
 | UI | `ui/PetView.java`, `ui/PetCardDialog.java`, `ui/PetSettingsActivity.java` | питомец, карточка, настройки |
 | Интеграция | `res/layout/island.xml`, `activity_settings.xml`, `AndroidManifest.xml`, `ui/BottomIsland.java`, `ui/SettingsActivity.java`, `ui/ChatKitChatActivity.java`, `ui/ChatActivity.java` | точка встройки, пункт настроек, хуки отправки |
 | Ресурсы | `values/strings.xml`, `values-en/strings.xml`, `res/drawable/ic_pet_notif.xml` | RU/EN, иконка уведомления |
-| Сборка | `app/build.gradle` | `buildConfigField FEATURE_ISLAND_PET`: `false` по умолчанию, `true` только во flavour `pet` |
+| Сборка | `app/build.gradle` | `buildConfigField FEATURE_ISLAND_PET=true` по умолчанию (alice/bob); питомец включён по умолчанию, можно выключить в настройках |
 | Тесты | `src/test/.../PetRulesTest.java` | логика шкал/кулдаунов и регрессия разметки островка |
 
 ## 3. Модель данных

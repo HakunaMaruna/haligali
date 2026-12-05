@@ -19,7 +19,7 @@ public final class PetStore {
     public static boolean featureOn() { return BuildConfig.FEATURE_ISLAND_PET; }
 
     public static boolean isEnabled(Context c) {
-        return featureOn() && prefs(c).getBoolean(KEY_ENABLED, false); // OFF by default
+        return featureOn() && prefs(c).getBoolean(KEY_ENABLED, true); // ON by default
     }
 
     public static void setEnabled(Context c, boolean on) {
