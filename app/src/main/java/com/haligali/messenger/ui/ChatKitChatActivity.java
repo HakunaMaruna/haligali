@@ -460,16 +460,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             Toast.makeText(this, R.string.no_chats, Toast.LENGTH_SHORT).show();
             return;
         }
-        String[] names = new String[targets.size()];
-        for (int i = 0; i < targets.size(); i++) names[i] = targets.get(i).title != null ? targets.get(i).title : targets.get(i).peer;
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.msg_forward_pick)
-                .setItems(names, (d, which) -> {
-                    com.haligali.messenger.model.Conversation c = targets.get(which);
-                    forwardMessageTo(msg, c.peer);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.msg_forward_pick);
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        for (com.haligali.messenger.model.Conversation c : targets) {
+            final com.haligali.messenger.model.Conversation target = c;
+            TextView row = new TextView(this);
+            row.setText(c.title != null ? c.title : c.peer);
+            row.setTextSize(15f);
+            row.setTextColor(getResources().getColor(R.color.hg_primary_text));
+            row.setPadding(dp(12), dp(12), dp(12), dp(12));
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setOnClickListener(v -> { popup.dismiss(); forwardMessageTo(msg, target.peer); });
+            items.addView(row);
+        }
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
     }
 
     private void forwardMessageTo(Msg msg, String toPeer) {
@@ -542,15 +553,36 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void showEmojiPicker() {
-        String[] emojis = new String[]{"😀","😂","😍","👍","🔥","🎉","😮","😢","🙏","❤️"};
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.emoji)
-                .setItems(emojis, (d, which) -> {
-                    int start = Math.max(input.getSelectionStart(), 0);
-                    int end = Math.max(input.getSelectionEnd(), 0);
-                    input.getText().replace(Math.min(start, end), Math.max(start, end), emojis[which]);
-                })
-                .show();
+        String[] emojis = new String[]{"😀","😂","😍","👍","🔥","🎉","😮","😢","🙏","❤️","🤝","👌","😎","🤔","👏","💯"};
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.emoji);
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(5);
+        grid.setPadding(dp(4), dp(4), dp(4), dp(4));
+        for (String e : emojis) {
+            final String emoji = e;
+            TextView tv = new TextView(this);
+            tv.setText(emoji);
+            tv.setTextSize(26f);
+            tv.setPadding(dp(10), dp(10), dp(10), dp(10));
+            tv.setBackgroundResource(R.drawable.tab_ripple);
+            tv.setOnClickListener(v -> {
+                int start = Math.max(input.getSelectionStart(), 0);
+                int end = Math.max(input.getSelectionEnd(), 0);
+                input.getText().replace(Math.min(start, end), Math.max(start, end), emoji);
+                popup.dismiss();
+            });
+            grid.addView(tv);
+        }
+        items.addView(grid);
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
     }
 
     // ---------------- voice recording ----------------

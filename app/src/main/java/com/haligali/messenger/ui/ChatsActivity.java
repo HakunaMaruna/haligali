@@ -182,46 +182,68 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         java.util.ArrayList<String> folders = new java.util.ArrayList<>();
         folders.add(getString(R.string.folder_none));
         folders.addAll(com.haligali.messenger.util.ChatFolders.folders(this));
-        if (folders.size() == 1) {
-            // no folders yet -> prompt to create
-            promptCreateFolder(c);
-            return;
-        }
-        String[] arr = folders.toArray(new String[0]);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.folder_pick)
-                .setItems(arr, (d, which) -> {
-                    if (which == 0) {
-                        com.haligali.messenger.util.ChatFolders.assign(this, c.peer, null);
-                    } else {
-                        com.haligali.messenger.util.ChatFolders.assign(this, c.peer, arr[which]);
-                    }
+        folders.add(getString(R.string.folder_new));
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.folder_pick);
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        for (int i = 0; i < folders.size(); i++) {
+            final int idx = i;
+            final String label = folders.get(i);
+            TextView row = new TextView(this);
+            row.setText(label);
+            row.setTextSize(15f);
+            row.setTextColor(getResources().getColor(R.color.hg_primary_text));
+            row.setPadding(dp(12), dp(12), dp(12), dp(12));
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (idx == 0) {
+                    com.haligali.messenger.util.ChatFolders.assign(this, c.peer, null);
                     refresh();
-                })
-                .setNeutralButton(R.string.folder_new, (d, w) -> promptCreateFolder(c))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                } else if (idx == folders.size() - 1) {
+                    promptCreateFolder(c);
+                } else {
+                    com.haligali.messenger.util.ChatFolders.assign(this, c.peer, label);
+                    refresh();
+                }
+            });
+            items.addView(row);
+        }
+        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
     }
 
     private void promptCreateFolder(Conversation c) {
-        final EditText input = new EditText(this);
+        View menu = getLayoutInflater().inflate(R.layout.dialog_input_name, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setFocusable(true);
+        popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        popup.setElevation(dp(8));
+        ((TextView) menu.findViewById(R.id.dialogTitle)).setText(R.string.folder_new);
+        final EditText input = menu.findViewById(R.id.inputName);
         input.setHint(R.string.folder_name_hint);
-        int pad = dp(16);
-        input.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.folder_new)
-                .setView(input)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String name = input.getText().toString().trim();
-                    if (name.isEmpty()) return;
-                    com.haligali.messenger.util.ChatFolders.setEnabled(this, true);
-                    com.haligali.messenger.util.ChatFolders.addFolder(this, name);
-                    if (c != null) com.haligali.messenger.util.ChatFolders.assign(this, c.peer, name);
-                    Toast.makeText(this, R.string.folder_created, Toast.LENGTH_SHORT).show();
-                    refresh();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
+        menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) return;
+            com.haligali.messenger.util.ChatFolders.setEnabled(this, true);
+            com.haligali.messenger.util.ChatFolders.addFolder(this, name);
+            if (c != null) com.haligali.messenger.util.ChatFolders.assign(this, c.peer, name);
+            popup.dismiss();
+            Toast.makeText(this, R.string.folder_created, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
+        input.requestFocus();
     }
 
     private void confirmDeleteChat(View anchor, Conversation c) {
@@ -286,32 +308,36 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void showNewChatDialog() {
-        final EditText input = new EditText(this);
-        input.setHint(R.string.new_chat_hint);
-        input.setSingleLine(true);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        input.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.new_chat)
-                .setView(input)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String raw = input.getText().toString().trim();
-                    if (raw.isEmpty()) return;
-                    String jid = XmppManager.get(this).normalizeJid(raw);
-                    String own = XmppManager.get(this).ownBareJid();
-                    if (own != null && jid.equalsIgnoreCase(own)) {
-                        Toast.makeText(this, R.string.err_self_chat, Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    String title = XmppManager.displayName(jid);
-                    ChatStore.ensureThread(jid, title);
-                    Intent i = new Intent(this, chatActivityClass());
-                    i.putExtra(ChatActivity.EXTRA_PEER, jid);
-                    i.putExtra(ChatActivity.EXTRA_TITLE, title);
-                    startActivity(i);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        View menu = getLayoutInflater().inflate(R.layout.dialog_new_chat, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setFocusable(true);
+        popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        popup.setElevation(dp(8));
+        final EditText input = menu.findViewById(R.id.inputJid);
+        menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
+        menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
+            String raw = input.getText().toString().trim();
+            if (raw.isEmpty()) return;
+            String jid = XmppManager.get(this).normalizeJid(raw);
+            String own = XmppManager.get(this).ownBareJid();
+            if (own != null && jid.equalsIgnoreCase(own)) {
+                Toast.makeText(this, R.string.err_self_chat, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String title = XmppManager.displayName(jid);
+            ChatStore.ensureThread(jid, title);
+            popup.dismiss();
+            Intent i = new Intent(this, chatActivityClass());
+            i.putExtra(ChatActivity.EXTRA_PEER, jid);
+            i.putExtra(ChatActivity.EXTRA_TITLE, title);
+            startActivity(i);
+        });
+        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
+        input.requestFocus();
     }
 
     @Override protected void onResume() {
