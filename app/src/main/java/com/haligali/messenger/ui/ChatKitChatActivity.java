@@ -68,6 +68,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private boolean recordLocked = false;
     private long recordStartMs = 0;
     private final List<Integer> recordAmps = new ArrayList<>();
+    private Msg replyTarget = null;
     private final Runnable recordTick = new Runnable() {
         @Override public void run() {
             if (!recording) return;
@@ -130,16 +131,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
         ((TextView) findViewById(R.id.title)).setText(titleBase);
-        View statusDot = findViewById(R.id.statusDot);
-        if (statusDot != null) {
-            String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
-            boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
-            boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
-            statusDot.setBackgroundResource(online ? R.drawable.status_online
-                    : away ? R.drawable.status_away : R.drawable.status_offline);
-            statusDot.setContentDescription(getString(online ? R.string.presence_online
-                    : away ? R.string.presence_away : R.string.presence_offline));
-        }
+        bindHeaderStatus();
+        View header = findViewById(R.id.headerProfile);
+        if (header != null) header.setOnClickListener(v -> openPeerProfile());
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
         xmpp = XmppManager.get(this);
@@ -164,6 +158,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         recordHint = findViewById(R.id.recordHint);
 
         updateSendIcon();
+        View replyCancel = findViewById(R.id.replyCancel);
+        if (replyCancel != null) replyCancel.setOnClickListener(v -> clearReply());
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -218,10 +214,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (text.isEmpty()) return;
         input.setText("");
         final String msgText = text;
+        final String replyId = replyTarget != null ? replyTarget.id : null;
+        final String replyPrev = replyTarget != null ? msgPreview(replyTarget) : null;
+        clearReply();
         new Thread(() -> {
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
             xmpp.sendChatState(peer, "active");
-            boolean ok = xmpp.sendMessage(peer, msgText);
+            boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev);
             if (!ok) ui.post(() -> {
                 if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
                 Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
@@ -355,44 +354,171 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void showMessageActions(Msg msg) {
         if (msg == null) return;
+        View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+
+        View save = menu.findViewById(R.id.actionSave);
+        boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
+        if (save != null) save.setVisibility(hasMedia ? View.VISIBLE : View.GONE);
+
+        TextView favText = menu.findViewById(R.id.textFavorite);
+        boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+        if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
+
+        menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
+        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
+            popup.dismiss();
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        });
+        menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
+        menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
+            popup.dismiss();
+            com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
+            Toast.makeText(this, com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id)
+                    ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
+        });
+        if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
+        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+    }
+
+    private void setReply(Msg msg) {
+        replyTarget = msg;
+        View bar = findViewById(R.id.replyBar);
+        TextView t = findViewById(R.id.replyText);
+        if (bar != null) bar.setVisibility(View.VISIBLE);
+        if (t != null) t.setText(msgPreview(msg));
+        input.requestFocus();
+    }
+
+    private void clearReply() {
+        replyTarget = null;
+        View bar = findViewById(R.id.replyBar);
+        if (bar != null) bar.setVisibility(View.GONE);
+    }
+
+    private String msgPreview(Msg msg) {
+        if (msg == null) return "";
+        if (msg.text != null && !msg.text.isEmpty()) return msg.text.replace("\n", " ");
+        if (msg.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(msg);
+        return "";
+    }
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    private void confirmDeleteMessage(Msg msg) {
         java.util.ArrayList<String> opts = new java.util.ArrayList<>();
-        java.util.ArrayList<Integer> actions = new java.util.ArrayList<>();
-        opts.add(getString(R.string.action_copy)); actions.add(0);
-        opts.add(getString(R.string.action_reply)); actions.add(1);
-        if (msg.outgoing && (msg.mediaKind == null || msg.mediaKind.isEmpty())) {
-            opts.add(getString(R.string.action_edit)); actions.add(2);
-        }
-        opts.add(getString(R.string.action_delete_local)); actions.add(3);
-        final String[] arr = opts.toArray(new String[0]);
+        opts.add(getString(R.string.action_delete_local));
+        if (msg.outgoing) opts.add(getString(R.string.action_delete_for_all));
+        String[] arr = opts.toArray(new String[0]);
         new AlertDialog.Builder(this)
+                .setTitle(R.string.msg_delete)
                 .setItems(arr, (d, which) -> {
-                    int action = actions.get(which);
-                    if (action == 0) {
-                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
-                        Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-                    } else if (action == 3) {
+                    if (which == 0) {
                         com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
-                        refresh();
-                    } else if (action == 1) {
-                        input.setText("> " + (msg.text == null ? "" : msg.text).replace("\n", " ") + "\n");
-                        input.setSelection(input.getText().length());
-                        input.requestFocus();
-                    } else if (action == 2) {
-                        final EditText et = new EditText(this);
-                        et.setText(msg.text == null ? "" : msg.text);
-                        new AlertDialog.Builder(this)
-                                .setTitle(R.string.action_edit)
-                                .setView(et)
-                                .setPositiveButton(R.string.save, (d2,w2) -> {
-                                    String nt = et.getText().toString().trim();
-                                    if (!nt.isEmpty()) { com.haligali.messenger.data.ChatStore.editMessage(msg.peer, msg.id, nt); refresh(); }
-                                })
-                                .setNegativeButton(android.R.string.cancel, null)
-                                .show();
+                    } else {
+                        com.haligali.messenger.data.ChatStore.deleteMessageForAll(msg.peer, msg.id);
+                        // XEP-0424 message retraction (best-effort) can be wired later; local state is updated.
                     }
+                    refresh();
                 })
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void showForwardPicker(Msg msg) {
+        java.util.List<com.haligali.messenger.model.Conversation> convs = com.haligali.messenger.data.ChatStore.conversations();
+        java.util.ArrayList<com.haligali.messenger.model.Conversation> targets = new java.util.ArrayList<>();
+        for (com.haligali.messenger.model.Conversation c : convs) {
+            if (c.peer != null && !c.peer.equalsIgnoreCase(peer)) targets.add(c);
+        }
+        if (targets.isEmpty()) {
+            Toast.makeText(this, R.string.no_chats, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] names = new String[targets.size()];
+        for (int i = 0; i < targets.size(); i++) names[i] = targets.get(i).title != null ? targets.get(i).title : targets.get(i).peer;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.msg_forward_pick)
+                .setItems(names, (d, which) -> {
+                    com.haligali.messenger.model.Conversation c = targets.get(which);
+                    forwardMessageTo(msg, c.peer);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void forwardMessageTo(Msg msg, String toPeer) {
+        new Thread(() -> {
+            try {
+                if (msg.mediaKind != null && (msg.mediaLocalPath != null || msg.imageUri != null)) {
+                    // forward as media by reusing local file/url if present
+                    String local = msg.mediaLocalPath != null ? msg.mediaLocalPath : null;
+                    if (local == null && msg.imageUri != null) local = msg.imageUri;
+                    if (local != null && local.startsWith("file://")) local = android.net.Uri.parse(local).getPath();
+                    if (local != null && new java.io.File(local).exists()) {
+                        if ("image".equals(msg.mediaKind)) xmpp.sendImage(toPeer, new java.io.File(local));
+                        else xmpp.sendFile(toPeer, new java.io.File(local), msg.fileName != null ? msg.fileName : "file", msg.mime, msg.mediaKind);
+                    } else if (msg.text != null) {
+                        xmpp.sendMessage(toPeer, msg.text);
+                    }
+                } else {
+                    String text = msg.text == null ? "" : msg.text;
+                    if (!text.isEmpty()) xmpp.sendMessage(toPeer, text);
+                }
+                ui.post(() -> Toast.makeText(this, R.string.msg_forwarded, Toast.LENGTH_SHORT).show());
+            } catch (Throwable t) {
+                ui.post(() -> Toast.makeText(this, R.string.err_prefix, Toast.LENGTH_SHORT).show());
+            }
+        }, "forward-msg").start();
+    }
+
+    private void saveMessageMedia(Msg msg) {
+        String local = msg.mediaLocalPath;
+        if (local == null && msg.imageUri != null) local = msg.imageUri;
+        if (local == null) {
+            Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Uri src = local.startsWith("content://") || local.startsWith("file://")
+                    ? Uri.parse(local) : Uri.fromFile(new java.io.File(local));
+            String name = msg.fileName != null ? msg.fileName : ("haligali_" + System.currentTimeMillis());
+            String mime = msg.mime != null ? msg.mime : "application/octet-stream";
+            java.io.InputStream in;
+            if ("content".equals(src.getScheme())) in = getContentResolver().openInputStream(src);
+            else in = new java.io.FileInputStream(new java.io.File(src.getPath()));
+            if (in == null) throw new IllegalStateException("no input");
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/HaliGali");
+                Uri dest = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (dest == null) throw new IllegalStateException("no dest");
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
+                    byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
+                }
+                in.close();
+            } else {
+                java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                java.io.File out = new java.io.File(dir, name);
+                try (java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                    byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
+                }
+                in.close();
+            }
+            Toast.makeText(this, R.string.msg_saved, Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showEmojiPicker() {
@@ -557,10 +683,39 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void updateTypingTitle() {
-        TextView t = findViewById(R.id.title);
-        if (t == null) return;
-        if (com.haligali.messenger.data.ChatStore.isTyping(peer)) t.setText(getString(R.string.chat_typing_title, titleBase));
-        else t.setText(titleBase);
+        bindHeaderStatus();
+    }
+
+    private void bindHeaderStatus() {
+        TextView sub = findViewById(R.id.subtitle);
+        View statusDot = findViewById(R.id.statusDot);
+        if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
+            if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
+            if (statusDot != null) statusDot.setBackgroundResource(R.drawable.status_online);
+            return;
+        }
+        String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
+        boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
+        boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
+        if (statusDot != null) {
+            statusDot.setBackgroundResource(online ? R.drawable.status_online
+                    : away ? R.drawable.status_away : R.drawable.status_offline);
+            statusDot.setContentDescription(getString(online ? R.string.presence_online
+                    : away ? R.string.presence_away : R.string.presence_offline));
+        }
+        if (sub != null) {
+            sub.setText(online ? getString(R.string.presence_online)
+                    : away ? getString(R.string.presence_away)
+                    : getString(R.string.presence_offline));
+        }
+    }
+
+    private void openPeerProfile() {
+        if (peer == null) return;
+        android.content.Intent i = new android.content.Intent(this, ProfileActivity.class);
+        i.putExtra(ProfileActivity.EXTRA_JID, peer);
+        i.putExtra(ProfileActivity.EXTRA_TITLE, titleBase);
+        startActivity(i);
     }
 
     // ---------------- lifecycle / store ----------------
@@ -597,10 +752,19 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         cleanupRecorder();
     }
 
+    private boolean isNearBottom() {
+        LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
+        if (lm == null) return true;
+        int last = lm.findLastVisibleItemPosition();
+        int total = adapter.getItemCount();
+        return total == 0 || last >= total - 3;
+    }
+
     private void refresh() {
         List<Msg> msgs = ChatStore.messagesFor(peer);
+        boolean atBottom = isNearBottom();
         adapter.setItems(msgs);
-        if (adapter.getItemCount() > 0) list.scrollToPosition(adapter.getItemCount() - 1);
+        if (adapter.getItemCount() > 0 && atBottom) list.scrollToPosition(adapter.getItemCount() - 1);
         updateTypingTitle();
     }
 

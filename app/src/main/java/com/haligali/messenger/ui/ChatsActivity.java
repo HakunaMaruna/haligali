@@ -142,10 +142,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
         // anchor under the tapped row
-        popup.showAsDropDown(anchor, dp(24), -anchor.getHeight() + dp(8));
+        anchor.post(() -> popup.showAsDropDown(anchor, dp(24), -anchor.getHeight() + dp(8)));
 
         TextView tArchive = menu.findViewById(R.id.textArchive);
         boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
@@ -232,11 +233,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         android.view.View menu = getLayoutInflater().inflate(R.layout.new_chat_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, false);
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
-        popup.setFocusable(true);
-        popup.setElevation(12f);
-        popup.showAsDropDown(anchor, 0, 8);
+        popup.setElevation(dp(8));
         menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
             popup.dismiss();
             showNewChatDialog();
@@ -249,6 +249,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             popup.dismiss();
             Toast.makeText(this, R.string.new_channel_soon, Toast.LENGTH_SHORT).show();
         });
+        anchor.post(() -> popup.showAsDropDown(anchor, -dp(8), dp(4)));
     }
 
     private void showNewChatDialog() {

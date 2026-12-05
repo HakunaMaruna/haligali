@@ -149,6 +149,7 @@
     <string name="file_video">Видео</string>
     <string name="file_file">Файл</string>
     <string name="chat_typing_title">%1$s · печатает…</string>
+    <string name="chat_typing_subtitle">печатает…</string>
     <string name="presence_online">В сети</string>
     <string name="presence_away">Отошёл</string>
     <string name="presence_offline">Не в сети</string>
@@ -167,10 +168,12 @@
     <string name="retry_title">Повторить отправку?</string>
     <string name="retry">Повторить</string>
     <string name="err_retry_attachment">Не удалось повторить вложение</string>
+    <string name="cancel">Отмена</string>
     <string name="action_copy">Копировать</string>
     <string name="action_reply">Ответить</string>
     <string name="action_edit">Редактировать</string>
     <string name="action_delete_local">Удалить у меня</string>
+    <string name="action_delete_for_all">Удалить у всех</string>
     <string name="copied">Скопировано</string>
     <string name="save">Сохранить</string>
     <string name="err_record_start">Не удалось начать запись</string>

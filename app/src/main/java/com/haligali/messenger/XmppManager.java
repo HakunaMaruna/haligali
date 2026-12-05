@@ -818,6 +818,10 @@ public class XmppManager {
 
     /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
     public boolean sendMessage(String toBareJid, String text) {
+        return sendMessage(toBareJid, text, null, null);
+    }
+
+    public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview) {
         try {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
@@ -845,6 +849,7 @@ public class XmppManager {
                     Msg outOmemo = new Msg(peer, true, text, true);
                     outOmemo.id = stanzaId;
                     outOmemo.status = 0;
+                    if (replyToId != null) { outOmemo.replyToId = replyToId; outOmemo.replyPreview = replyPreview; }
                     if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId)) {
                         com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);

@@ -97,6 +97,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+        if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
+
+        // Reply preview (XEP-0461-style local quote)
+        if (m.replyPreview != null && !m.replyPreview.isEmpty()) {
+            if (h.replyBlock != null) {
+                h.replyBlock.setVisibility(View.VISIBLE);
+                h.replyPreview.setText(m.replyPreview);
+            }
+        }
 
         String kind = m.mediaKind;
         if ("voice".equals(kind) || "audio".equals(kind)) {
@@ -405,7 +414,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview;
+        final android.widget.LinearLayout replyBlock;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
@@ -425,6 +435,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             meta = v.findViewById(R.id.meta);
             imageMeta = v.findViewById(R.id.imageMeta);
             dateSeparator = v.findViewById(R.id.dateSeparator);
+            replyBlock = v.findViewById(R.id.replyBlock);
+            replyPreview = v.findViewById(R.id.replyPreview);
         }
     }
 
