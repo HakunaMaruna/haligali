@@ -224,6 +224,12 @@ public class XmppManager {
                 localpart, password, resource, result);
     }
 
+    /** Deliver the result of an in-flight connect to everyone who queued a callback. */
+    private void finishPendingConnect(boolean ok, String error) {
+        for (Result pending : pendingConnectResults) safe(() -> pending.onResult(ok, error));
+        pendingConnectResults.clear();
+    }
+
     /** Connect + login. Runs async; result delivered on a background thread. */
     public void connectAndLogin(final String host, final int port, final String domain,
                                 final String username, final String password, final String resource,
@@ -257,7 +263,11 @@ public class XmppManager {
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
+                // Unblock the UI immediately. OMEMO's manager.initialize() performs a
+                // synchronous PEP publish and can block for tens of seconds; waiting for
+                // it here made the login screen look like it never connected.
                 resultOk = true;
+                if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
                 try { setupOmemo(connection); } catch (Throwable ignored) {}
                 registerSelfKey();
@@ -267,11 +277,10 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg);
                 emitError(msg);
                 resultError = msg;
+                if (result != null) result.onResult(false, msg);
             } finally {
                 endConnect();
-                if (result != null) result.onResult(resultOk, resultError);
-                for (Result pending : pendingConnectResults) pending.onResult(resultOk, resultError);
-                pendingConnectResults.clear();
+                finishPendingConnect(resultOk, resultError);
             }
         }, "xmpp-connect").start();
     }
