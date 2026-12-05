@@ -135,6 +135,24 @@ public final class ChatStore {
         }
         return out;
     }
+
+    public static synchronized List<Msg> pendingOutgoingTextMessages() {
+        init(appCtx);
+        List<Msg> out = new ArrayList<>();
+        long cutoff = System.currentTimeMillis() - 30_000L;
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (m != null && m.outgoing && m.status == 0
+                        && (m.mediaKind == null || m.mediaKind.isEmpty())
+                        && m.text != null && !m.text.isEmpty()
+                        && !m.text.startsWith("HGMEDIA1:")
+                        && m.timestamp < cutoff) {
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
     public static synchronized void setTyping(String peer, boolean composing) {
         if (peer == null) return;
         if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);

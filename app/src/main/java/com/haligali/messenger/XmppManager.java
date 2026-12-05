@@ -531,10 +531,36 @@ public class XmppManager {
             Msg msgObj = new Msg(peer, outgoing, body, true);
             try {
                 if (stanza instanceof org.jivesoftware.smack.packet.Message) {
-                    org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from((org.jivesoftware.smack.packet.Message) stanza);
+                    org.jivesoftware.smack.packet.Message sm = (org.jivesoftware.smack.packet.Message) stanza;
+                    String sid = sm.getStanzaId();
+                    if (sid != null && !sid.isEmpty()) msgObj.id = sid;
+                    org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(sm);
                     if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
                 }
             } catch (Throwable ignored) {}
+            if (com.haligali.messenger.util.MediaStore.isMediaBody(body)) {
+                com.haligali.messenger.util.MediaStore.applyMediaBody(msgObj, body);
+                if (msgObj.text == null || msgObj.text.isEmpty()) {
+                    msgObj.text = com.haligali.messenger.util.MediaStore.displayLabel(msgObj);
+                }
+                final Msg mediaMsg = msgObj;
+                new Thread(() -> {
+                    try {
+                        if (mediaMsg.mediaUrl != null && mediaMsg.mediaKey != null) {
+                            java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                    ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                    mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                            mediaMsg.mediaLocalPath = f.getAbsolutePath();
+                            if ("image".equals(mediaMsg.mediaKind)) {
+                                mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
+                            }
+                            com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                        }
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MEDIA", "omemo media download failed: " + t);
+                    }
+                }, "media-dl-omemo").start();
+            }
             com.haligali.messenger.data.ChatStore.addMessage(msgObj);
             emitMessage(msgObj);
         } catch (Throwable ignored) {}
@@ -895,12 +921,15 @@ public class XmppManager {
             try {
                 Thread.sleep(1500);
                 java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
+                java.util.List<com.haligali.messenger.model.Msg> pending = com.haligali.messenger.data.ChatStore.pendingOutgoingTextMessages();
+                java.util.ArrayList<com.haligali.messenger.model.Msg> all = new java.util.ArrayList<>();
+                all.addAll(failed);
+                all.addAll(pending);
                 int n = 0;
-                for (com.haligali.messenger.model.Msg m : failed) {
+                for (com.haligali.messenger.model.Msg m : all) {
                     if (n++ > 20) break;
-                    if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                     if (m == null || m.peer == null || m.text == null) continue;
-                    // remove failed copy then resend fresh
+                    if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                     com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
                     sendMessage(m.peer, m.text);
                 }
