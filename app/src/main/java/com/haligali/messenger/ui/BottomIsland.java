@@ -1,10 +1,13 @@
 package com.haligali.messenger.ui;
 
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -68,7 +71,7 @@ public final class BottomIsland {
         if (v instanceof ImageView) ((ImageView) v).setImageResource(drawableId);
     }
 
-    /** Static selected state: tint, bold label and a small pill — no infinite animation. */
+    /** Selected state: tint, bold label, small pill and a subtle pulse on the icon. */
     private static void applySelection(Activity a, View root, int selectedTab) {
         int active = ContextCompat.getColor(a, R.color.hg_primary_text);
         int idle = ContextCompat.getColor(a, R.color.hg_text_2);
@@ -92,7 +95,29 @@ public final class BottomIsland {
             }
             if (indicator != null) indicator.setVisibility(selected ? View.VISIBLE : View.GONE);
         }
+        // Restore the subtle pulse on the selected icon. Cancel any previous
+        // animator first so switching tabs never leaves two running at once.
+        if (selectedTab >= 0 && selectedTab < ICONS.length) pulse(root, ICONS[selectedTab]);
         applyDescriptions(a, root);
+    }
+
+    private static ObjectAnimator pulseAnim;
+
+    private static void pulse(View root, int iconId) {
+        View v = root.findViewById(iconId);
+        if (v == null) return;
+        if (pulseAnim != null) {
+            pulseAnim.cancel();
+            pulseAnim = null;
+        }
+        ObjectAnimator anim = ObjectAnimator.ofPropertyValuesHolder(v,
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.18f, 1f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.18f, 1f));
+        anim.setDuration(900);
+        anim.setRepeatCount(ObjectAnimator.INFINITE);
+        anim.setInterpolator(new AccelerateDecelerateInterpolator());
+        anim.start();
+        pulseAnim = anim;
     }
 
     private static void applyBadges(View root) {
