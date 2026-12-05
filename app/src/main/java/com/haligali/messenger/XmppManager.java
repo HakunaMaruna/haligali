@@ -423,16 +423,18 @@ public class XmppManager {
                 try {
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args =
                             org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
-                                    .setResultPageSizeTo(50)
+                                    .setResultPageSizeTo(100)
                                     .queryLastPage()
                                     .build();
                     org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(args);
                     msgs.addAll(q.getMessages());
                     ext.addAll(q.getMamResultExtensions());
                     int pages = 0;
-                    while (!q.isComplete() && pages < 8 && msgs.size() < 400) {
+                    // Key-exchange announcements can flood the archive; scan deeper so real
+                    // chat messages are not buried behind them.
+                    while (!q.isComplete() && pages < 30 && msgs.size() < 2000) {
                         java.util.List<org.jivesoftware.smack.packet.Message> prev;
-                        try { prev = q.pagePrevious(50); } catch (Throwable t) { break; }
+                        try { prev = q.pagePrevious(100); } catch (Throwable t) { break; }
                         if (prev == null || prev.isEmpty()) break;
                         msgs.addAll(0, prev);
                         ext.addAll(0, q.getMamResultExtensions());
