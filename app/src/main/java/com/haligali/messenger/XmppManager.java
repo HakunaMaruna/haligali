@@ -570,7 +570,7 @@ public class XmppManager {
                     org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(sm);
                     if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
                     // XEP-0461 reply
-                    org.jivesoftware.smack.packet.ExtensionElement re = sm.getExtensionElement("reply", "urn:xmpp:reply:0");
+                    org.jivesoftware.smack.packet.XmlElement re = sm.getExtensionElement("reply", "urn:xmpp:reply:0");
                     if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
                         String rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
                         if (rid != null && !rid.isEmpty()) {
@@ -1344,7 +1344,7 @@ public class XmppManager {
         } catch (Throwable ignored) {}
         // XEP-0461 reply
         try {
-            org.jivesoftware.smack.packet.ExtensionElement re = m.getExtensionElement("reply", "urn:xmpp:reply:0");
+            org.jivesoftware.smack.packet.XmlElement re = m.getExtensionElement("reply", "urn:xmpp:reply:0");
             if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
                 String rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
                 if (rid != null && !rid.isEmpty()) {
