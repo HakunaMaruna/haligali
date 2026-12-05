@@ -103,16 +103,19 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void onPhotoPicked(Uri uri) {
-        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-        getSharedPreferences("profile", MODE_PRIVATE).edit().putString("photo_uri", uri.toString()).apply();
+        boolean ok = com.haligali.messenger.util.ProfilePhoto.save(this, uri);
         loadMyPhoto();
-        Toast.makeText(this, R.string.photo_saved, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, ok ? R.string.photo_saved : R.string.photo_failed, Toast.LENGTH_SHORT).show();
     }
 
     private void loadMyPhoto() {
-        String uri = getSharedPreferences("profile", MODE_PRIVATE).getString("photo_uri", null);
-        if (uri != null && myPhoto != null) {
-            try { myPhoto.setImageURI(Uri.parse(uri)); myPhoto.setClipToOutline(true); } catch (Throwable ignored) {}
+        if (myPhoto == null) return;
+        android.graphics.Bitmap bmp = com.haligali.messenger.util.ProfilePhoto.load(this);
+        if (bmp != null) {
+            myPhoto.setImageBitmap(bmp);
+            myPhoto.setClipToOutline(true);
+        } else {
+            myPhoto.setImageResource(R.drawable.avatar_bg);
         }
     }
 
