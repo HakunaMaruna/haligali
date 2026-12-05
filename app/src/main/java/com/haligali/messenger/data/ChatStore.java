@@ -290,6 +290,14 @@ public final class ChatStore {
 
     public static synchronized void ensureThread(String peer, String title) {
         init(appCtx);
+        // Never create a "chat with myself" — it happens when normalizeJid() resolves
+        // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
+        if (peer != null && ownLocal != null && !ownLocal.isEmpty()) {
+            String p = peer.toLowerCase();
+            int at = p.indexOf('@');
+            String local = at >= 0 ? p.substring(0, at) : p;
+            if (local.equals(ownLocal)) return;
+        }
         if (!threads.containsKey(peer)) threads.put(peer, new ArrayList<Msg>());
         if (title != null) titles.put(peer, title);
         upsertConversationFor(peer);

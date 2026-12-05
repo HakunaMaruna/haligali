@@ -1161,7 +1161,10 @@ public class XmppManager {
         String self = ownBareJid();
         boolean outgoing = fromBare.equalsIgnoreCase(self);
         String peer = outgoing ? toBare : fromBare;
-        if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
+        // Skip messages to/from ourselves (self-messages, MAM echoes of our own
+        // stanzas with an empty/to-self recipient) — they must never create a
+        // "chat with alice" inside alice's app.
+        if (peer.isEmpty() || peer.equalsIgnoreCase(self) || fromBare.equalsIgnoreCase(toBare)) return;
 
         // key exchange control message (not shown to user)
         if (body.startsWith(Crypto.KEY_PREFIX)) {

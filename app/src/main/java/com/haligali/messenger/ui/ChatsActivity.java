@@ -104,6 +104,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     String raw = input.getText().toString().trim();
                     if (raw.isEmpty()) return;
                     String jid = XmppManager.get(this).normalizeJid(raw);
+                    String own = XmppManager.get(this).ownBareJid();
+                    if (own != null && jid.equalsIgnoreCase(own)) {
+                        Toast.makeText(this, R.string.err_self_chat, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     String title = XmppManager.displayName(jid);
                     ChatStore.ensureThread(jid, title);
                     Intent i = new Intent(this, chatActivityClass());

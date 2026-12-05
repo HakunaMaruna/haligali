@@ -175,6 +175,7 @@
     <string name="logs_disconnected">нет соединения</string>
     <string name="photo_saved">Фото профиля сохранено</string>
     <string name="photo_failed">Не удалось сохранить фото</string>
+    <string name="err_self_chat">Нельзя создать чат с самим собой</string>
     <string name="shops_create_soon">Создание магазина — в следующих версиях</string>
     <string name="err_checkout">Ошибка оформления: %1$s</string>
     <string name="demo_suffix">%1$s (демо)</string>
