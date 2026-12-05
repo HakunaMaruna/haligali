@@ -54,6 +54,17 @@ public class LoginActivity extends AppCompatActivity {
 
         login.setOnClickListener(v -> doLogin());
         register.setOnClickListener(v -> startActivity(new Intent(this, RegisterActivity.class)));
+        android.view.View.OnKeyListener enter = (v, keyCode, event) -> {
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                    && (keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                        || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                doLogin();
+                return true;
+            }
+            return false;
+        };
+        username.setOnKeyListener(enter);
+        password.setOnKeyListener(enter);
     }
 
     private void doLogin() {

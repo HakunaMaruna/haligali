@@ -49,6 +49,8 @@ public class XmppManager {
     private final java.util.concurrent.ConcurrentHashMap<String, Long> keyAnnounceAt =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final Object connectLock = new Object();
+    private final java.util.concurrent.CopyOnWriteArrayList<Result> pendingConnectResults =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile java.util.concurrent.ScheduledExecutorService watchdog;
 
     public static synchronized XmppManager get(Context ctx) {
@@ -231,9 +233,16 @@ public class XmppManager {
         this.domain = (domain == null || domain.isEmpty()) ? host : domain;
         this.username = localpart(username, this.domain);
         this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
-        if (!beginConnect()) { if (result != null) result.onResult(false, "connecting"); return; }
+        if (!beginConnect()) {
+            // A login is already in flight: queue the callback instead of reporting a
+            // spurious "connecting" error (it used to confuse the login screen).
+            if (result != null) pendingConnectResults.add(result);
+            return;
+        }
 
         new Thread(() -> {
+            String resultError = null;
+            boolean resultOk = false;
             try {
                 com.haligali.messenger.util.DiagLog.i("XMPP", "login start user=" + this.username
                         + " host=" + host + ":" + port + " domain=" + this.domain + " resource=" + this.resource);
@@ -248,7 +257,7 @@ public class XmppManager {
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
-                if (result != null) result.onResult(true, null);
+                resultOk = true;
                 // heavy/optional init after UI is unblocked
                 try { setupOmemo(connection); } catch (Throwable ignored) {}
                 registerSelfKey();
@@ -257,9 +266,12 @@ public class XmppManager {
                 String msg = describe(t);
                 com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg);
                 emitError(msg);
-                if (result != null) result.onResult(false, msg);
+                resultError = msg;
             } finally {
                 endConnect();
+                if (result != null) result.onResult(resultOk, resultError);
+                for (Result pending : pendingConnectResults) pending.onResult(resultOk, resultError);
+                pendingConnectResults.clear();
             }
         }, "xmpp-connect").start();
     }
@@ -297,7 +309,7 @@ public class XmppManager {
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
-                if (result != null) result.onResult(true, null);
+                resultOk = true;
                 // heavy/optional init after UI is unblocked
                 try { setupOmemo(connection); } catch (Throwable ignored) {}
                 registerSelfKey();
