@@ -298,6 +298,8 @@ public class XmppManager {
         if (!beginConnect()) { if (result != null) result.onResult(false, "connecting"); return; }
 
         new Thread(() -> {
+            boolean ok = false;
+            String error = null;
             try {
                 disconnectForFreshConnect();
                 // connect (not logged in)
@@ -318,17 +320,19 @@ public class XmppManager {
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
+                ok = true;
                 if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
                 try { setupOmemo(connection); } catch (Throwable ignored) {}
                 registerSelfKey();
                 syncMam(connection);
             } catch (Throwable t) {
-                String msg = describe(t);
-                emitError(msg);
-                if (result != null) result.onResult(false, msg);
+                error = describe(t);
+                emitError(error);
+                if (result != null) result.onResult(false, error);
             } finally {
                 endConnect();
+                finishPendingConnect(ok, error);
             }
         }, "xmpp-register").start();
     }
@@ -363,7 +367,8 @@ public class XmppManager {
                 AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
                 conn = c;
                 try { attachMessageListener(c); } catch (Throwable ignored) {}
-                try { setupOmemo(c); } catch (Throwable ignored) {}
+                // Never block the login/socket thread on PEP key publishing.
+                new Thread(() -> { try { setupOmemo(c); } catch (Throwable ignored) {} }, "omemo-init").start();
                 emitConnected(ownBareJid());
                 try { syncMam(c); } catch (Throwable ignored) {}
                 try { resendFailedTextMessages(); } catch (Throwable ignored) {}
@@ -668,13 +673,20 @@ public class XmppManager {
         // If the current socket is still alive (auth in progress), never open a second one.
         if (c != null && c.isConnected()) return;
         if (!beginConnect()) return;
+        boolean ok = false;
+        String error = null;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
         String h = prefs.getString("host", host);
         int p = prefs.getInt("port", port);
         String d = prefs.getString("domain", domain);
         String r = prefs.getString("resource", resource);
-        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) { endConnect(); return; }
+        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) {
+            error = "no saved account";
+            endConnect();
+            finishPendingConnect(false, error);
+            return;
+        }
         try {
             disconnectForFreshConnect();
             XMPPTCPConnection connection = buildConnection(localpart(u, d==null||d.isEmpty()?h:d), pwd);
@@ -684,13 +696,18 @@ public class XmppManager {
             this.conn = connection;
             attachMessageListener(connection);
             enableAutoReconnect(connection);
-            setupOmemo(connection);
+            // setupOmemo() publishes prekeys via PEP and can block for tens of seconds.
+            // Never hold the single connect slot for it.
+            new Thread(() -> { try { setupOmemo(connection); } catch (Throwable ignored) {} }, "omemo-init").start();
             registerSelfKey();
             emitConnected(ownBareJid());
+            ok = true;
         } catch (Throwable t) {
-            emitError(describe(t));
+            error = describe(t);
+            emitError(error);
         } finally {
             endConnect();
+            finishPendingConnect(ok, error);
         }
     }
 
