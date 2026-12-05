@@ -310,16 +310,15 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 popup.dismiss();
                 Toast.makeText(this, R.string.new_channel_soon, Toast.LENGTH_SHORT).show();
             });
-            anchor.post(() -> {
+            // Show above the bottom FAB / island area.
+            View root = findViewById(android.R.id.content);
+            if (root == null) root = anchor;
+            final View r = root;
+            r.post(() -> {
                 try {
-                    // show above the FAB
-                    int[] loc = new int[2];
-                    anchor.getLocationOnScreen(loc);
-                    menu.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-                    int y = loc[1] - menu.getMeasuredHeight() - dp(8);
-                    popup.showAtLocation(anchor, android.view.Gravity.TOP | android.view.Gravity.END, dp(16), Math.max(dp(80), y));
+                    popup.showAtLocation(r, android.view.Gravity.BOTTOM | android.view.Gravity.END, dp(20), dp(140));
                 } catch (Throwable t) {
-                    popup.showAtLocation(anchor, android.view.Gravity.CENTER, 0, 0);
+                    try { popup.showAsDropDown(anchor, 0, -dp(8)); } catch (Throwable ignored) {}
                 }
             });
         } catch (Throwable t) {
