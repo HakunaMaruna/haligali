@@ -257,7 +257,7 @@ public class XmppManager {
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
-                if (result != null) result.onResult(true, null);
+                resultOk = true;
                 // heavy/optional init after UI is unblocked
                 try { setupOmemo(connection); } catch (Throwable ignored) {}
                 registerSelfKey();
@@ -309,7 +309,7 @@ public class XmppManager {
                 enableAutoReconnect(connection);
                 persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
-                resultOk = true;
+                if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
                 try { setupOmemo(connection); } catch (Throwable ignored) {}
                 registerSelfKey();
