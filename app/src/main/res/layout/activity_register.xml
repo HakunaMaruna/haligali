@@ -19,13 +19,13 @@
         </LinearLayout>
 
         <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="@string/field_username_hint" android:background="@drawable/bg_field" android:padding="14dp"
+            android:hint="@string/field_username_hint" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:background="@drawable/bg_field" android:padding="14dp"
             android:layout_marginBottom="10dp" android:inputType="text" android:singleLine="true" android:autofillHints=""/>
         <EditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="@string/field_password" android:background="@drawable/bg_field" android:padding="14dp"
+            android:hint="@string/field_password" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:background="@drawable/bg_field" android:padding="14dp"
             android:layout_marginBottom="10dp" android:inputType="textPassword" android:singleLine="true" android:autofillHints=""/>
         <EditText android:id="@+id/password2" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="@string/field_password_confirm" android:background="@drawable/bg_field" android:padding="14dp"
+            android:hint="@string/field_password_confirm" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:background="@drawable/bg_field" android:padding="14dp"
             android:layout_marginBottom="18dp" android:inputType="textPassword" android:singleLine="true" android:autofillHints=""/>
 
         <Button android:id="@+id/register" android:layout_width="match_parent" android:layout_height="52dp"

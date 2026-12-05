@@ -12,7 +12,8 @@ public final class ThemePrefs {
     private ThemePrefs() {}
 
     public static boolean isNoir(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NOIR, false);
+        // Noir (dark) is the default product theme from first launch.
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NOIR, true);
     }
 
     public static void setNoir(Context ctx, boolean noir) {

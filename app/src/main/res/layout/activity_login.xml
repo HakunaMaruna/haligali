@@ -20,21 +20,26 @@
                 android:text="Сервер встроенный. Ничего вводить не нужно — только логин и пароль."/>
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-            android:background="@drawable/bg_field" android:padding="14dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/field_username" android:textColor="@color/text_secondary" android:textSize="12sp"/>
             <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:hint="@string/field_username_hint" android:textColor="@color/text_primary" android:inputType="text"
-                android:background="@null" android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
+                android:layout_marginTop="4dp"
+                android:hint="@string/field_username_hint" android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary" android:inputType="text"
+                android:background="@drawable/bg_field" android:padding="14dp"
+                android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="часть логина до @" android:textColor="@color/text_secondary" android:textSize="11sp"/>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp"
                 android:text="@string/field_password" android:textColor="@color/text_secondary" android:textSize="12sp"/>
             <EditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:hint="@string/field_password" android:textColor="@color/text_primary" android:inputType="textPassword"
-                android:background="@null" android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
+                android:layout_marginTop="4dp"
+                android:hint="@string/field_password" android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary" android:inputType="textPassword"
+                android:background="@drawable/bg_field" android:padding="14dp"
+                android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
         </LinearLayout>
 
         <Button android:id="@+id/login" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="20dp"
