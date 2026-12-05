@@ -219,6 +219,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void promptCreateFolder(Conversation c) {
+      try {
         View menu = getLayoutInflater().inflate(R.layout.dialog_input_name, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -245,7 +246,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
         input.requestFocus();
       } catch (Throwable t) {
-        android.util.Log.e("HG", "showNewChatDialog", t);
+        android.util.Log.e("HG", "promptCreateFolder", t);
         Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
       }
     }
