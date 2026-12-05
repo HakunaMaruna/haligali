@@ -177,6 +177,11 @@
     <string name="cancel">Отмена</string>
     <string name="action_copy">Копировать</string>
     <string name="action_select">Выбрать</string>
+    <string name="msg_pin">Закрепить</string>
+    <string name="msg_unpin">Открепить</string>
+    <string name="msg_pinned">Закреплено</string>
+    <string name="msg_unpinned">Откреплено</string>
+    <string name="pinned_title">Закреплённое сообщение</string>
     <string name="action_reply">Ответить</string>
     <string name="action_edit">Редактировать</string>
     <string name="action_delete_local">Удалить у меня</string>

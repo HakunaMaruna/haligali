@@ -45,6 +45,37 @@
         </LinearLayout>
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/pinnedBar"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@color/surface" android:paddingStart="12dp"
+        android:paddingEnd="8dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:visibility="gone">
+        <View android:layout_width="3dp" android:layout_height="36dp" android:background="@color/hg_primary"/>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp"
+            android:layout_marginStart="10dp" android:src="@drawable/ic_pin"
+            android:importantForAccessibility="no"/>
+        <LinearLayout android:id="@+id/pinnedTextArea" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginStart="10dp">
+            <TextView android:id="@+id/pinnedTitle" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/pinned_title"
+                android:textColor="@color/hg_primary_text" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/pinnedPreview" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/text_secondary"
+                android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:textColor="@color/text_secondary" android:textSize="12sp"
+            android:visibility="gone"/>
+        <ImageButton android:id="@+id/pinnedClose" android:layout_width="36dp"
+            android:layout_height="36dp" android:src="@drawable/ic_close"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/msg_unpin" android:padding="8dp"/>
+    </LinearLayout>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/messagesList"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
