@@ -569,6 +569,16 @@ public class XmppManager {
                     if (sid != null && !sid.isEmpty()) msgObj.id = sid;
                     org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(sm);
                     if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
+                    // XEP-0461 reply
+                    org.jivesoftware.smack.packet.ExtensionElement re = sm.getExtensionElement("reply", "urn:xmpp:reply:0");
+                    if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                        String rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
+                        if (rid != null && !rid.isEmpty()) {
+                            msgObj.replyToId = rid;
+                            Msg ref = com.haligali.messenger.data.ChatStore.getMessage(peer, rid);
+                            if (ref != null) msgObj.replyPreview = ref.text;
+                        }
+                    }
                 }
             } catch (Throwable ignored) {}
             if (msgObj.id != null && !msgObj.id.isEmpty()
@@ -882,6 +892,7 @@ public class XmppManager {
             Msg out = new Msg(peer, true, text, encrypted);
             out.id = stanzaId;
             out.status = 0;
+            if (replyToId != null) { out.replyToId = replyToId; out.replyPreview = replyPreview; }
             com.haligali.messenger.data.ChatStore.addMessage(out);
             try {
                 Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -890,6 +901,17 @@ public class XmppManager {
                         .setBody(body)
                         .build();
                 msg.setStanzaId(stanzaId);
+                // XEP-0461 message reply
+                if (replyToId != null && !replyToId.isEmpty()) {
+                    try {
+                        org.jivesoftware.smack.packet.StandardExtensionElement reply =
+                                org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                                        .addAttribute("id", replyToId)
+                                        .addAttribute("to", peer)
+                                        .build();
+                        msg.addExtension(reply);
+                    } catch (Throwable ignored) {}
+                }
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
                 c.sendStanza(msg);
@@ -1319,6 +1341,18 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
             if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
+        } catch (Throwable ignored) {}
+        // XEP-0461 reply
+        try {
+            org.jivesoftware.smack.packet.ExtensionElement re = m.getExtensionElement("reply", "urn:xmpp:reply:0");
+            if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                String rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
+                if (rid != null && !rid.isEmpty()) {
+                    msgObj.replyToId = rid;
+                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(peer, rid);
+                    if (ref != null) msgObj.replyPreview = ref.text;
+                }
+            }
         } catch (Throwable ignored) {}
 
         // Send read marker for live incoming messages in active chat.
