@@ -244,6 +244,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         });
         popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
         input.requestFocus();
+      } catch (Throwable t) {
+        android.util.Log.e("HG", "showNewChatDialog", t);
+        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+      }
     }
 
     private void confirmDeleteChat(View anchor, Conversation c) {
@@ -285,29 +289,46 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void showNewChatMenu(android.view.View anchor) {
-        android.view.View menu = getLayoutInflater().inflate(R.layout.new_chat_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
-            popup.dismiss();
-            showNewChatDialog();
-        });
-        menu.findViewById(R.id.actionNewGroup).setOnClickListener(v -> {
-            popup.dismiss();
-            Toast.makeText(this, R.string.new_group_soon, Toast.LENGTH_SHORT).show();
-        });
-        menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
-            popup.dismiss();
-            Toast.makeText(this, R.string.new_channel_soon, Toast.LENGTH_SHORT).show();
-        });
-        anchor.post(() -> popup.showAsDropDown(anchor, -dp(8), dp(4)));
+        try {
+            android.view.View menu = getLayoutInflater().inflate(R.layout.new_chat_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
+                popup.dismiss();
+                showNewChatDialog();
+            });
+            menu.findViewById(R.id.actionNewGroup).setOnClickListener(v -> {
+                popup.dismiss();
+                Toast.makeText(this, R.string.new_group_soon, Toast.LENGTH_SHORT).show();
+            });
+            menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
+                popup.dismiss();
+                Toast.makeText(this, R.string.new_channel_soon, Toast.LENGTH_SHORT).show();
+            });
+            anchor.post(() -> {
+                try {
+                    // show above the FAB
+                    int[] loc = new int[2];
+                    anchor.getLocationOnScreen(loc);
+                    menu.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+                    int y = loc[1] - menu.getMeasuredHeight() - dp(8);
+                    popup.showAtLocation(anchor, android.view.Gravity.TOP | android.view.Gravity.END, dp(16), Math.max(dp(80), y));
+                } catch (Throwable t) {
+                    popup.showAtLocation(anchor, android.view.Gravity.CENTER, 0, 0);
+                }
+            });
+        } catch (Throwable t) {
+            android.util.Log.e("HG", "showNewChatMenu", t);
+            Toast.makeText(this, "Ошибка меню", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showNewChatDialog() {
+      try {
         View menu = getLayoutInflater().inflate(R.layout.dialog_new_chat, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -338,6 +359,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         });
         popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
         input.requestFocus();
+      } catch (Throwable t) {
+        android.util.Log.e("HG", "showNewChatDialog", t);
+        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+      }
     }
 
     @Override protected void onResume() {
