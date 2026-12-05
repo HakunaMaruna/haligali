@@ -123,7 +123,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));
-            bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_soft));
+            bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
             tv.setBackground(bg);
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
