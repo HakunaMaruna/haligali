@@ -94,8 +94,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void showNewChatMenu(android.view.View anchor) {
         android.view.View menu = getLayoutInflater().inflate(R.layout.new_chat_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.widget.PopupWindow.LayoutParams.WRAP_CONTENT,
-                android.widget.PopupWindow.LayoutParams.WRAP_CONTENT, false);
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, false);
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);
         popup.setElevation(12f);
