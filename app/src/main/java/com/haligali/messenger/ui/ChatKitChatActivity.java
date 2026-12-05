@@ -460,13 +460,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             try {
                 if (msg.mediaKind != null && (msg.mediaLocalPath != null || msg.imageUri != null)) {
                     // forward as media by reusing local file/url if present
-                    String local = msg.mediaLocalPath != null ? msg.mediaLocalPath : null;
-                    if (local == null && msg.imageUri != null) local = msg.imageUri;
-                    if (local != null && local.startsWith("file://")) local = android.net.Uri.parse(local).getPath();
-                    if (local != null && new java.io.File(local).exists()) {
-                        if ("image".equals(msg.mediaKind)) xmpp.sendImage(toPeer, new java.io.File(local));
-                        else xmpp.sendFile(toPeer, new java.io.File(local), msg.fileName != null ? msg.fileName : "file", msg.mime, msg.mediaKind);
-                    } else if (msg.text != null) {
+                    String local = msg.mediaLocalPath != null ? msg.mediaLocalPath : msg.imageUri;
+                    Uri uri = null;
+                    if (local != null) {
+                        if (local.startsWith("content://") || local.startsWith("file://")) uri = Uri.parse(local);
+                        else uri = Uri.fromFile(new java.io.File(local));
+                    }
+                    if (uri != null) {
+                        String caption = (msg.text != null && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤") && !msg.text.startsWith("📎")) ? msg.text : "";
+                        xmpp.sendMedia(toPeer, uri, msg.mediaKind, caption, msg.durationMs, msg.waveform);
+                    } else if (msg.text != null && !msg.text.isEmpty()) {
                         xmpp.sendMessage(toPeer, msg.text);
                     }
                 } else {
@@ -475,7 +478,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
                 ui.post(() -> Toast.makeText(this, R.string.msg_forwarded, Toast.LENGTH_SHORT).show());
             } catch (Throwable t) {
-                ui.post(() -> Toast.makeText(this, R.string.err_prefix, Toast.LENGTH_SHORT).show());
+                ui.post(() -> Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show());
             }
         }, "forward-msg").start();
     }
