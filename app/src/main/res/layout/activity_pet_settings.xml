@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="12dp">
+        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_back" android:background="@null" android:contentDescription="@string/back"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/pet_settings_title" android:textColor="@color/text_primary"
+            android:textSize="22sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="16dp">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/pet_enable" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/pet_enable_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/petEnableSwitch"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"
+                android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/pet_choose" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+
+            <RadioGroup android:id="@+id/petKindGroup" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp">
+                <RadioButton android:id="@+id/petKindMeows" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/pet_kind_meows" android:textColor="@color/text_primary" android:textSize="14sp"/>
+                <RadioButton android:id="@+id/petKindSpark" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/pet_kind_spark" android:textColor="@color/text_primary" android:textSize="14sp"/>
+                <RadioButton android:id="@+id/petKindPuffy" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/pet_kind_puffy" android:textColor="@color/text_primary" android:textSize="14sp"/>
+            </RadioGroup>
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:text="@string/pet_name" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+            <EditText android:id="@+id/petName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="@string/pet_name" android:maxLines="1" android:maxLength="24"
+                android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                android:background="@drawable/bg_field" android:padding="12dp" android:autofillHints=""/>
+
+            <Button android:id="@+id/petChange" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:text="@string/pet_change"/>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"
+                android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/pet_notifications" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/pet_notifications_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/petNotifySwitch"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <TextView android:id="@+id/petSettingsInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="16dp" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

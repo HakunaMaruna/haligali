@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Optional island pet (build flag FEATURE_ISLAND_PET) -->
+    <string name="pet_settings_title">Pet on the island</string>
+    <string name="pet_settings_hint">A tiny friend lives on the island</string>
+    <string name="pet_enable">Show pet</string>
+    <string name="pet_enable_hint">Progress is kept when switched off</string>
+    <string name="pet_choose">Character</string>
+    <string name="pet_kind_meows">🐱 Meows — jelly cat, lazy and affectionate</string>
+    <string name="pet_kind_spark">🐲 Spark — fire dragon, always hungry</string>
+    <string name="pet_kind_puffy">🍄 Puffy — ghost mushroom, shy and curious</string>
+    <string name="pet_name">Pet name</string>
+    <string name="pet_change">Change pet</string>
+    <string name="pet_change_title">Change pet?</string>
+    <string name="pet_change_message">The selected character replaces the current one and progress is reset.</string>
+    <string name="pet_changed">Pet changed</string>
+    <string name="pet_notifications">Pet notifications</string>
+    <string name="pet_notifications_hint">At most twice a day, never at night</string>
+    <string name="pet_notify_denied">Notifications off without permission</string>
+    <string name="pet_notify_channel">Island pet</string>
+    <string name="pet_notify_channel_desc">Quiet care reminders from your pet</string>
+    <string name="pet_notify_hungry">%1$s is hungry</string>
+    <string name="pet_notify_sad">%1$s misses you</string>
+    <string name="pet_notify_sleep">%1$s is sleeping</string>
+    <string name="pet_settings_info">%1$s · %2$d days together · reward: %3$s · last care: %4$s</string>
+    <string name="pet_no_accessory">none yet</string>
+    <string name="pet_card_welcome">Feed, play or tuck your pet in.</string>
+    <string name="pet_stat_hunger">Fullness</string>
+    <string name="pet_stat_mood">Mood</string>
+    <string name="pet_stat_energy">Energy</string>
+    <string name="pet_food_hint">Favourite food gives an extra mood bonus</string>
+    <string name="pet_food_apple">Apple</string>
+    <string name="pet_food_fish">Fish</string>
+    <string name="pet_food_cake">Cake</string>
+    <string name="pet_food_bug">Bug</string>
+    <string name="pet_play">Play</string>
+    <string name="pet_sleep">Sleep</string>
+    <string name="pet_reply_favorite">My favourite! So tasty!</string>
+    <string name="pet_reply_feed">Yum, thank you!</string>
+    <string name="pet_reply_play">Fun! Again!</string>
+    <string name="pet_reply_sleep">Sweet dreams…</string>
+    <string name="pet_favorite_hint">(favourite food)</string>
+    <string name="pet_cooldown">Too soon, try again in %1$s</string>
+    <string name="pet_status_happy">Happy</string>
+    <string name="pet_status_fed">Full</string>
+    <string name="pet_status_hungry">Hungry</string>
+    <string name="pet_status_sad">Sad</string>
+    <string name="pet_status_sleep">Sleeping</string>
+    <string name="pet_days">%1$d days</string>
+    <string name="pet_a11y_state">%1$s, %2$s, %3$s. Fullness %4$d, mood %5$d, energy %6$d</string>
+    <string name="pet_a11y_none">Pet on the island</string>
+</resources>

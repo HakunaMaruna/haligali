@@ -16,6 +16,8 @@ android {
         targetSdk 34
         versionCode ((project.findProperty('vc') ?: 2) as Integer)
         versionName "1.0-demo"
+        // Optional island companion: off in every normal build, on only in the `pet` variant.
+        buildConfigField "boolean", "FEATURE_ISLAND_PET", "false"
         // multidex not needed at minSdk 26
     }
 
@@ -48,6 +50,16 @@ android {
             buildConfigField "String", "TEST_USER", "\"bob\""
             resValue "string", "app_name", "HG Bob"
             resValue "string", "app_name_short", "HG·B"
+        }
+        // Separate installable build for live review of the optional island pet.
+        pet {
+            dimension "testUser"
+            applicationIdSuffix ".pet"
+            versionNameSuffix "-pet"
+            buildConfigField "String", "TEST_USER", "\"alice\""
+            buildConfigField "boolean", "FEATURE_ISLAND_PET", "true"
+            resValue "string", "app_name", "HG Pet"
+            resValue "string", "app_name_short", "HG·P"
         }
     }
     buildTypes {
@@ -89,6 +101,8 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
+
     // ---- XMPP transport (Smack 4.5.0, Apache-2.0) ----
     implementation 'org.igniterealtime.smack:smack-android:4.5.0'
     implementation 'org.igniterealtime.smack:smack-tcp:4.5.0'

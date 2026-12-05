@@ -80,4 +80,15 @@
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Optional tiny companion: sits above the bar, outside every menu touch zone.
+         Kept hidden unless the build flag and the user setting are both on. -->
+    <com.haligali.messenger.ui.PetView
+        android:id="@+id/islandPet"
+        android:layout_width="36dp"
+        android:layout_height="34dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="2dp"
+        android:layout_marginTop="-34dp"
+        android:visibility="gone"/>
 </FrameLayout>

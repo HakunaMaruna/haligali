@@ -11,6 +11,7 @@ import android.widget.TextView;
 import androidx.core.content.ContextCompat;
 
 import com.haligali.messenger.R;
+import com.haligali.messenger.pet.PetStore;
 
 /** Shared bottom "island" nav. Call {@link #attach} from any tab activity. */
 public final class BottomIsland {
@@ -45,6 +46,12 @@ public final class BottomIsland {
         setIcon(root, R.id.icShopTab, com.haligali.messenger.util.IconPack.navShop(a));
         setIcon(root, R.id.icSettings, com.haligali.messenger.util.IconPack.navSettings(a));
         setIcon(root, R.id.back, com.haligali.messenger.util.IconPack.back(a));
+
+        // Optional companion: a separate draw layer above the island bar. The menu itself is untouched.
+        if (PetStore.featureOn()) {
+            View pet = root.findViewById(R.id.islandPet);
+            if (pet instanceof PetView) ((PetView) pet).bind(a);
+        }
 
         set(root, R.id.tabWall, () -> open(a, WallActivity.class));
         set(root, R.id.tabChats, () -> open(a, ChatsActivity.class));

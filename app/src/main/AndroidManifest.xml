@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -58,6 +59,7 @@
 
         <activity android:name=".ui.WallActivity" android:exported="false" android:label="@string/tab_wall" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:label="@string/tab_settings" />
+        <activity android:name=".ui.PetSettingsActivity" android:exported="false" android:label="@string/pet_settings_title" />
 
         <activity android:name=".ui.ShopsActivity" android:exported="false" android:label="@string/shops_title" />
 
