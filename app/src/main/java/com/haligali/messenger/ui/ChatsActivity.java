@@ -61,7 +61,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             startActivity(i);
         });
 
-        findViewById(R.id.newChat).setOnClickListener(v -> showNewChatDialog());
+        findViewById(R.id.newChat).setOnClickListener(this::showNewChatMenu);
 
         com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
         android.widget.EditText searchBox = findViewById(R.id.search);
@@ -89,6 +89,29 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         i.putExtra(ChatActivity.EXTRA_PEER, ShopSampleData.DEMO_SHOP_JID);
         i.putExtra(ChatActivity.EXTRA_TITLE, ShopSampleData.DEMO_SHOP_NAME);
         startActivity(i);
+    }
+
+    private void showNewChatMenu(android.view.View anchor) {
+        android.view.View menu = getLayoutInflater().inflate(R.layout.new_chat_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.widget.PopupWindow.LayoutParams.WRAP_CONTENT,
+                android.widget.PopupWindow.LayoutParams.WRAP_CONTENT, false);
+        popup.setOutsideTouchable(true);
+        popup.setFocusable(true);
+        popup.setElevation(12f);
+        popup.showAsDropDown(anchor, 0, 8);
+        menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
+            popup.dismiss();
+            showNewChatDialog();
+        });
+        menu.findViewById(R.id.actionNewGroup).setOnClickListener(v -> {
+            popup.dismiss();
+            Toast.makeText(this, R.string.new_group_soon, Toast.LENGTH_SHORT).show();
+        });
+        menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
+            popup.dismiss();
+            Toast.makeText(this, R.string.new_channel_soon, Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void showNewChatDialog() {

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wide "island"-style popup shown when the plus button is tapped. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/newChatMenuRoot"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:background="@drawable/island_bg"
+    android:elevation="12dp"
+    android:outlineSpotShadowColor="@color/divider"
+    android:paddingStart="8dp" android:paddingEnd="8dp"
+    android:paddingTop="10dp" android:paddingBottom="10dp">
+
+    <LinearLayout android:id="@+id/actionNewChat"
+        android:layout_width="88dp" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/tab_ripple" android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="28dp" android:layout_height="28dp"
+            android:src="@drawable/ic_chats" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="@string/new_chat"
+            android:textColor="@color/hg_primary_text" android:textSize="12sp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actionNewGroup"
+        android:layout_width="88dp" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/tab_ripple" android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="28dp" android:layout_height="28dp"
+            android:src="@drawable/ic_group" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="@string/new_group"
+            android:textColor="@color/hg_primary_text" android:textSize="12sp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actionNewChannel"
+        android:layout_width="88dp" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/tab_ripple" android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="28dp" android:layout_height="28dp"
+            android:src="@drawable/ic_channel" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="@string/new_channel"
+            android:textColor="@color/hg_primary_text" android:textSize="12sp"/>
+    </LinearLayout>
+</LinearLayout>

@@ -37,6 +37,8 @@
                 android:id="@+id/avatarPhoto"
                 android:layout_width="@dimen/hg_chat_avatar"
                 android:layout_height="@dimen/hg_chat_avatar"
+                android:background="@drawable/avatar_bg"
+                android:clipToOutline="true"
                 android:scaleType="centerCrop"
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
