@@ -370,6 +370,8 @@ public class XmppManager {
                 // Never block the login/socket thread on PEP key publishing.
                 new Thread(() -> { try { setupOmemo(c); } catch (Throwable ignored) {} }, "omemo-init").start();
                 emitConnected(ownBareJid());
+                publishAvatar();
+                refreshContactAvatars();
                 try { syncMam(c); } catch (Throwable ignored) {}
                 try { resendFailedTextMessages(); } catch (Throwable ignored) {}
             }
@@ -603,6 +605,7 @@ public class XmppManager {
             }
             com.haligali.messenger.data.ChatStore.addMessage(msgObj);
             emitMessage(msgObj);
+            if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
         } catch (Throwable ignored) {}
     }
 
@@ -615,6 +618,65 @@ public class XmppManager {
     public String omemoFingerprint() { return com.haligali.messenger.util.OmemoSupport.get().ownFingerprint(); }
 
     public boolean isOmemoAvailable() { return com.haligali.messenger.util.OmemoSupport.get().available; }
+
+    // ---------------- profile avatars (XEP-0054 vCard-temp) ----------------
+
+    /** Publish our locally stored profile photo to the server so contacts can fetch it. */
+    public void publishAvatar() {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                byte[] img = com.haligali.messenger.util.ProfilePhoto.readBytes(ctx);
+                if (img == null || img.length == 0) return;
+                org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                        org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+                org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(ownBareJid());
+                org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
+                if (vc == null) vc = new org.jivesoftware.smackx.vcardtemp.packet.VCard();
+                vc.setAvatar(img);
+                vm.saveVCard(vc);
+                com.haligali.messenger.util.DiagLog.i("AVATAR", "published own avatar bytes=" + img.length);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("AVATAR", "publish failed: " + t);
+            }
+        }, "avatar-publish").start();
+    }
+
+    /** Refresh avatars of all known contacts from vCard-temp (background). */
+    private void refreshContactAvatars() {
+        new Thread(() -> {
+            try {
+                for (com.haligali.messenger.model.Conversation c
+                        : com.haligali.messenger.data.ChatStore.conversations()) {
+                    if (c.peer == null || c.isShop) continue;
+                    fetchAvatar(c.peer);
+                }
+            } catch (Throwable ignored) {}
+        }, "avatar-refresh").start();
+    }
+
+    /** Fetch a contact's avatar from vCard-temp and cache it locally. */
+    public void fetchAvatar(String peerBare) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated() || peerBare == null) return;
+        new Thread(() -> {
+            try {
+                org.jxmpp.jid.EntityBareJid jid = JidCreate.entityBareFrom(bare(peerBare));
+                org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                        org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+                org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(jid);
+                if (vc == null) return;
+                byte[] img = vc.getAvatar();
+                if (img != null && img.length > 0) {
+                    com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
+                    com.haligali.messenger.util.DiagLog.i("AVATAR", "cached from " + peerBare + " bytes=" + img.length);
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("AVATAR", "fetch failed for " + peerBare + ": " + t);
+            }
+        }, "avatar-fetch").start();
+    }
 
     private void registerSelfKey() {
         try {
@@ -1289,6 +1351,10 @@ public class XmppManager {
 
         com.haligali.messenger.data.ChatStore.addMessage(msgObj);
         emitMessage(msgObj);
+        if (!outgoing) {
+            com.haligali.messenger.util.Notifier.show(ctx, peer,
+                    msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));
+        }
     }
 
     /** Send a shop order as an encrypted XMPP message. */

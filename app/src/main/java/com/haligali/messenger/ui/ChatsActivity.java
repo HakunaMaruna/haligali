@@ -200,6 +200,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (convertView == null) convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_chat, parent, false);
             Conversation c = getItem(position);
             TextView avatar = convertView.findViewById(R.id.avatar);
+            ImageView avatarPhoto = convertView.findViewById(R.id.avatarPhoto);
             TextView title = convertView.findViewById(R.id.title);
             TextView preview = convertView.findViewById(R.id.preview);
             TextView time = convertView.findViewById(R.id.time);
@@ -211,6 +212,16 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
+            android.graphics.Bitmap av = c.isShop ? null
+                    : com.haligali.messenger.util.AvatarStore.load(getContext(), c.peer);
+            if (av != null) {
+                avatarPhoto.setImageBitmap(av);
+                avatarPhoto.setVisibility(View.VISIBLE);
+                avatar.setVisibility(View.GONE);
+            } else {
+                avatarPhoto.setVisibility(View.GONE);
+                avatar.setVisibility(View.VISIBLE);
+            }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
             String previewText = c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' ');
             String timeText = formatListTime(c.lastTimestamp);

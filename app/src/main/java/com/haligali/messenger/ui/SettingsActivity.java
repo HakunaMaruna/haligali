@@ -105,6 +105,9 @@ public class SettingsActivity extends AppCompatActivity {
     private void onPhotoPicked(Uri uri) {
         boolean ok = com.haligali.messenger.util.ProfilePhoto.save(this, uri);
         loadMyPhoto();
+        if (ok) {
+            try { XmppManager.get(this).publishAvatar(); } catch (Throwable ignored) {}
+        }
         Toast.makeText(this, ok ? R.string.photo_saved : R.string.photo_failed, Toast.LENGTH_SHORT).show();
     }
 

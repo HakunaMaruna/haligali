@@ -73,6 +73,25 @@ public final class ProfilePhoto {
         }
     }
 
+    /** @return raw bytes of the stored avatar file, or null. */
+    public static byte[] readBytes(Context ctx) {
+        try {
+            String path = prefs(ctx).getString(KEY_PATH, null);
+            if (path == null || path.isEmpty()) return null;
+            File f = new File(path);
+            if (!f.exists()) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public static void clear(Context ctx) {
         try {
             File f = file(ctx);

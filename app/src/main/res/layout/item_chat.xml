@@ -33,6 +33,14 @@
                 android:textStyle="bold"
                 android:importantForAccessibility="no"/>
 
+            <ImageView
+                android:id="@+id/avatarPhoto"
+                android:layout_width="@dimen/hg_chat_avatar"
+                android:layout_height="@dimen/hg_chat_avatar"
+                android:scaleType="centerCrop"
+                android:visibility="gone"
+                android:importantForAccessibility="no"/>
+
             <View
                 android:id="@+id/statusDot"
                 android:layout_width="@dimen/hg_presence_dot"
