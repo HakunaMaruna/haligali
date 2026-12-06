@@ -211,6 +211,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.replyAuthor.setVisibility(View.VISIBLE);
                 h.replyAuthor.setText(author);
             }
+            h.replyPreview.setMaxLines(Integer.MAX_VALUE);
+            h.replyPreview.setEllipsize(null);
             h.replyPreview.setText(preview);
             h.replyBlock.setOnClickListener(v -> {
                 if (selectionMode) { toggleSelection(m); return; }

@@ -442,7 +442,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View bar = findViewById(R.id.replyBar);
         TextView t = findViewById(R.id.replyText);
         if (bar != null) bar.setVisibility(View.VISIBLE);
-        if (t != null) t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
+        if (t != null) {
+            t.setMaxLines(Integer.MAX_VALUE);
+            t.setEllipsize(null);
+            t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
+        }
         input.requestFocus();
     }
 
