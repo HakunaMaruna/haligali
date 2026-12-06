@@ -79,7 +79,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         notifyDataSetChanged();
         if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
     }
-    public void pulse(Msg m) { pulseId = (m == null ? null : m.id); notifyDataSetChanged(); }
+    public void pulse(Msg m) {
+        // Rebind only the rows involved: notifyDataSetChanged() made the whole list
+        // re-measure and could visibly jump while it settled.
+        String previous = pulseId;
+        pulseId = (m == null ? null : m.id);
+        int was = indexOfId(previous);
+        if (was >= 0) notifyItemChanged(was);
+        int now = indexOfId(pulseId);
+        if (now >= 0 && now != was) notifyItemChanged(now);
+    }
 
     public void setItems(List<Msg> msgs) {
         final java.util.List<Msg> old = new java.util.ArrayList<>(items);

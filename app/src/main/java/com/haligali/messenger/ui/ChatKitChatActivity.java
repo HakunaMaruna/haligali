@@ -83,6 +83,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     private final java.util.ArrayList<String> pinnedIds = new java.util.ArrayList<>();
+    private String pinnedSignature = null;
     private final Runnable recordTick = new Runnable() {
         @Override public void run() {
             if (!recording) return;
@@ -195,6 +196,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         list.setAdapter(adapter);
+        // Default item animations slide rows around during every diff of a background
+        // refresh, which read as the list "jumping by itself".
+        list.setItemAnimator(null);
 
         muteButton = findViewById(R.id.mute);
         if (muteButton != null) {
@@ -574,7 +578,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             Toast.makeText(this, R.string.msg_reply_message, Toast.LENGTH_SHORT).show();
             return;
         }
-        list.scrollToPosition(pos);
+        LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
+                ? (LinearLayoutManager) list.getLayoutManager() : null;
+        if (lm != null) {
+            lm.scrollToPositionWithOffset(pos, Math.max(0, list.getHeight() / 3));
+        } else {
+            list.scrollToPosition(pos);
+        }
         Msg m = adapter.getItem(pos);
         if (m != null) adapter.pulse(m);
     }
@@ -1070,6 +1080,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (existing.size() != pinnedIds.size()) {
             com.haligali.messenger.util.PinnedStore.save(this, peer, existing); // clean stale
         }
+        // Rebuild only when the pins or their previews actually changed. Rebuilding on
+        // every store tick changed the bar height and nudged the list around.
+        StringBuilder sig = new StringBuilder();
+        for (String id : existing) {
+            Msg p = ChatStore.getMessage(peer, id);
+            sig.append(id).append('|').append(p == null ? 0 : p.timestamp).append('|')
+               .append(p == null || p.text == null ? "" : p.text).append('\n');
+        }
+        boolean shown = !existing.isEmpty();
+        if (sig.toString().equals(pinnedSignature)
+                && (bar.getVisibility() == View.VISIBLE) == shown) return;
+        pinnedSignature = sig.toString();
         row.removeAllViews();
         if (existing.isEmpty()) { bar.setVisibility(View.GONE); return; }
         bar.setVisibility(View.VISIBLE);
@@ -1187,27 +1209,57 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         return total == 0 || last >= total - 3;
     }
 
+    /** True only when the very last message is fully visible: the auto-follow trigger. */
+    private boolean isAtBottom(LinearLayoutManager lm) {
+        if (lm == null) return true;
+        int total = adapter.getItemCount();
+        if (total == 0) return true;
+        int last = lm.findLastVisibleItemPosition();
+        if (last < total - 1) return false;
+        View child = lm.findViewByPosition(last);
+        if (child == null) return false;
+        return child.getBottom() <= list.getHeight() - list.getPaddingBottom() + dp(4);
+    }
+
     private void refresh() {
+        if (list == null || adapter == null) return;
         List<Msg> msgs = ChatStore.messagesFor(peer);
-        boolean atBottom = isNearBottom();
-        LinearLayoutManager lm = (list != null && list.getLayoutManager() instanceof LinearLayoutManager)
+        LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
                 ? (LinearLayoutManager) list.getLayoutManager() : null;
-        int first = lm != null ? lm.findFirstVisibleItemPosition() : RecyclerView.NO_POSITION;
-        int top = 0;
-        if (lm != null && first != RecyclerView.NO_POSITION) {
-            View child = lm.findViewByPosition(first);
-            if (child != null) top = child.getTop();
+        // Never fight the finger: while the user scrolls or a fling is settling, leave
+        // the viewport alone and let the next idle refresh reconcile it.
+        boolean userScrolling = list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
+        boolean followBottom = lm != null && isAtBottom(lm);
+        String anchorId = null;
+        int anchorTop = 0;
+        if (!followBottom && lm != null) {
+            int first = lm.findFirstVisibleItemPosition();
+            if (first != RecyclerView.NO_POSITION) {
+                Msg anchor = adapter.getItem(first);
+                if (anchor != null && anchor.id != null && !anchor.id.isEmpty()) anchorId = anchor.id;
+                View child = lm.findViewByPosition(first);
+                if (child != null) anchorTop = child.getTop();
+            }
         }
         adapter.setItems(msgs);
-        if (lm != null && adapter.getItemCount() > 0) {
-            if (atBottom) {
-                // Keep sticking to the newest message even while the input has focus.
-                // Switching to an offset anchor as soon as the field got focus is what
-                // made the list jump on every store change right after typing started.
-                list.scrollToPosition(adapter.getItemCount() - 1);
-            } else if (first != RecyclerView.NO_POSITION && first < adapter.getItemCount()) {
-                lm.scrollToPositionWithOffset(first, top); // don't jump while reading older history
-            }
+        if (lm != null && adapter.getItemCount() > 0 && !userScrolling) {
+            final boolean toBottom = followBottom;
+            final String anchor = anchorId;
+            final int top = anchorTop;
+            // Apply after layout: a changed pinned bar or re-grouped row changes heights,
+            // and anchoring to the message id (not its index) keeps the same content
+            // under the finger when old history is inserted above.
+            list.post(() -> {
+                if (isFinishing() || list == null || adapter == null) return;
+                // A finger may have landed between build time and layout time.
+                if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+                if (toBottom) {
+                    list.scrollToPosition(adapter.getItemCount() - 1);
+                } else if (anchor != null) {
+                    int idx = adapter.indexOfId(anchor);
+                    if (idx >= 0) list.scrollToPositionWithOffset(idx, top);
+                }
+            });
         }
         updateTypingTitle();
         refreshPinnedBar();
