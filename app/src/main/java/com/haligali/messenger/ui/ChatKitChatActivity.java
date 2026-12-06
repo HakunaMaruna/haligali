@@ -82,10 +82,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 int v = Math.min(100, (int) (Math.sqrt(Math.max(0, amp)) / 1.8));
                 recordAmps.add(v);
             } catch (Throwable ignored) { recordAmps.add(10); }
-            // pulse the dot
+            // slow pulse for the record dot (visible but not distracting)
             View dot = findViewById(R.id.recordDot);
-            if (dot != null) dot.setAlpha(dot.getAlpha() < 0.5f ? 1f : 0.25f);
-            ui.postDelayed(this, 120);
+            if (dot != null) {
+                long phase = (elapsed / 800) % 2;
+                float target = phase == 0 ? 1f : 0.25f;
+                if (Math.abs(dot.getAlpha() - target) > 0.05f) {
+                    dot.animate().alpha(target).setDuration(450).start();
+                }
+            }
+            ui.postDelayed(this, 200);
         }
     };
 
@@ -778,6 +784,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void resetRecordUi() {
         recordingBar.setVisibility(View.GONE);
         if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
+        View dot = findViewById(R.id.recordDot);
+        if (dot != null) { dot.animate().cancel(); dot.setAlpha(1f); }
         input.setVisibility(View.VISIBLE);
         updateSendIcon();
     }

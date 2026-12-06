@@ -752,9 +752,40 @@ public class XmppManager {
 
     // ---------------- messaging ----------------
 
+    private final StanzaListener presenceListener = stanza -> {
+        try {
+            if (!(stanza instanceof org.jivesoftware.smack.packet.Presence)) return;
+            org.jivesoftware.smack.packet.Presence p = (org.jivesoftware.smack.packet.Presence) stanza;
+            org.jxmpp.jid.Jid from = p.getFrom();
+            if (from == null) return;
+            String fromBare = bare(from.toString());
+            String self = ownBareJid();
+            if (fromBare == null || fromBare.isEmpty()) return;
+            if (self != null && fromBare.equalsIgnoreCase(self)) return;
+            String status;
+            if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.unavailable) {
+                status = com.haligali.messenger.data.ChatStore.STATUS_OFFLINE;
+            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.available) {
+                org.jivesoftware.smack.packet.Presence.Mode mode = p.getMode();
+                if (mode == org.jivesoftware.smack.packet.Presence.Mode.away
+                        || mode == org.jivesoftware.smack.packet.Presence.Mode.xa
+                        || mode == org.jivesoftware.smack.packet.Presence.Mode.dnd) {
+                    status = com.haligali.messenger.data.ChatStore.STATUS_AWAY;
+                } else {
+                    status = com.haligali.messenger.data.ChatStore.STATUS_ONLINE;
+                }
+            } else {
+                return; // subscribe/unsubscribe/etc
+            }
+            com.haligali.messenger.data.ChatStore.setStatus(fromBare, status);
+        } catch (Throwable ignored) {}
+    };
+
     private void attachMessageListener(AbstractXMPPConnection connection) {
         try { connection.removeAsyncStanzaListener(messageListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
+        try { connection.removeAsyncStanzaListener(presenceListener); } catch (Throwable ignored) {}
+        connection.addAsyncStanzaListener(presenceListener, StanzaTypeFilter.PRESENCE);
     }
 
     private void ensureConnectedBlocking() {

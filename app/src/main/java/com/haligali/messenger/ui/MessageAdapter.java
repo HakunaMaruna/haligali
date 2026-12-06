@@ -625,12 +625,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (m.status >= 2) { // read
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary : R.color.hg_accent);
+                    (m.outgoing || onImage) ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read);
         } else if (m.status == 1) { // delivered
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_tick_on_primary_dim
-                            : onImage ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         } else if (m.status < 0) { // failed
             marks = "  !";
             color = ContextCompat.getColor(ctx,
@@ -638,8 +637,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else { // sent
             marks = " ✓";
             color = ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_tick_on_primary_dim
-                            : onImage ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         }
         SpannableString ss = new SpannableString(time + marks);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

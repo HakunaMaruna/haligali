@@ -44,6 +44,8 @@
     <color name="hg_tick_on_primary">#FFFFFF</color>
     <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
     <color name="hg_tick_error_on_primary">#FFC2C9</color>
+    <color name="hg_tick_read">#34D399</color>
+    <color name="hg_tick_read_on_primary">#7CFFCB</color>
     <color name="hg_wave_in_played">#8FA6FF</color>
     <color name="hg_wave_in_unplayed">#668FA6FF</color>
     <color name="hg_wave_out_played">#FFFFFF</color>

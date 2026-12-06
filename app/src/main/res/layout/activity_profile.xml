@@ -42,10 +42,11 @@
                 android:background="@drawable/bg_card" android:textColor="@color/text_secondary"
                 android:textSize="12sp" android:visibility="gone"/>
 
-            <TextView android:id="@+id/openChat" android:layout_width="match_parent" android:layout_height="48dp"
+            <TextView android:id="@+id/openChat" android:layout_width="match_parent" android:layout_height="52dp"
                 android:layout_marginTop="24dp" android:gravity="center"
-                android:background="@drawable/avatar_bg" android:text="@string/profile_open_chat"
-                android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"/>
+                android:background="@drawable/bg_button" android:text="@string/profile_open_chat"
+                android:textColor="@color/hg_on_primary" android:textSize="16sp" android:textStyle="bold"
+                android:paddingStart="16dp" android:paddingEnd="16dp"/>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

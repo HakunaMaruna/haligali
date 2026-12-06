@@ -64,9 +64,17 @@ public final class ProfilePhoto {
     public static Bitmap load(Context ctx) {
         try {
             String path = prefs(ctx).getString(KEY_PATH, null);
-            if (path == null || path.isEmpty()) return null;
-            File f = new File(path);
-            if (!f.exists()) return null;
+            File f = (path != null && !path.isEmpty()) ? new File(path) : null;
+            if (f == null || !f.exists()) {
+                // Fallback: default file location (survives pref loss / relogin).
+                File def = file(ctx);
+                if (def.exists()) {
+                    prefs(ctx).edit().putString(KEY_PATH, def.getAbsolutePath()).apply();
+                    f = def;
+                } else {
+                    return null;
+                }
+            }
             return BitmapFactory.decodeFile(f.getAbsolutePath());
         } catch (Throwable t) {
             return null;
