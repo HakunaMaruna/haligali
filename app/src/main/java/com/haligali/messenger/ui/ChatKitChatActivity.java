@@ -60,8 +60,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private TextView recordHint;
     private ImageButton sendBtn;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable refreshRunnable = () -> { refreshPending = false; refresh(); };
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
 
     // recording state
     private MediaRecorder recorder;
