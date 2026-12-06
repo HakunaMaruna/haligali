@@ -81,16 +81,12 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Optional tiny companion. Centered over the bar and its feet are aligned with
-         the top edge of the island (bar top = 22dp margin, pet height = 30dp), so it
-         visibly stands on the island instead of hanging off its left rounded corner. -->
+    <!-- Optional tiny companion. At the right island edge above the settings tab,
+         standing on the top edge. -->
     <com.haligali.messenger.ui.PetView
         android:id="@+id/islandPet"
         android:layout_width="32dp"
         android:layout_height="30dp"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginStart="0dp"
-        android:layout_marginTop="-8dp"
-        android:elevation="14dp"
-        android:visibility="gone"/>
-</FrameLayout>
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="28dp"
+        android:layout_marginTop="-6dp"
