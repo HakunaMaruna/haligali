@@ -17,7 +17,6 @@
         android:paddingTop="@dimen/hg_space_2"
         android:paddingBottom="@dimen/hg_space_2">
 
-        <!-- Avatar with presence dot on top of it -->
         <FrameLayout
             android:layout_width="@dimen/hg_chat_avatar"
             android:layout_height="@dimen/hg_chat_avatar">
@@ -64,7 +63,6 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
-                <!-- Inline chat-type chip: shop / group / channel only, never a separate row -->
                 <TextView
                     android:id="@+id/tag"
                     android:layout_width="wrap_content"
@@ -92,8 +90,8 @@
 
                 <ImageView
                     android:id="@+id/pinIcon"
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:layout_marginStart="4dp"
                     android:src="@drawable/ic_pin"
                     android:tint="@color/text_secondary"

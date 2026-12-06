@@ -75,6 +75,8 @@
                 android:maxWidth="280dp"
                 android:maxHeight="420dp"
                 android:scaleType="fitCenter"
+                android:background="@drawable/bg_photo_stroke"
+                android:padding="2dp"
                 android:contentDescription="@string/attach_photo" />
             <TextView
                 android:id="@+id/imageMeta"

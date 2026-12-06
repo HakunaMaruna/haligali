@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="280dp" android:layout_height="wrap_content"
+    android:layout_width="240dp" android:layout_height="wrap_content"
     android:orientation="vertical" android:background="@drawable/island_bg"
     android:padding="8dp" android:elevation="12dp">
 
@@ -19,9 +19,9 @@
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+        <ImageView android:layout_width="24dp" android:layout_height="24dp"
             android:src="@drawable/ic_pin"/>
         <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/chat_pin"
@@ -29,9 +29,9 @@
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionArchive" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:id="@+id/iconArchive" android:layout_width="22dp" android:layout_height="22dp"
+        <ImageView android:id="@+id/iconArchive" android:layout_width="24dp" android:layout_height="24dp"
             android:src="@drawable/ic_archive"/>
         <TextView android:id="@+id/textArchive" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/chat_archive"
@@ -39,18 +39,18 @@
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionFolder" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_folder_move"/>
+        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_folder_move"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/chat_move_folder"
             android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionDelete" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_trash"
+        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_trash"
             android:tint="@color/hg_danger"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/chat_delete"

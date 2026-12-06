@@ -77,15 +77,13 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Optional tiny companion. At the right island edge above the profile tab,
-         standing on the top edge. -->
     <com.haligali.messenger.ui.PetView
         android:id="@+id/islandPet"
         android:layout_width="32dp"
         android:layout_height="30dp"
-        android:layout_gravity="top|end"
-        android:layout_marginEnd="28dp"
-        android:layout_marginTop="-6dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="24dp"
+        android:layout_marginTop="12dp"
         android:elevation="14dp"
         android:visibility="gone"/>
 </FrameLayout>
