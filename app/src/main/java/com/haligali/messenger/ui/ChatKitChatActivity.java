@@ -281,9 +281,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View anchor = findViewById(R.id.attach);
         if (anchor == null) anchor = list;
         View menu = getLayoutInflater().inflate(R.layout.attach_menu, null, false);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int menuW = Math.max(dp(260), Math.min(dp(360), screenW - dp(32)));
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menu, menuW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
@@ -293,7 +294,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
         menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
         final View a = anchor;
-        a.post(() -> popup.showAsDropDown(a, -dp(8), -dp(260)));
+        a.post(() -> popup.showAtLocation(a, android.view.Gravity.CENTER, 0, 0));
     }
 
     private void launchCamera() {
