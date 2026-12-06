@@ -33,7 +33,11 @@ import java.util.List;
 import java.util.Locale;
 
 public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
-    public interface ActionListener { void onRetry(Msg msg); void onMessageAction(Msg msg); }
+    public interface ActionListener {
+        void onRetry(Msg msg);
+        void onMessageAction(Msg msg);
+        void onReplyJump(String replyToId);
+    }
     public interface SelectionListener { void onSelectionChanged(int count); }
     private final List<Msg> items = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
@@ -80,6 +84,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         items.clear();
         if (msgs != null) items.addAll(msgs);
         notifyDataSetChanged();
+    }
+
+    public int indexOfId(String id) {
+        if (id == null) return -1;
+        for (int i = 0; i < items.size(); i++) {
+            Msg m = items.get(i);
+            if (m != null && id.equals(m.id)) return i;
+        }
+        return -1;
     }
 
     public Msg getItem(int pos) {
@@ -166,11 +179,35 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
 
         // Reply preview (XEP-0461-style local quote)
-        if (m.replyPreview != null && !m.replyPreview.isEmpty()) {
-            if (h.replyBlock != null) {
-                h.replyBlock.setVisibility(View.VISIBLE);
-                h.replyPreview.setText(m.replyPreview);
+        boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
+                || (m.replyPreview != null && !m.replyPreview.isEmpty());
+        if (hasReply && h.replyBlock != null) {
+            h.replyBlock.setVisibility(View.VISIBLE);
+            String author = null;
+            String preview = m.replyPreview;
+            if (preview != null) {
+                int sep = preview.indexOf('\u001F');
+                if (sep >= 0) {
+                    author = preview.substring(0, sep);
+                    preview = preview.substring(sep + 1);
+                }
             }
+            if (author == null || author.trim().isEmpty()) {
+                // Best effort: if we know it's a reply but no author metadata, don't guess wrong.
+                author = ctx.getString(R.string.msg_reply_quote);
+            }
+            if (preview == null || preview.trim().isEmpty()) {
+                preview = ctx.getString(R.string.msg_reply_message);
+            }
+            if (h.replyAuthor != null) {
+                h.replyAuthor.setVisibility(View.VISIBLE);
+                h.replyAuthor.setText(author);
+            }
+            h.replyPreview.setText(preview);
+            h.replyBlock.setOnClickListener(v -> {
+                if (selectionMode) { toggleSelection(m); return; }
+                if (actionListener != null && m.replyToId != null) actionListener.onReplyJump(m.replyToId);
+            });
         }
 
         String kind = m.mediaKind;
@@ -516,7 +553,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor;
         final android.widget.LinearLayout replyBlock;
         final ImageView selectCheck;
         H(View v) {
@@ -540,6 +577,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             replyPreview = v.findViewById(R.id.replyPreview);
+            replyAuthor = v.findViewById(R.id.replyAuthor);
             selectCheck = v.findViewById(R.id.selectCheck);
         }
     }

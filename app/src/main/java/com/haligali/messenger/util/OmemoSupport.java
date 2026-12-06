@@ -120,11 +120,16 @@ public final class OmemoSupport {
      * fall back to {@link Crypto} / plaintext.
      */
     public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId) {
-        return sendOmemo(conn, peerBare, text, stanzaId, null, null);
+        return sendOmemo(conn, peerBare, text, stanzaId, null, null, null);
     }
 
     public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
                              String replyToId, String replyToJid) {
+        return sendOmemo(conn, peerBare, text, stanzaId, replyToId, replyToJid, null);
+    }
+
+    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
+                             String replyToId, String replyToJid, String replyPreview) {
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
         try {
@@ -143,6 +148,13 @@ public final class OmemoSupport {
                                     .addAttribute("id", replyToId);
                     if (replyToJid != null && !replyToJid.isEmpty()) rb.addAttribute("to", replyToJid);
                     msg.addExtension(rb.build());
+                } catch (Throwable ignored) {}
+                try {
+                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder hb =
+                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                    .addAttribute("id", replyToId);
+                    if (replyPreview != null && !replyPreview.isEmpty()) hb.addAttribute("preview", replyPreview);
+                    msg.addExtension(hb.build());
                 } catch (Throwable ignored) {}
             }
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}

@@ -571,16 +571,8 @@ public class XmppManager {
                     if (sid != null && !sid.isEmpty()) msgObj.id = sid;
                     org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(sm);
                     if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
-                    // XEP-0461 reply
-                    org.jivesoftware.smack.packet.XmlElement re = sm.getExtensionElement("reply", "urn:xmpp:reply:0");
-                    if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
-                        String rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
-                        if (rid != null && !rid.isEmpty()) {
-                            msgObj.replyToId = rid;
-                            Msg ref = com.haligali.messenger.data.ChatStore.getMessage(peer, rid);
-                            if (ref != null) msgObj.replyPreview = ref.text;
-                        }
-                    }
+                    // XEP-0461 reply + HG preview fallback
+                    applyReplyMetadata(sm, msgObj, peer);
                 }
             } catch (Throwable ignored) {}
             if (msgObj.id != null && !msgObj.id.isEmpty()
@@ -863,7 +855,7 @@ public class XmppManager {
                     outOmemo.id = stanzaId;
                     outOmemo.status = 0;
                     if (replyToId != null) { outOmemo.replyToId = replyToId; outOmemo.replyPreview = replyPreview; }
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer)) {
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, replyPreview)) {
                         com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
                         return true;
@@ -912,6 +904,14 @@ public class XmppManager {
                                         .addAttribute("to", peer)
                                         .build();
                         msg.addExtension(reply);
+                    } catch (Throwable ignored) {}
+                    // HG fallback preview so receiver can render quote even without local original.
+                    try {
+                        org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                                org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                        .addAttribute("id", replyToId);
+                        if (replyPreview != null && !replyPreview.isEmpty()) b.addAttribute("preview", replyPreview);
+                        msg.addExtension(b.build());
                     } catch (Throwable ignored) {}
                 }
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
@@ -1344,18 +1344,8 @@ public class XmppManager {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
             if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
         } catch (Throwable ignored) {}
-        // XEP-0461 reply
-        try {
-            org.jivesoftware.smack.packet.XmlElement re = m.getExtensionElement("reply", "urn:xmpp:reply:0");
-            if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
-                String rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
-                if (rid != null && !rid.isEmpty()) {
-                    msgObj.replyToId = rid;
-                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(peer, rid);
-                    if (ref != null) msgObj.replyPreview = ref.text;
-                }
-            }
-        } catch (Throwable ignored) {}
+        // XEP-0461 reply + HG preview fallback
+        applyReplyMetadata(m, msgObj, peer);
 
         // Send read marker for live incoming messages in active chat.
         if (!outgoing) {
@@ -1444,6 +1434,77 @@ public class XmppManager {
     public String savedPassword() { return prefs.getString("password", ""); }
 
     // ---------------- helpers ----------------
+
+    private void applyReplyMetadata(org.jivesoftware.smack.packet.Message m, Msg msgObj, String peer) {
+        if (m == null || msgObj == null) return;
+        try {
+            org.jivesoftware.smack.packet.XmlElement re = m.getExtensionElement("reply", "urn:xmpp:reply:0");
+            String rid = null;
+            if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                rid = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
+            }
+            // Fallback: our custom extension also carries id (helps if XEP element missing)
+            org.jivesoftware.smack.packet.XmlElement hg = m.getExtensionElement("hg-reply", "urn:haligali:reply:0");
+            String hgPreview = null;
+            if (hg instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                org.jivesoftware.smack.packet.StandardExtensionElement hge = (org.jivesoftware.smack.packet.StandardExtensionElement) hg;
+                if (rid == null || rid.isEmpty()) rid = hge.getAttributeValue("id");
+                hgPreview = hge.getAttributeValue("preview");
+            }
+            if (rid != null && !rid.isEmpty()) {
+                msgObj.replyToId = rid;
+                Msg ref = com.haligali.messenger.data.ChatStore.getMessage(peer, rid);
+                if (ref != null) {
+                    msgObj.replyPreview = buildReplyPreview(ref, peer);
+                } else if (hgPreview != null && !hgPreview.trim().isEmpty()) {
+                    msgObj.replyPreview = normalizeIncomingReplyPreview(hgPreview, msgObj.outgoing, peer);
+                } else {
+                    msgObj.replyPreview = "Ответ\u001FСообщение";
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private String buildReplyPreview(Msg ref, String peer) {
+        if (ref == null) return "Ответ\u001FСообщение";
+        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
+        String text;
+        if (ref.deletedForAll) {
+            text = "Сообщение";
+        } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
+            String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
+            if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
+                    && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
+                    && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
+                text = label + ": " + ref.text.replace("\n", " ");
+            } else {
+                text = (label != null && !label.isEmpty()) ? label : "Медиа";
+            }
+        } else if (ref.text != null && !ref.text.isEmpty()) {
+            text = ref.text.replace("\n", " ");
+        } else {
+            text = "Сообщение";
+        }
+        if (text.length() > 180) text = text.substring(0, 180) + "…";
+        return author + "\u001F" + text;
+    }
+
+    private String normalizeIncomingReplyPreview(String raw, boolean outgoingMsg, String peer) {
+        if (raw == null) return "Ответ\u001FСообщение";
+        int sep = raw.indexOf('\u001F');
+        if (sep < 0) return "Ответ\u001F" + raw;
+        String author = raw.substring(0, sep);
+        String text = raw.substring(sep + 1);
+        // Sender encoded from its own perspective: "Вы" means "original was mine".
+        // For an incoming reply, "mine" (sender's own) should be shown as sender name.
+        if (!outgoingMsg && "Вы".equals(author)) {
+            author = com.haligali.messenger.XmppManager.displayName(peer);
+        }
+        // For outgoing synced copy (rare), keep as-is.
+        if (author == null || author.trim().isEmpty()) author = "Ответ";
+        if (text == null || text.trim().isEmpty()) text = "Сообщение";
+        return author + "\u001F" + text;
+    }
 
     private static String bare(String jid) {
         if (jid == null) return "";

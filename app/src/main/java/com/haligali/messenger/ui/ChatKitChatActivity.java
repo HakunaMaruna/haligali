@@ -155,6 +155,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
             @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
+            @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         list.setAdapter(adapter);
@@ -241,7 +242,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         input.setText("");
         final String msgText = text;
         final String replyId = replyTarget != null ? replyTarget.id : null;
-        final String replyPrev = replyTarget != null ? msgPreview(replyTarget) : null;
+        final String replyPrev = replyTarget != null ? (replyAuthor(replyTarget) + "\u001F" + msgPreview(replyTarget)) : null;
         clearReply();
         new Thread(() -> {
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
@@ -433,7 +434,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View bar = findViewById(R.id.replyBar);
         TextView t = findViewById(R.id.replyText);
         if (bar != null) bar.setVisibility(View.VISIBLE);
-        if (t != null) t.setText(msgPreview(msg));
+        if (t != null) t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
         input.requestFocus();
     }
 
@@ -443,11 +444,41 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (bar != null) bar.setVisibility(View.GONE);
     }
 
+    private void jumpToMessage(String replyToId) {
+        if (replyToId == null || adapter == null || list == null) return;
+        int pos = adapter.indexOfId(replyToId);
+        if (pos < 0) {
+            Toast.makeText(this, R.string.msg_reply_message, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        list.scrollToPosition(pos);
+        Msg m = adapter.getItem(pos);
+        if (m != null) adapter.pulse(m);
+    }
+
     private String msgPreview(Msg msg) {
         if (msg == null) return "";
+        if (msg.deletedForAll) return getString(R.string.msg_reply_message);
+        if (msg.mediaKind != null && !"text".equals(msg.mediaKind)) {
+            String label = com.haligali.messenger.util.MediaStore.displayLabel(msg);
+            if (msg.text != null && !msg.text.isEmpty() && !msg.text.equals(label)
+                    && !msg.text.startsWith("📷") && !msg.text.startsWith("🎬")
+                    && !msg.text.startsWith("🎤") && !msg.text.startsWith("🎵") && !msg.text.startsWith("📎")) {
+                return label + ": " + msg.text.replace("\n", " ");
+            }
+            return label != null ? label : getString(R.string.msg_reply_message);
+        }
         if (msg.text != null && !msg.text.isEmpty()) return msg.text.replace("\n", " ");
         if (msg.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(msg);
-        return "";
+        return getString(R.string.msg_reply_message);
+    }
+
+    private String replyAuthor(Msg msg) {
+        if (msg == null) return getString(R.string.msg_reply_quote);
+        if (msg.outgoing) return getString(R.string.you_sender);
+        if (titleBase != null && !titleBase.isEmpty()) return titleBase;
+        if (peer != null) return XmppManager.displayName(peer);
+        return getString(R.string.msg_reply_quote);
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }

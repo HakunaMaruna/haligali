@@ -45,13 +45,19 @@
             android:id="@+id/replyBlock"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:paddingTop="6dp" android:paddingBottom="2dp" android:visibility="gone">
-            <View android:layout_width="3dp" android:layout_height="match_parent"
-                android:minHeight="28dp" android:background="@color/hg_primary"/>
-            <TextView android:id="@+id/replyPreview" android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="8dp"
-                android:textColor="@color/text_secondary" android:textSize="12sp"
-                android:maxLines="2" android:ellipsize="end"/>
+            android:paddingTop="6dp" android:paddingBottom="4dp" android:visibility="gone"
+            android:background="@drawable/bg_reply_quote">
+            <View android:id="@+id/replyLine" android:layout_width="3dp" android:layout_height="match_parent"
+                android:minHeight="32dp" android:background="@color/hg_primary"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
+                <TextView android:id="@+id/replyAuthor" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/hg_primary" android:textSize="12sp" android:textStyle="bold"
+                    android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
+                <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary" android:textSize="12sp"
+                    android:maxLines="2" android:ellipsize="end"/>
+            </LinearLayout>
         </LinearLayout>
 
         <FrameLayout

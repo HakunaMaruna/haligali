@@ -76,6 +76,13 @@
     <string name="folder_pick">Выберите папку</string>
     <string name="folder_none">Без папки</string>
     <string name="msg_reply">Ответить</string>
+    <string name="msg_reply_quote">Ответ</string>
+    <string name="msg_reply_message">Сообщение</string>
+    <string name="you_sender">Вы</string>
+    <string name="msg_reply_photo">Фото</string>
+    <string name="msg_reply_voice">Голосовое сообщение</string>
+    <string name="msg_reply_video">Видео</string>
+    <string name="msg_reply_file">Файл</string>
     <string name="msg_forward">Переслать</string>
     <string name="msg_favorite">В избранное</string>
     <string name="msg_unfavorite">Убрать из избранного</string>
