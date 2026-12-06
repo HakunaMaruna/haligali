@@ -404,8 +404,9 @@ public final class ChatStore {
         List<Msg> list = threads.get(peer);
         if (list == null) return new ArrayList<Msg>();
         List<Msg> out = new ArrayList<>(list);
-        // A batch may still be collecting unsorted inserts; never expose that order.
-        if (batchDepth > 0) MsgOrder.sort(out);
+        // Always hand the UI a sorted copy: any path that inserted while a batch was
+        // open (or a timestamp was corrected late) can otherwise expose raw order.
+        MsgOrder.sort(out);
         return out;
     }
 

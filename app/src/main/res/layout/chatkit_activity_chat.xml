@@ -22,12 +22,20 @@
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:maxWidth="170dp"
                         android:textAppearance="@style/TextAppearance.HG.H2"
                         android:textColor="@color/text_primary"
                         android:singleLine="true" android:ellipsize="end"/>
                     <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
                         android:layout_height="@dimen/hg_presence_dot"
                         android:layout_marginStart="6dp" android:background="@drawable/status_offline"/>
+                    <!-- Mute lives next to the presence dot instead of floating over the messages. -->
+                    <ImageButton android:id="@+id/mute" android:layout_width="30dp"
+                        android:layout_height="30dp" android:layout_marginStart="2dp"
+                        android:src="@drawable/ic_volume_on"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:padding="6dp" android:scaleType="centerInside"
+                        android:contentDescription="@string/mute_chat"/>
                 </LinearLayout>
                 <TextView android:id="@+id/subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/text_secondary" android:textSize="12sp"
@@ -119,17 +127,6 @@
             android:elevation="4dp"
             android:visibility="gone"
             android:contentDescription="@string/jump_to_latest"/>
-
-        <!-- Floating per-chat mute toggle pinned to the right edge, mid-dialog. -->
-        <ImageButton android:id="@+id/mute"
-            android:layout_width="38dp" android:layout_height="38dp"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="4dp"
-            android:src="@drawable/ic_volume_on"
-            android:background="@drawable/bg_mute_button"
-            android:padding="9dp" android:scaleType="centerInside"
-            android:elevation="4dp"
-            android:contentDescription="@string/mute_chat"/>
     </FrameLayout>
 
     <include layout="@layout/composer_bar"/>
