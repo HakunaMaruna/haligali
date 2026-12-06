@@ -21,6 +21,7 @@ public class MessageEntity {
     public int status;            // 0=sent,1=delivered,2=read
     public boolean edited;
     public boolean deletedForAll;
+    public boolean liked;
     public String replyToId;
     public String replyPreview;
     public String forwardedFrom;

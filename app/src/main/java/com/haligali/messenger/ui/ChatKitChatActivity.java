@@ -1175,6 +1175,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         boolean liked;
         try { liked = com.haligali.messenger.data.ChatStore.toggleLike(peer, msg.id); }
         catch (Throwable t) { liked = !msg.liked; msg.liked = liked; adapter.notifyDataSetChanged(); }
+        try { xmpp.sendReaction(peer, msg.id, liked); } catch (Throwable ignored) {}
         if (liked) showHeartBurst();
     }
 

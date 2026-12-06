@@ -39,6 +39,9 @@ public interface MessageDao {
     @Query("UPDATE messages SET status = :status WHERE id = :id")
     void updateStatus(String id, int status);
 
+    @Query("UPDATE messages SET liked = :liked WHERE id = :id")
+    void setLiked(String id, boolean liked);
+
     @Query("DELETE FROM messages WHERE peer = :peer")
     void deleteByPeer(String peer);
 

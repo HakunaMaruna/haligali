@@ -1354,6 +1354,47 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    /** XEP-0444 message reaction: like (❤️) or clear. Best-effort. */
+    public void sendReaction(String toBareJid, String targetId, boolean like) {
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated() || toBareJid == null) return;
+            org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                    org.jivesoftware.smack.packet.StandardExtensionElement.builder("reactions", "urn:xmpp:reactions:0")
+                            .setAttribute("id", targetId == null ? "" : targetId);
+            if (like) b.addElement("reaction", "❤️");
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(bare(toBareJid)))
+                    .ofType(Message.Type.chat)
+                    .build();
+            msg.addExtension(b.build());
+            msg.setStanzaId(java.util.UUID.randomUUID().toString());
+            c.sendStanza(msg);
+        } catch (Throwable ignored) {}
+    }
+
+    private boolean handleReaction(Message m) {
+        try {
+            org.jivesoftware.smack.packet.XmlElement reactions = m.getExtensionElement("reactions", "urn:xmpp:reactions:0");
+            if (reactions == null) return false;
+            String target = null;
+            try { target = reactions.getAttributeValue("id"); } catch (Throwable ignored) {}
+            if (target == null || target.isEmpty()) return true;
+            Jid from = m.getFrom(); Jid to = m.getTo();
+            String fromBare = from != null ? bare(from.toString()) : "";
+            String toBare = to != null ? bare(to.toString()) : "";
+            String self = ownBareJid();
+            boolean outgoing = fromBare.equalsIgnoreCase(self);
+            String peer = outgoing ? toBare : fromBare;
+            if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return true;
+            String raw = null;
+            try { raw = reactions.toXML().toString(); } catch (Throwable ignored) { raw = String.valueOf(reactions); }
+            boolean like = raw != null && raw.contains("❤️");
+            com.haligali.messenger.data.ChatStore.setLiked(peer, target, like);
+        } catch (Throwable ignored) {}
+        return true;
+    }
+
     private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false, false); }
 
     private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L, false, false); }
@@ -1407,6 +1448,7 @@ public class XmppManager {
                     + " type=" + m.getType() + " id=" + (stableId != null ? stableId : m.getStanzaId())
                     + " body=" + preview);
         }
+        if (handleReaction(m)) return;
         if (body == null || body.isEmpty()) return;
         Jid from = m.getFrom();
         Jid to = m.getTo();

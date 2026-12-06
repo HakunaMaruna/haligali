@@ -407,11 +407,28 @@ public final class ChatStore {
         for (Msg m : list) {
             if (msgId.equals(m.id)) {
                 m.liked = !m.liked;
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().setLiked(m.id, m.liked); } catch (Throwable ignored) {}
                 notifyChanged();
                 return m.liked;
             }
         }
         return false;
+    }
+
+    /** Set like state (e.g. from a remote reaction). */
+    public static synchronized void setLiked(String peer, String msgId, boolean liked) {
+        if (peer == null || msgId == null) return;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        for (Msg m : list) {
+            if (msgId.equals(m.id)) {
+                if (m.liked == liked) return;
+                m.liked = liked;
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().setLiked(m.id, m.liked); } catch (Throwable ignored) {}
+                notifyChanged();
+                return;
+            }
+        }
     }
 
     /** Newest timestamp among all stored messages (used to seed the MAM cursor). */
@@ -697,6 +714,7 @@ public final class ChatStore {
         e.status = m.status;
         e.edited = m.edited;
         e.deletedForAll = m.deletedForAll;
+        e.liked = m.liked;
         e.replyToId = m.replyToId;
         e.replyPreview = m.replyPreview;
         e.forwardedFrom = m.forwardedFrom;
@@ -723,6 +741,7 @@ public final class ChatStore {
         m.status = e.status;
         m.edited = e.edited;
         m.deletedForAll = e.deletedForAll;
+        m.liked = e.liked;
         m.replyToId = e.replyToId;
         m.replyPreview = e.replyPreview;
         m.forwardedFrom = e.forwardedFrom;
