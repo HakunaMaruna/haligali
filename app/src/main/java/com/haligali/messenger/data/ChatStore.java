@@ -217,7 +217,9 @@ public final class ChatStore {
         com.haligali.messenger.util.DiagLog.i("STORE", "timestamp fix id=" + existing.id
                 + " peer=" + existing.peer + " " + existing.timestamp + " -> " + incoming.timestamp);
         existing.timestamp = incoming.timestamp;
-        Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+        // Same comparator as every other insert path: a bare timestamp sort has no
+        // deterministic tie-breaker, so equal stamps reshuffled the thread on each sync.
+        MsgOrder.sort(list);
         if (appCtx != null) {
             try { AppDatabase.get(appCtx).messages().upsert(toEntity(existing)); } catch (Throwable ignored) {}
         }
@@ -242,7 +244,7 @@ public final class ChatStore {
             com.haligali.messenger.util.DiagLog.i("STORE", "timestamp fix id=" + msgId
                     + " peer=" + peer + " " + m.timestamp + " -> " + ts);
             m.timestamp = ts;
-            Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+            MsgOrder.sort(list);
             if (appCtx != null) {
                 try { AppDatabase.get(appCtx).messages().upsert(toEntity(m)); } catch (Throwable ignored) {}
             }

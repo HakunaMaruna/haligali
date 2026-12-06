@@ -893,11 +893,20 @@ public class XmppManager {
         }
     }
 
+    /** Minimum gap between two archive syncs triggered by opening a chat. */
+    private static final long MAM_OPEN_SYNC_INTERVAL_MS = 60_000L;
+
     public void requestMamSync() {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isAuthenticated()) {
+            // Do NOT reset lastMamSync here: every chat open used to re-read the
+            // whole archive tail, and the re-sync rewrote timestamps of messages
+            // already on screen, re-sorting the thread under the user.
+            if (System.currentTimeMillis() - lastMamSync < MAM_OPEN_SYNC_INTERVAL_MS) {
+                com.haligali.messenger.util.DiagLog.i("MAM", "manual sync skipped (throttled)");
+                return;
+            }
             com.haligali.messenger.util.DiagLog.i("MAM", "manual sync requested");
-            lastMamSync = 0; // bypass throttle for explicit request
             syncMam(c);
         }
     }
