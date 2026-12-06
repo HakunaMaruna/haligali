@@ -1,0 +1,64 @@
+package com.haligali.messenger.data;
+
+import com.haligali.messenger.model.Msg;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Hash-based duplicate detection for a chronologically sorted thread.
+ *
+ * <p>The previous implementation compared every message with every kept message
+ * (O(n^2)), which made cold start slow on large histories. This variant keeps
+ * small per-text/per-media buckets instead, matching the same rules:</p>
+ * <ul>
+ *     <li>same non-empty stanza id;</li>
+ *     <li>same direction and same media URL;</li>
+ *     <li>same direction, same text and timestamps within {@link #TEXT_WINDOW_MS}.</li>
+ * </ul>
+ */
+public final class HistoryDedupe {
+    /** Messages with identical text closer than this are treated as one. */
+    public static final long TEXT_WINDOW_MS = 10 * 60 * 1000L;
+
+    private HistoryDedupe() {}
+
+    /** @return messages that repeat an earlier message in the sorted list. */
+    public static List<Msg> duplicates(List<Msg> sorted) {
+        List<Msg> dups = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        Set<String> mediaKeys = new HashSet<>();
+        Map<String, List<Long>> textTimes = new HashMap<>();
+        for (Msg m : sorted) {
+            boolean dup = false;
+            if (m.id != null && !m.id.isEmpty() && !ids.add(m.id)) dup = true;
+            if (!dup && m.mediaUrl != null && !m.mediaUrl.isEmpty()) {
+                if (!mediaKeys.add(directionKey(m) + m.mediaUrl)) dup = true;
+            }
+            if (!dup && m.text != null && !m.text.isEmpty()) {
+                String key = directionKey(m) + m.text;
+                List<Long> times = textTimes.get(key);
+                if (times == null) {
+                    times = new ArrayList<>();
+                    textTimes.put(key, times);
+                }
+                // Timestamps are ascending: forget entries outside the window.
+                while (!times.isEmpty() && m.timestamp - times.get(0) >= TEXT_WINDOW_MS) {
+                    times.remove(0);
+                }
+                if (!times.isEmpty()) dup = true;
+                else times.add(m.timestamp);
+            }
+            if (dup) dups.add(m);
+        }
+        return dups;
+    }
+
+    private static String directionKey(Msg m) {
+        return m.outgoing ? "1\u0000" : "0\u0000";
+    }
+}

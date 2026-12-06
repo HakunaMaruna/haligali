@@ -505,12 +505,19 @@ public class XmppManager {
                     Integer[] order = new Integer[mm.size()];
                     for (int i = 0; i < order.length; i++) order[i] = i;
                     java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
-                    for (int idx : order) {
-                        org.jivesoftware.smack.packet.Message msg = mm.get(idx);
-                        long ts = tss.get(idx);
-                        String sid = ids.get(idx);
-                        boolean archived = ts <= cutoff;
-                        try { handleIncoming(msg, sid, ts, archived, tsKnown[idx]); } catch (Throwable ignored) {}
+                    // One batch for the whole tail: ChatStore sorts each thread once
+                    // and writes the new rows in a single Room transaction.
+                    com.haligali.messenger.data.ChatStore.beginBatch();
+                    try {
+                        for (int idx : order) {
+                            org.jivesoftware.smack.packet.Message msg = mm.get(idx);
+                            long ts = tss.get(idx);
+                            String sid = ids.get(idx);
+                            boolean archived = ts <= cutoff;
+                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx]); } catch (Throwable ignored) {}
+                        }
+                    } finally {
+                        com.haligali.messenger.data.ChatStore.endBatch();
                     }
                 }
                 if (maxTs > prefs.getLong("mam_since", 0L)) {

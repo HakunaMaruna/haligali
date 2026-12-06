@@ -12,6 +12,9 @@ public interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insert(MessageEntity m);
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertAll(List<MessageEntity> messages);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void upsert(MessageEntity m);
 
