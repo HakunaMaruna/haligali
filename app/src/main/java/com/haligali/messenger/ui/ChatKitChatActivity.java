@@ -159,9 +159,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onCreate peer="
                 + getIntent().getStringExtra(EXTRA_PEER)
                 + " title=" + getIntent().getStringExtra(EXTRA_TITLE));
-        if (com.haligali.messenger.BuildConfig.DEBUG) {
-            Toast.makeText(this, "DEBUG: открылся чат", Toast.LENGTH_SHORT).show();
-        }
         setContentView(R.layout.chatkit_activity_chat);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
         try {
@@ -177,7 +174,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
-        setupPinnedBar();
         findViewById(R.id.back).setOnClickListener(v -> {
             if (adapter != null && adapter.isSelectionMode()) { adapter.clearSelection(); return; }
             finish();
@@ -208,6 +204,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Default item animations slide rows around during every diff of a background
         // refresh, which read as the list "jumping by itself".
         list.setItemAnimator(null);
+
+        // Pinned bar needs the message list + adapter to exist (isNearBottom).
+        setupPinnedBar();
 
         muteButton = findViewById(R.id.mute);
         if (muteButton != null) {
@@ -1435,6 +1434,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private boolean isNearBottom() {
+        if (list == null || adapter == null) return true;
         LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
         if (lm == null) return true;
         int last = lm.findLastVisibleItemPosition();

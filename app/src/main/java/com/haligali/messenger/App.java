@@ -28,11 +28,6 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
-        if (BuildConfig.DEBUG) {
-            // Temporary marker so the tester can confirm which build is running.
-            android.widget.Toast.makeText(this, "DEBUG: сборка " + BuildConfig.VERSION_CODE,
-                    android.widget.Toast.LENGTH_LONG).show();
-        }
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
         // Smack on Android registers its providers via smack-android's initializer.
