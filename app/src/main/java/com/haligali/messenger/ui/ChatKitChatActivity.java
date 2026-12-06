@@ -282,7 +282,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (anchor == null) anchor = list;
         View menu = getLayoutInflater().inflate(R.layout.attach_menu, null, false);
         int screenW = getResources().getDisplayMetrics().widthPixels;
-        int menuW = Math.max(dp(260), Math.min(dp(360), screenW - dp(32)));
+        // Compact, thumb-friendly menu: ~240dp on normal phones, never edge-to-edge.
+        int menuW = Math.max(dp(200), Math.min(dp(240), screenW - dp(96)));
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, menuW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
