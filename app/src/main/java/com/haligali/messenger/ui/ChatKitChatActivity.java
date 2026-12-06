@@ -927,13 +927,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
     }
 
+    /**
+     * Serialises chat-state stanzas so they stay ordered between themselves without
+     * blocking the UI thread: a synchronous stanza write on the main thread froze
+     * typing and made all queued list refreshes fire in a burst afterwards.
+     */
+    private static final java.util.concurrent.ExecutorService chatStateExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "chat-state");
+                t.setDaemon(true);
+                return t;
+            });
+
     private void maybeSendComposing() {
         long now = System.currentTimeMillis();
         if (now - lastComposingSent < 3000) return;
         lastComposingSent = now;
-        // Send inline so the composing stanza is ordered before any later message
-        // stanza on the same XMPP connection (separate threads caused reordering).
-        try { xmpp.sendChatState(peer, "composing"); } catch (Throwable ignored) {}
+        try {
+            chatStateExecutor.execute(() -> {
+                try { xmpp.sendChatState(peer, "composing"); } catch (Throwable ignored) {}
+            });
+        } catch (Throwable ignored) {}
     }
 
     private void updateTypingTitle() {
@@ -1164,7 +1178,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void refresh() {
         List<Msg> msgs = ChatStore.messagesFor(peer);
         boolean atBottom = isNearBottom();
-        boolean typing = input != null && input.hasFocus();
         LinearLayoutManager lm = (list != null && list.getLayoutManager() instanceof LinearLayoutManager)
                 ? (LinearLayoutManager) list.getLayoutManager() : null;
         int first = lm != null ? lm.findFirstVisibleItemPosition() : RecyclerView.NO_POSITION;
@@ -1174,11 +1187,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (child != null) top = child.getTop();
         }
         adapter.setItems(msgs);
-        if (lm != null) {
-            if (atBottom && !typing && adapter.getItemCount() > 0) {
+        if (lm != null && adapter.getItemCount() > 0) {
+            if (atBottom) {
+                // Keep sticking to the newest message even while the input has focus.
+                // Switching to an offset anchor as soon as the field got focus is what
+                // made the list jump on every store change right after typing started.
                 list.scrollToPosition(adapter.getItemCount() - 1);
             } else if (first != RecyclerView.NO_POSITION && first < adapter.getItemCount()) {
-                lm.scrollToPositionWithOffset(first, top); // don't jump while history re-syncs / typing
+                lm.scrollToPositionWithOffset(first, top); // don't jump while reading older history
             }
         }
         updateTypingTitle();

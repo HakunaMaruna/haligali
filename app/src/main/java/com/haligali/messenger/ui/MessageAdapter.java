@@ -92,11 +92,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             @Override public int getNewListSize() { return next.size(); }
             @Override public boolean areItemsTheSame(int o, int n) {
                 Msg a = old.get(o), b = next.get(n);
-                return a != null && b != null && a.id != null && a.id.equals(b.id);
+                if (a == null || b == null) return false;
+                if (isStableId(a.id) && isStableId(b.id)) return a.id.equals(b.id);
+                // Legacy-imported messages can carry a null/empty id. Comparing them by
+                // id alone made every such row "the same item", so DiffUtil reported
+                // bogus moves and rebounded the whole history.
+                return sameFallbackIdentity(a, b);
             }
             @Override public boolean areContentsTheSame(int o, int n) { return sameMsg(old.get(o), next.get(n)); }
         });
         diff.dispatchUpdatesTo(this);
+    }
+
+    private static boolean isStableId(String id) { return id != null && !id.isEmpty(); }
+
+    private static boolean sameFallbackIdentity(Msg a, Msg b) {
+        return a.timestamp == b.timestamp && a.outgoing == b.outgoing
+                && eq(a.peer, b.peer) && eq(a.text, b.text)
+                && eq(a.mediaUrl, b.mediaUrl) && eq(a.mediaLocalPath, b.mediaLocalPath);
     }
 
     private static boolean sameMsg(Msg a, Msg b) {
