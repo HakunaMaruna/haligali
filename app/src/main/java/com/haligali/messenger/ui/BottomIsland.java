@@ -21,13 +21,13 @@ public final class BottomIsland {
 
     public static final int TAB_WALL = 0;
     public static final int TAB_CHATS = 1;
-    public static final int TAB_SHOP = 2;
+    public static final int TAB_PROFILE = 2;
     public static final int TAB_SETTINGS = 3;
 
-    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabShop, R.id.tabSettings};
-    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icShopTab, R.id.icSettings};
-    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelShop, R.id.labelSettings};
-    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indShop, R.id.indSettings};
+    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabProfile, R.id.tabSettings};
+    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icProfileTab, R.id.icSettings};
+    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelProfile, R.id.labelSettings};
+    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indProfile, R.id.indSettings};
 
     private BottomIsland() {}
 
@@ -35,6 +35,7 @@ public final class BottomIsland {
         View root = a.findViewById(android.R.id.content);
         if (root != null) {
             applyBadges(root);
+            applyProfileIcon(root);
             applyDescriptions(a, root);
         }
     }
@@ -46,7 +47,7 @@ public final class BottomIsland {
         // Apply the selected icon pack to nav icons.
         setIcon(root, R.id.icWall, com.haligali.messenger.util.IconPack.navWall(a));
         setIcon(root, R.id.icChats, com.haligali.messenger.util.IconPack.navChats(a));
-        setIcon(root, R.id.icShopTab, com.haligali.messenger.util.IconPack.navShop(a));
+        applyProfileIcon(root);
         setIcon(root, R.id.icSettings, com.haligali.messenger.util.IconPack.navSettings(a));
         setIcon(root, R.id.back, com.haligali.messenger.util.IconPack.back(a));
 
@@ -58,7 +59,7 @@ public final class BottomIsland {
 
         set(root, R.id.tabWall, () -> open(a, WallActivity.class));
         set(root, R.id.tabChats, () -> open(a, ChatsActivity.class));
-        set(root, R.id.tabShop, () -> open(a, ShopsActivity.class));
+        set(root, R.id.tabProfile, () -> openProfile(a));
         set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class));
 
         applyBadges(root);
@@ -92,8 +93,14 @@ public final class BottomIsland {
 
             if (tab != null) tab.setSelected(selected);
             if (icon != null) {
-                icon.setColorFilter(selected ? active : idle, PorterDuff.Mode.SRC_IN);
-                icon.setAlpha(selected ? 1f : 0.8f);
+                // The profile tab can hold the user's photo: tinting it would paint over the face.
+                if (i == TAB_PROFILE && icon.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) {
+                    icon.clearColorFilter();
+                    icon.setAlpha(selected ? 1f : 0.9f);
+                } else {
+                    icon.setColorFilter(selected ? active : idle, PorterDuff.Mode.SRC_IN);
+                    icon.setAlpha(selected ? 1f : 0.8f);
+                }
             }
             if (label != null) {
                 label.setTextColor(selected ? active : idle);
@@ -137,12 +144,36 @@ public final class BottomIsland {
         }
         View m = root.findViewById(R.id.badgeChatsMention);
         if (m != null) m.setVisibility(anyMention && total > 0 ? View.VISIBLE : View.GONE);
+    }
 
-        int shopUnread = 0;
-        for (com.haligali.messenger.model.Conversation c : com.haligali.messenger.data.ChatStore.conversations()) {
-            if (c.isShop) shopUnread += com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
+    /**
+     * The profile tab shows the user's own photo when one is set, and a person
+     * icon otherwise. Called on attach and on every badge refresh (onResume), so
+     * a new photo picked in Settings appears as soon as the user comes back.
+     */
+    private static void applyProfileIcon(View root) {
+        View v = root.findViewById(R.id.icProfileTab);
+        if (!(v instanceof ImageView)) return;
+        ImageView icon = (ImageView) v;
+        android.graphics.Bitmap photo = com.haligali.messenger.util.ProfilePhoto.load(root.getContext());
+        if (photo != null) {
+            icon.setBackgroundResource(R.drawable.avatar_bg);
+            icon.setImageBitmap(photo);
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            icon.setClipToOutline(true);
+            icon.clearColorFilter();
+        } else {
+            icon.setBackground(null);
+            icon.setImageResource(com.haligali.messenger.util.IconPack.navProfile(root.getContext()));
         }
-        setBadge(root, R.id.badgeShop, shopUnread);
+    }
+
+    private static void openProfile(Activity a) {
+        String jid = com.haligali.messenger.XmppManager.get(a).ownBareJid();
+        Intent i = new Intent(a, ProfileActivity.class);
+        i.putExtra(ProfileActivity.EXTRA_JID, jid);
+        i.putExtra(ProfileActivity.EXTRA_TITLE, com.haligali.messenger.XmppManager.displayName(jid));
+        a.startActivity(i);
     }
 
     private static void setBadge(View root, int id, int count) {

@@ -3,6 +3,7 @@
     <string name="tab_wall">Стена</string>
     <string name="tab_chats">Чаты</string>
     <string name="tab_shop">Витрина</string>
+    <string name="tab_profile">Профиль</string>
     <string name="tab_settings">Настройки</string>
     <string name="tag_chat">чат</string>
     <string name="tag_shop">магазин</string>

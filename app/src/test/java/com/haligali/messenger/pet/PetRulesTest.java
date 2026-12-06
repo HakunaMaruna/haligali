@@ -112,8 +112,8 @@ public class PetRulesTest {
         File f = new File("src/main/res/layout/island.xml");
         assertTrue("island layout must exist", f.exists());
         String xml = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        for (String id : new String[]{"tabWall", "tabChats", "tabShop", "tabSettings",
-                "icWall", "icChats", "icShopTab", "icSettings", "badgeChats", "badgeShop"}) {
+        for (String id : new String[]{"tabWall", "tabChats", "tabProfile", "tabSettings",
+                "icWall", "icChats", "icProfileTab", "icSettings", "badgeChats"}) {
             assertTrue("menu id lost: " + id, xml.contains("@+id/" + id));
         }
         assertTrue("pet layer must be present", xml.contains("@+id/islandPet"));

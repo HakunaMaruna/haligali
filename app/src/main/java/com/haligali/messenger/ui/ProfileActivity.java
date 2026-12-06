@@ -1,6 +1,7 @@
 package com.haligali.messenger.ui;
 
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -28,11 +29,17 @@ public class ProfileActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.name)).setText(title);
         ((TextView) findViewById(R.id.jid)).setText(XmppManager.displayName(jid));
 
+        String own = XmppManager.get(this).ownBareJid();
+        boolean self = bare(own).equalsIgnoreCase(bare(jid));
+
         TextView avatar = findViewById(R.id.avatar);
         ImageView photo = findViewById(R.id.avatarPhoto);
         String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase();
         avatar.setText(letter);
-        android.graphics.Bitmap bmp = AvatarStore.load(this, jid);
+        // Your own profile shows the photo you picked in Settings, not a contact cache entry.
+        android.graphics.Bitmap bmp = self
+                ? com.haligali.messenger.util.ProfilePhoto.load(this)
+                : AvatarStore.load(this, jid);
         if (bmp != null) {
             photo.setImageBitmap(bmp);
             photo.setVisibility(android.view.View.VISIBLE);
@@ -64,13 +71,25 @@ public class ProfileActivity extends AppCompatActivity {
 
         String finalJid = jid;
         String finalTitle = title;
-        findViewById(R.id.openChat).setOnClickListener(v -> {
-            android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
-            i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
-            i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
-            startActivity(i);
-            finish();
-        });
+        View openChat = findViewById(R.id.openChat);
+        if (self) {
+            // A chat with yourself makes no sense; the profile tab is a read-only card for now.
+            openChat.setVisibility(View.GONE);
+        } else {
+            openChat.setOnClickListener(v -> {
+                android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
+                i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
+                startActivity(i);
+                finish();
+            });
+        }
+    }
+
+    private static String bare(String jid) {
+        if (jid == null) return "";
+        int slash = jid.indexOf('/');
+        return slash >= 0 ? jid.substring(0, slash) : jid;
     }
 
     private String statusLabel(String st) {

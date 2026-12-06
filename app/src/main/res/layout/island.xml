@@ -49,23 +49,18 @@
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/tabShop" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        <LinearLayout android:id="@+id/tabProfile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
             <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false">
-                <ImageView android:id="@+id/icShopTab" android:layout_width="24dp" android:layout_height="24dp"
-                    android:layout_gravity="center" android:src="@drawable/ic_shop" android:importantForAccessibility="no"/>
-                <TextView android:id="@+id/badgeShop" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_gravity="top|end" android:layout_marginStart="16dp" android:layout_marginTop="-4dp"
-                    android:minWidth="18dp" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp"
-                    android:paddingTop="1dp" android:paddingBottom="1dp"
-                    android:textColor="@color/hg_on_primary" android:textSize="9sp" android:textStyle="bold"
-                    android:background="@drawable/bg_unread_badge" android:visibility="gone"
+                <ImageView android:id="@+id/icProfileTab" android:layout_width="24dp" android:layout_height="24dp"
+                    android:layout_gravity="center" android:src="@drawable/ic_profile"
+                    android:scaleType="centerCrop" android:clipToOutline="true"
                     android:importantForAccessibility="no"/>
             </FrameLayout>
-            <TextView android:id="@+id/labelShop" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_shop" android:textSize="10sp" android:textColor="@color/text_secondary"
+            <TextView android:id="@+id/labelProfile" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_profile" android:textSize="10sp" android:textColor="@color/text_secondary"
                 android:importantForAccessibility="no"/>
-            <View android:id="@+id/indShop" android:layout_width="18dp" android:layout_height="3dp"
+            <View android:id="@+id/indProfile" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
 
