@@ -87,6 +87,7 @@ public final class ChatStore {
             for (Msg e : list) {
                 if (m.id.equals(e.id)) {
                     com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate id=" + m.id + " peer=" + m.peer);
+                    adoptServerTimestamp(list, e, m);
                     return false;
                 }
             }
@@ -108,6 +109,7 @@ public final class ChatStore {
                 // Keep the richer/non-archived copy's metadata.
                 if (e.archived && !m.archived) e.archived = false;
                 if ((e.id == null || e.id.isEmpty()) && m.id != null) e.id = m.id;
+                adoptServerTimestamp(list, e, m);
                 return false;
             }
             // Media: same URL is the same file message regardless of timestamp drift.
@@ -116,6 +118,7 @@ public final class ChatStore {
                         + " outgoing=" + m.outgoing);
                 if (e.archived && !m.archived) e.archived = false;
                 if ((e.id == null || e.id.isEmpty()) && m.id != null) e.id = m.id;
+                adoptServerTimestamp(list, e, m);
                 return false;
             }
         }
@@ -134,6 +137,55 @@ public final class ChatStore {
         dbInsert(m);
         notifyChanged();
         return true;
+    }
+
+    /**
+     * The live/local copy of a message is stamped with the device clock, which may
+     * differ from the server clock. When a MAM/offline copy with an authoritative
+     * server timestamp arrives for an already stored message, adopt it so the thread
+     * does not show old messages next to new ones.
+     */
+    private static void adoptServerTimestamp(List<Msg> list, Msg existing, Msg incoming) {
+        if (existing == null || incoming == null) return;
+        if (!incoming.authoritativeTimestamp || incoming.timestamp <= 0L) return;
+        if (Math.abs(existing.timestamp - incoming.timestamp) < 2000L) return;
+        com.haligali.messenger.util.DiagLog.i("STORE", "timestamp fix id=" + existing.id
+                + " peer=" + existing.peer + " " + existing.timestamp + " -> " + incoming.timestamp);
+        existing.timestamp = incoming.timestamp;
+        Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+        if (appCtx != null) {
+            try { AppDatabase.get(appCtx).messages().upsert(toEntity(existing)); } catch (Throwable ignored) {}
+        }
+        upsertConversationFor(existing.peer);
+        notifyChanged();
+    }
+
+    /**
+     * Adopt an authoritative server timestamp for an already stored message.
+     * Used when MAM re-reads the archive tail and hits a message that was stored
+     * earlier from live delivery or a local send.
+     *
+     * @return true when the stored timestamp was corrected.
+     */
+    public static synchronized boolean reconcileTimestamp(String peer, String msgId, long ts) {
+        if (peer == null || msgId == null || ts <= 0L) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        for (Msg m : list) {
+            if (!msgId.equals(m.id)) continue;
+            if (Math.abs(m.timestamp - ts) < 2000L) return false;
+            com.haligali.messenger.util.DiagLog.i("STORE", "timestamp fix id=" + msgId
+                    + " peer=" + peer + " " + m.timestamp + " -> " + ts);
+            m.timestamp = ts;
+            Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
+            if (appCtx != null) {
+                try { AppDatabase.get(appCtx).messages().upsert(toEntity(m)); } catch (Throwable ignored) {}
+            }
+            upsertConversationFor(peer);
+            notifyChanged();
+            return true;
+        }
+        return false;
     }
 
     public static synchronized void setOwnLocal(String local) {

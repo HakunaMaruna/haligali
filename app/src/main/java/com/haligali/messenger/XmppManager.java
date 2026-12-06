@@ -491,15 +491,26 @@ public class XmppManager {
                         }
                         mm.add(msg); ids.add(sid); tss.add(ts);
                     }
+                    // Remember which entries actually carried a server stamp: only those
+                    // may correct timestamps of already stored (device-clock) copies.
+                    boolean[] tsKnown = new boolean[tss.size()];
+                    for (int i = 0; i < tsKnown.length; i++) {
+                        Long t = tss.get(i);
+                        tsKnown[i] = t != null && t > 0L;
+                    }
+                    // Servers that omit <delay/> used to produce ts=0, which fell back to
+                    // the device clock and put old history next to fresh messages.
+                    long newestKnown = com.haligali.messenger.data.ArchiveTimestamps.fillUnknown(tss, cutoff);
+                    if (newestKnown > maxTs) maxTs = newestKnown;
                     Integer[] order = new Integer[mm.size()];
                     for (int i = 0; i < order.length; i++) order[i] = i;
                     java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
                     for (int idx : order) {
                         org.jivesoftware.smack.packet.Message msg = mm.get(idx);
                         long ts = tss.get(idx);
-                        if (ts > maxTs) maxTs = ts;
                         String sid = ids.get(idx);
-                        try { handleIncoming(msg, sid, ts, ts > 0L && ts <= cutoff); } catch (Throwable ignored) {}
+                        boolean archived = ts <= cutoff;
+                        try { handleIncoming(msg, sid, ts, archived, tsKnown[idx]); } catch (Throwable ignored) {}
                     }
                 }
                 if (maxTs > prefs.getLong("mam_since", 0L)) {
@@ -592,19 +603,27 @@ public class XmppManager {
             String peer = outgoing ? toBare : fromBare;
             if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
             Msg msgObj = new Msg(peer, outgoing, body, true);
+            boolean timestampKnown = false;
             try {
                 if (stanza instanceof org.jivesoftware.smack.packet.Message) {
                     org.jivesoftware.smack.packet.Message sm = (org.jivesoftware.smack.packet.Message) stanza;
                     String sid = sm.getStanzaId();
                     if (sid != null && !sid.isEmpty()) msgObj.id = sid;
                     org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(sm);
-                    if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
+                    if (di != null && di.getStamp() != null) {
+                        msgObj.timestamp = di.getStamp().getTime();
+                        msgObj.authoritativeTimestamp = true;
+                        timestampKnown = true;
+                    }
                     // XEP-0461 reply + HG preview fallback
                     applyReplyMetadata(sm, msgObj, peer);
                 }
             } catch (Throwable ignored) {}
             if (msgObj.id != null && !msgObj.id.isEmpty()
                     && com.haligali.messenger.data.ChatStore.hasMessage(peer, msgObj.id)) {
+                if (timestampKnown) {
+                    com.haligali.messenger.data.ChatStore.reconcileTimestamp(peer, msgObj.id, msgObj.timestamp);
+                }
                 com.haligali.messenger.util.DiagLog.i("OMEMO", "skip already-stored id=" + msgObj.id + " peer=" + peer);
                 return;
             }
@@ -1328,15 +1347,20 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
-    private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false); }
+    private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false, false); }
 
-    private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L, false); }
+    private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L, false, false); }
 
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride) {
-        handleIncoming(stanza, stableId, timestampOverride, false);
+        handleIncoming(stanza, stableId, timestampOverride, false, timestampOverride > 0L);
     }
 
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride, boolean archived) {
+        handleIncoming(stanza, stableId, timestampOverride, archived, timestampOverride > 0L);
+    }
+
+    private void handleIncoming(Stanza stanza, String stableId, long timestampOverride,
+                                boolean archived, boolean timestampKnown) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
@@ -1451,19 +1475,29 @@ public class XmppManager {
                 + " id=" + resolvedId);
         // Early dedupe for MAM re-sync: avoid re-decrypt/re-download side effects.
         if (resolvedId != null && !resolvedId.isEmpty() && com.haligali.messenger.data.ChatStore.hasMessage(peer, resolvedId)) {
+            // The stored copy was created from the device clock (live delivery or a
+            // local send). If the archive knows the real server time, adopt it so
+            // the message moves to its correct place in the thread.
+            if (timestampKnown && timestampOverride > 0L) {
+                com.haligali.messenger.data.ChatStore.reconcileTimestamp(peer, resolvedId, timestampOverride);
+            }
             com.haligali.messenger.util.DiagLog.i("RECV", "skip already-stored id=" + resolvedId + " peer=" + peer);
             return;
         }
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
         msgObj.archived = archived;
+        msgObj.authoritativeTimestamp = timestampKnown && timestampOverride > 0L;
         if (stableId != null && !stableId.isEmpty()) msgObj.id = stableId;
         else if (m.getStanzaId() != null && !m.getStanzaId().isEmpty()) msgObj.id = m.getStanzaId();
         if (timestampOverride > 0L) msgObj.timestamp = timestampOverride;
         // keep original timestamp if present
         try {
             org.jivesoftware.smackx.delay.packet.DelayInformation di = org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
-            if (di != null && di.getStamp() != null) msgObj.timestamp = di.getStamp().getTime();
+            if (di != null && di.getStamp() != null) {
+                msgObj.timestamp = di.getStamp().getTime();
+                msgObj.authoritativeTimestamp = true;
+            }
         } catch (Throwable ignored) {}
         // XEP-0461 reply + HG preview fallback
         applyReplyMetadata(m, msgObj, peer);
