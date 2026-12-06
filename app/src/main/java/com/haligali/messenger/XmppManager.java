@@ -855,7 +855,7 @@ public class XmppManager {
                     outOmemo.id = stanzaId;
                     outOmemo.status = 0;
                     if (replyToId != null) { outOmemo.replyToId = replyToId; outOmemo.replyPreview = replyPreview; }
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, replyPreview)) {
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, xmlSafe(replyPreview))) {
                         com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
                         return true;
@@ -910,7 +910,8 @@ public class XmppManager {
                         org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
                                 org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
                                         .addAttribute("id", replyToId);
-                        if (replyPreview != null && !replyPreview.isEmpty()) b.addAttribute("preview", replyPreview);
+                        String safePreview = xmlSafe(replyPreview);
+                        if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
                         msg.addExtension(b.build());
                     } catch (Throwable ignored) {}
                 }
@@ -1459,14 +1460,14 @@ public class XmppManager {
                 } else if (hgPreview != null && !hgPreview.trim().isEmpty()) {
                     msgObj.replyPreview = normalizeIncomingReplyPreview(hgPreview, msgObj.outgoing, peer);
                 } else {
-                    msgObj.replyPreview = "Ответ\u001FСообщение";
+                    msgObj.replyPreview = "Ответ\u241FСообщение";
                 }
             }
         } catch (Throwable ignored) {}
     }
 
     private String buildReplyPreview(Msg ref, String peer) {
-        if (ref == null) return "Ответ\u001FСообщение";
+        if (ref == null) return "Ответ\u241FСообщение";
         String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
         String text;
         if (ref.deletedForAll) {
@@ -1486,13 +1487,14 @@ public class XmppManager {
             text = "Сообщение";
         }
         if (text.length() > 180) text = text.substring(0, 180) + "…";
-        return author + "\u001F" + text;
+        return author + "\u241F" + text;
     }
 
     private String normalizeIncomingReplyPreview(String raw, boolean outgoingMsg, String peer) {
-        if (raw == null) return "Ответ\u001FСообщение";
-        int sep = raw.indexOf('\u001F');
-        if (sep < 0) return "Ответ\u001F" + raw;
+        if (raw == null) return "Ответ\u241FСообщение";
+        int sep = raw.indexOf('\u241F');
+        if (sep < 0) sep = raw.indexOf('\u001F');
+        if (sep < 0) return "Ответ\u241F" + xmlSafe(raw);
         String author = raw.substring(0, sep);
         String text = raw.substring(sep + 1);
         // Sender encoded from its own perspective: "Вы" means "original was mine".
@@ -1503,7 +1505,20 @@ public class XmppManager {
         // For outgoing synced copy (rare), keep as-is.
         if (author == null || author.trim().isEmpty()) author = "Ответ";
         if (text == null || text.trim().isEmpty()) text = "Сообщение";
-        return author + "\u001F" + text;
+        return xmlSafe(author) + "\u241F" + xmlSafe(text);
+    }
+
+    /** Remove characters that XML 1.0 cannot carry in an attribute (control chars). */
+    private static String xmlSafe(String s) {
+        if (s == null || s.isEmpty()) return "";
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '\t' || ch == '\n' || ch == '\r') { out.append(' '); continue; }
+            if (ch < 0x20) continue;
+            out.append(ch);
+        }
+        return out.toString().trim();
     }
 
     private static String bare(String jid) {

@@ -186,7 +186,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             String author = null;
             String preview = m.replyPreview;
             if (preview != null) {
-                int sep = preview.indexOf('\u001F');
+                int sep = preview.indexOf('\u241F');
+                if (sep < 0) sep = preview.indexOf('\u001F');
                 if (sep >= 0) {
                     author = preview.substring(0, sep);
                     preview = preview.substring(sep + 1);

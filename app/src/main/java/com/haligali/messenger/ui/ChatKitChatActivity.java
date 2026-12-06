@@ -172,7 +172,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     setReply(m);
                 }
             }
-            @Override public float getSwipeThreshold(RecyclerView.ViewHolder viewHolder) { return 0.25f; }
+            @Override public void onChildDraw(android.graphics.Canvas c, RecyclerView recyclerView,
+                                              RecyclerView.ViewHolder viewHolder, float dX, float dY,
+                                              int actionState, boolean isCurrentlyActive) {
+                // Let the bubble follow the finger, but never travel more than half of the row.
+                float max = viewHolder.itemView.getWidth() * 0.5f;
+                if (dX > max) dX = max;
+                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+            }
+            @Override public float getSwipeThreshold(RecyclerView.ViewHolder viewHolder) { return 0.12f; }
         }).attachToRecyclerView(list);
 
         input = findViewById(R.id.input);
@@ -242,7 +250,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         input.setText("");
         final String msgText = text;
         final String replyId = replyTarget != null ? replyTarget.id : null;
-        final String replyPrev = replyTarget != null ? (replyAuthor(replyTarget) + "\u001F" + msgPreview(replyTarget)) : null;
+        final String replyPrev = replyTarget != null ? (replyAuthor(replyTarget) + "\u241F" + msgPreview(replyTarget)) : null;
         clearReply();
         new Thread(() -> {
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
