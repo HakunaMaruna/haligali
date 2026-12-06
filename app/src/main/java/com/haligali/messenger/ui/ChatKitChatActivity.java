@@ -398,7 +398,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 long dur = 0;
                 String sendKind = kind;
                 if (MediaStore.KIND_IMAGE.equals(kind) && !asFile) {
-                    sendUri = MediaStore.compressImage(this, uri, 1600, 82);
+                    // Prefer a compressed copy, but never let compression break sending:
+                    // fall back to the original picked/camera photo if compression fails
+                    // or the compressed temp file is not readable.
+                    Uri compressed = null;
+                    try { compressed = MediaStore.compressImage(this, uri, 1600, 82); } catch (Throwable ignored) {}
+                    if (compressed != null && readable(compressed)) sendUri = compressed;
+                    else sendUri = uri;
                 } else if (asFile) {
                     sendKind = MediaStore.KIND_FILE;
                 } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
@@ -412,6 +418,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
             }
         }, "send-media").start();
+    }
+
+    private boolean readable(Uri u) {
+        if (u == null) return false;
+        try {
+            android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(u, "r");
+            if (afd == null) return false;
+            try { afd.close(); } catch (Throwable ignored) {}
+            return true;
+        } catch (Throwable t) { return false; }
     }
 
     private long readDurationMs(Uri uri) {
