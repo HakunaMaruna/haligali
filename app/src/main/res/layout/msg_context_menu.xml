@@ -3,21 +3,6 @@
     android:layout_width="280dp" android:layout_height="wrap_content"
     android:orientation="vertical" android:background="@drawable/island_bg"
     android:padding="8dp" android:elevation="12dp">
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="12dp">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:text="@string/menu_actions"
-            android:textColor="@color/text_secondary" android:textSize="12sp"
-            android:textStyle="bold" android:textAllCaps="true"/>
-        <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
-            android:layout_height="36dp" android:src="@drawable/ic_close"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp" android:scaleType="centerInside"
-            android:contentDescription="@string/close"/>
-    </LinearLayout>
-
 <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
@@ -88,7 +73,7 @@
     <LinearLayout android:id="@+id/actionJumpFirst" android:layout_width="match_parent"
         android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_jump_first"/>
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_back"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="Перейти к первому сообщению"
             android:textColor="@color/hg_primary_text" android:textSize="15sp"/>

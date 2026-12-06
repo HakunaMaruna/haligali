@@ -660,8 +660,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 .setCancelable(false)
                 .create();
         if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        View dlClose = v.findViewById(R.id.menuClose);
-        if (dlClose != null) dlClose.setOnClickListener(x -> dlg.dismiss());
         final boolean[] backgrounded = {false};
         bgBtn.setOnClickListener(x -> {
             backgrounded[0] = true;
