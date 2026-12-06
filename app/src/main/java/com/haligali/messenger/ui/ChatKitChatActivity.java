@@ -156,6 +156,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         com.haligali.messenger.data.ChatStore.init(this);
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onCreate peer="
+                + getIntent().getStringExtra(EXTRA_PEER)
+                + " title=" + getIntent().getStringExtra(EXTRA_TITLE));
         setContentView(R.layout.chatkit_activity_chat);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
         try {

@@ -49,6 +49,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         com.haligali.messenger.data.ChatStore.init(this);
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatsActivity onCreate");
         setContentView(R.layout.activity_chats);
 
         // Keep the XMPP connection alive in the background so notifications
@@ -70,6 +71,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         list.setOnItemClickListener((parent, view, position, id) -> {
             Conversation c = adapter.getItem(position);
             if (c == null) return;
+            com.haligali.messenger.util.DiagLog.i("NAV", "row click pos=" + position
+                    + " peer=" + c.peer + " target=" + chatActivityClass().getSimpleName());
             Intent i = new Intent(this, chatActivityClass());
             i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
             i.putExtra(ChatActivity.EXTRA_TITLE, c.title);

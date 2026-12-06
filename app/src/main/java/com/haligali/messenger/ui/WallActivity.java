@@ -34,6 +34,7 @@ public class WallActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.haligali.messenger.util.DiagLog.i("NAV", "WallActivity onCreate");
         setContentView(R.layout.activity_wall);
 
         ListView list = findViewById(R.id.list);
