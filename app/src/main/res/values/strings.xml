@@ -357,6 +357,14 @@
     <string name="menu_notify_off">Выключить уведомления</string>
     <string name="menu_notify_timed">Выключить на время</string>
     <string name="menu_settings">Настройки</string>
+    <string name="muted_chat">Без звука</string>
+    <string name="clear_history_confirm">Удалить все сообщения в этом чате? Сам чат останется в списке.</string>
+    <string name="delete_chat_confirm">Удалить чат и все его сообщения с этого устройства?</string>
+    <string name="search_in_chat_hint">Поиск по сообщениям</string>
+    <string name="search_no_results">Ничего не найдено</string>
+    <string name="search_results_count">Совпадений: %1$d</string>
+    <string name="jump_to_latest">К последнему сообщению</string>
+    <string name="favorite_message">Избранное сообщение</string>
     <string name="notify_channel_messages_silent">Сообщения без звука</string>
     <string name="notify_channel_desc_silent">Чаты, у которых выключен звук: только значок, без звука и вибрации</string>
 </resources>

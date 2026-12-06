@@ -113,6 +113,19 @@ public final class ChatFolders {
     }
 
     public static boolean isFavorite(Context ctx, String msgId) { return setContains(ctx, K_FAVORITES, msgId); }
+
+    /** Ids of all messages marked as favorite (newest first is up to the caller). */
+    public static List<String> favoriteIds(Context ctx) {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(ctx).getString(K_FAVORITES, "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                String s = a.optString(i, "");
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
+        } catch (Throwable ignored) {}
+        return out;
+    }
     public static void toggleFavorite(Context ctx, String msgId) {
         setToggle(ctx, K_FAVORITES, msgId, !isFavorite(ctx, msgId));
     }

@@ -609,6 +609,20 @@ public final class ChatStore {
         notifyChanged();
     }
 
+    /** Remove every message of a chat but keep the conversation itself in the list. */
+    public static synchronized void clearMessages(String peer) {
+        if (peer == null) return;
+        List<Msg> list = threads.get(peer);
+        if (list != null) list.clear();
+        if (appCtx != null) {
+            try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
+        }
+        unread.put(peer, 0);
+        mentions.put(peer, false);
+        upsertConversationFor(peer);
+        notifyChanged();
+    }
+
     public static synchronized Msg getMessage(String peer, String msgId) {
         List<Msg> list = threads.get(peer);
         if (list == null || msgId == null) return null;

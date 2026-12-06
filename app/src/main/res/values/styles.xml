@@ -64,6 +64,10 @@
         <item name="android:windowBackground">@color/hg_bg</item>
         <item name="android:statusBarColor">@color/hg_bg</item>
         <item name="android:navigationBarColor">@color/hg_bg</item>
+        <!-- Light theme: dark status/navigation icons, otherwise they were invisible
+             on the near-white header of the chat screen. -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:textColorPrimary">@color/hg_text</item>
         <item name="android:textColorSecondary">@color/hg_text_2</item>
         <item name="android:textColorHint">@color/hg_text_3</item>
