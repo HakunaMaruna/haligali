@@ -82,10 +82,31 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     public void pulse(Msg m) { pulseId = (m == null ? null : m.id); notifyDataSetChanged(); }
 
     public void setItems(List<Msg> msgs) {
+        final java.util.List<Msg> old = new java.util.ArrayList<>(items);
+        final java.util.List<Msg> next = msgs != null ? new java.util.ArrayList<>(msgs) : new java.util.ArrayList<Msg>();
         items.clear();
-        if (msgs != null) items.addAll(msgs);
-        notifyDataSetChanged();
+        items.addAll(next);
+        // Diff instead of full rebuild to avoid scroll jumps / history reload flicker.
+        androidx.recyclerview.widget.DiffUtil.DiffResult diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+            @Override public int getOldListSize() { return old.size(); }
+            @Override public int getNewListSize() { return next.size(); }
+            @Override public boolean areItemsTheSame(int o, int n) {
+                Msg a = old.get(o), b = next.get(n);
+                return a != null && b != null && a.id != null && a.id.equals(b.id);
+            }
+            @Override public boolean areContentsTheSame(int o, int n) { return sameMsg(old.get(o), next.get(n)); }
+        });
+        diff.dispatchUpdatesTo(this);
     }
+
+    private static boolean sameMsg(Msg a, Msg b) {
+        if (a == b) return true; if (a == null || b == null) return false;
+        return a.timestamp == b.timestamp && a.status == b.status && a.liked == b.liked && a.uploading == b.uploading
+                && a.uploadProgress == b.uploadProgress && eq(a.text, b.text) && eq(a.mediaLocalPath, b.mediaLocalPath)
+                && eq(a.mediaUrl, b.mediaUrl) && eq(a.imageUri, b.imageUri) && a.edited == b.edited && a.deletedForAll == b.deletedForAll;
+    }
+
+    private static boolean eq(Object a, Object b) { return a == null ? b == null : a.equals(b); }
 
     public int indexOfId(String id) {
         if (id == null) return -1;
