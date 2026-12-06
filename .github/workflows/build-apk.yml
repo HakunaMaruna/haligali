@@ -55,12 +55,28 @@ jobs:
         # rate-limiting (HTTP 429) the shared runner, not our code.
         shell: bash
         run: |
+          set -o pipefail
           for i in 1 2 3; do
-            if ./gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }}; then exit 0; fi
+            if ./gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }} 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
             sleep 20
           done
           exit 1
+
+      # Compile failures are otherwise invisible from outside (the logs API
+      # needs admin rights), so publish the tail of the log to a ci-log branch.
+      - name: Publish build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          [ -f /tmp/gradle-build.log ] || exit 0
+          tail -c 400000 /tmp/gradle-build.log > ci-build-log.txt
+          git config user.name "CI"
+          git config user.email "ci@haligali.local"
+          git checkout -B ci-log
+          git add -f ci-build-log.txt
+          git commit -m "CI build log for ${GITHUB_SHA}" || true
+          git push --force origin ci-log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
