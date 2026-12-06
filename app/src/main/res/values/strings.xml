@@ -327,4 +327,44 @@
     <string name="pet_days">%1$d дн.</string>
     <string name="pet_a11y_state">%1$s, %2$s, %3$s. Сытость %4$d, настроение %5$d, энергия %6$d</string>
     <string name="pet_a11y_none">Питомец на островке</string>
+
+    <!-- chat header / menu / modals -->
+    <string name="close">Закрыть</string>
+    <string name="jump_to_unread">К первому непрочитанному</string>
+    <string name="mute_chat">Выключить звук</string>
+    <string name="unmute_chat">Включить звук</string>
+    <string name="chat_muted">Уведомления без звука</string>
+    <string name="chat_unmuted">Звук уведомлений включён</string>
+    <string name="menu_actions">Действия</string>
+    <string name="chat_menu_title">Чат</string>
+    <string name="new_chat_menu_title">Создать</string>
+    <string name="menu_section_navigation">Переход</string>
+    <string name="menu_section_calls">Звонки</string>
+    <string name="menu_section_actions">Действия</string>
+    <string name="menu_section_notifications">Уведомления</string>
+    <string name="menu_section_more">Ещё</string>
+    <string name="menu_section_danger">Очистка</string>
+    <string name="menu_jump_first">К первому сообщению</string>
+    <string name="menu_history">История чата</string>
+    <string name="menu_call">Позвонить</string>
+    <string name="menu_video_call">Видеозвонок</string>
+    <string name="menu_search">Поиск</string>
+    <string name="menu_wallpaper">Изменить обои</string>
+    <string name="menu_clear_history">Очистить историю</string>
+    <string name="menu_delete_chat">Удалить чат</string>
+    <string name="menu_notifications">Настройки уведомлений</string>
+    <string name="menu_back">Назад</string>
+    <string name="menu_notify_off">Выключить уведомления</string>
+    <string name="menu_notify_timed">Выключить на время</string>
+    <string name="menu_settings">Настройки</string>
+    <string name="muted_chat">Без звука</string>
+    <string name="clear_history_confirm">Удалить все сообщения в этом чате? Сам чат останется в списке.</string>
+    <string name="delete_chat_confirm">Удалить чат и все его сообщения с этого устройства?</string>
+    <string name="search_in_chat_hint">Поиск по сообщениям</string>
+    <string name="search_no_results">Ничего не найдено</string>
+    <string name="search_results_count">Совпадений: %1$d</string>
+    <string name="jump_to_latest">К последнему сообщению</string>
+    <string name="favorite_message">Избранное сообщение</string>
+    <string name="notify_channel_messages_silent">Сообщения без звука</string>
+    <string name="notify_channel_desc_silent">Чаты, у которых выключен звук: только значок, без звука и вибрации</string>
 </resources>

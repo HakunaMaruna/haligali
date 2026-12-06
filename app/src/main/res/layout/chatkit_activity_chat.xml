@@ -17,10 +17,12 @@
             android:background="?attr/selectableItemBackgroundBorderless">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:orientation="vertical">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                <!-- wrap_content so the presence dot sits right after the name instead of
+                     being pushed to the far end by a weight-1 title -->
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:textAppearance="@style/TextAppearance.HG.H2"
+                    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.HG.H2"
                         android:textColor="@color/text_primary"
                         android:singleLine="true" android:ellipsize="end"/>
                     <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
@@ -33,6 +35,13 @@
                     android:text=""/>
             </LinearLayout>
         </LinearLayout>
+
+        <ImageButton android:id="@+id/unreadJump" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_unread" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="10dp" android:scaleType="centerInside"
+            android:contentDescription="@string/jump_to_unread"
+            android:visibility="gone"/>
 
         <TextView android:id="@+id/chatMenu" android:layout_width="@dimen/hg_touch_target"
             android:layout_height="@dimen/hg_touch_target" android:gravity="center"
@@ -86,15 +95,42 @@
             android:contentDescription="@string/msg_unpin" android:padding="8dp"/>
     </LinearLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/messagesList"
-        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:background="@color/screen_bg"
-        android:clipToPadding="false"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/messagesList"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@color/screen_bg"
+            android:clipToPadding="false"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"/>
+
+        <!-- Appears only while reading old messages; one tap returns to the newest. -->
+        <ImageButton android:id="@+id/jumpBottom"
+            android:layout_width="40dp" android:layout_height="40dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="10dp" android:layout_marginBottom="10dp"
+            android:src="@drawable/ic_arrow_down"
+            android:background="@drawable/bg_mute_button"
+            android:padding="10dp" android:scaleType="centerInside"
+            android:elevation="4dp"
+            android:visibility="gone"
+            android:contentDescription="@string/jump_to_latest"/>
+
+        <!-- Floating per-chat mute toggle pinned to the right edge, mid-dialog. -->
+        <ImageButton android:id="@+id/mute"
+            android:layout_width="38dp" android:layout_height="38dp"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="4dp"
+            android:src="@drawable/ic_volume_on"
+            android:background="@drawable/bg_mute_button"
+            android:padding="9dp" android:scaleType="centerInside"
+            android:elevation="4dp"
+            android:contentDescription="@string/mute_chat"/>
+    </FrameLayout>
 
     <include layout="@layout/composer_bar"/>
 </LinearLayout>

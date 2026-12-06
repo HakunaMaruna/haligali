@@ -85,9 +85,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         View addFolder = findViewById(R.id.btnAddFolder);
         if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
         View fav = findViewById(R.id.btnFavorites);
-        if (fav != null) fav.setOnClickListener(v -> {
-            Toast.makeText(this, R.string.favorites_empty, Toast.LENGTH_SHORT).show();
-        });
+        if (fav != null) fav.setOnClickListener(v -> showFavorites());
         View dl = findViewById(R.id.btnDownloads);
         if (dl != null) dl.setOnClickListener(v -> openDownloads());
 
@@ -166,6 +164,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         // anchor under the tapped row
         anchor.post(() -> popup.showAsDropDown(anchor, dp(24), -anchor.getHeight() + dp(8)));
 
@@ -204,6 +203,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.folder_pick);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         for (int i = 0; i < folders.size(); i++) {
@@ -243,6 +243,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setFocusable(true);
         popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.dialogTitle)).setText(R.string.folder_new);
         final EditText input = menu.findViewById(R.id.inputName);
         input.setHint(R.string.folder_name_hint);
@@ -273,6 +274,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.confirmTitle)).setText(R.string.chat_delete);
         ((TextView) menu.findViewById(R.id.confirmText)).setText(c.title == null ? c.peer : c.title);
         ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.chat_delete);
@@ -288,6 +290,71 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         anchor.post(() -> popup.showAtLocation(anchor, android.view.Gravity.CENTER, 0, 0));
     }
 
+    /** Star action in the header: list every message marked "В избранное". */
+    private void showFavorites() {
+        java.util.List<String> ids = com.haligali.messenger.util.ChatFolders.favoriteIds(this);
+        final java.util.ArrayList<com.haligali.messenger.model.Msg> msgs = new java.util.ArrayList<>();
+        final java.util.ArrayList<String> peers = new java.util.ArrayList<>();
+        if (!ids.isEmpty()) {
+            for (Conversation c : ChatStore.conversations()) {
+                for (String id : ids) {
+                    com.haligali.messenger.model.Msg m = ChatStore.getMessage(c.peer, id);
+                    if (m != null) { msgs.add(m); peers.add(c.peer); }
+                }
+            }
+        }
+        // newest first
+        java.util.ArrayList<Integer> order = new java.util.ArrayList<>();
+        for (int i = 0; i < msgs.size(); i++) order.add(i);
+        java.util.Collections.sort(order, (a, b) -> Long.compare(msgs.get(b).timestamp, msgs.get(a).timestamp));
+
+        if (msgs.isEmpty()) {
+            Toast.makeText(this, R.string.favorites_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.favorites_title);
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        for (int i : order) {
+            final com.haligali.messenger.model.Msg m = msgs.get(i);
+            final String p = peers.get(i);
+            TextView row = new TextView(this);
+            row.setText(msgPreview(m));
+            row.setTextSize(15f);
+            row.setTextColor(getResources().getColor(R.color.text_primary));
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setMaxLines(2);
+            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                Conversation c = null;
+                for (Conversation cc : ChatStore.conversations()) if (cc.peer != null && cc.peer.equals(p)) { c = cc; break; }
+                Intent i2 = new Intent(this, chatActivityClass());
+                i2.putExtra(ChatActivity.EXTRA_PEER, p);
+                i2.putExtra(ChatActivity.EXTRA_TITLE, c != null ? c.title : p);
+                startActivity(i2);
+            });
+            items.addView(row);
+        }
+        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
+    }
+
+    private String msgPreview(com.haligali.messenger.model.Msg m) {
+        if (m == null) return "";
+        String text = m.text == null ? "" : m.text.replace('\n', ' ').trim();
+        if (!text.isEmpty()) return text;
+        if (m.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(m);
+        return getString(R.string.favorite_message);
+    }
+
     private void openDownloads() {
         try {
             View v = getLayoutInflater().inflate(R.layout.dialog_downloads, null, false);
@@ -295,6 +362,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .setView(v)
                     .create();
             if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            android.view.View dlClose = v.findViewById(R.id.menuClose);
+            if (dlClose != null) dlClose.setOnClickListener(x -> dlg.dismiss());
 
             v.findViewById(R.id.dlInternal).setOnClickListener(x -> {
                 dlg.dismiss();
@@ -400,6 +469,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             popup.setOutsideTouchable(true);
             popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
             menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
                 popup.dismiss();
                 showNewChatDialog();
@@ -440,6 +510,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setFocusable(true);
         popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         final EditText input = menu.findViewById(R.id.inputJid);
         menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
         menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
@@ -580,6 +651,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
             View statusDot = convertView.findViewById(R.id.statusDot);
+            ImageView muteIcon = convertView.findViewById(R.id.muteIcon);
+            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(getContext(), c.peer);
+            if (muteIcon != null) muteIcon.setVisibility(muted ? View.VISIBLE : View.GONE);
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
@@ -595,6 +669,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
             String previewText = c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' ');
+            boolean typing = com.haligali.messenger.data.ChatStore.isTyping(c.peer);
+            if (typing) previewText = getString(R.string.chat_typing_subtitle);
             String timeText = formatListTime(c.lastTimestamp);
             title.setText(titleText);
             preview.setText(previewText);
@@ -623,7 +699,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (!previewText.isEmpty()) cd.append(", ").append(previewText);
             if (!timeText.isEmpty()) cd.append(", ").append(timeText);
             if (unread > 0) cd.append(", ").append(getString(R.string.unread_count, unread));
+            if (typing) cd.append(", ").append(getString(R.string.chat_typing_subtitle));
             if (c.encrypted) cd.append(", ").append(getString(R.string.encrypted_lock));
+            if (muted) cd.append(", ").append(getString(R.string.muted_chat));
             convertView.setContentDescription(cd.toString());
             return convertView;
         }

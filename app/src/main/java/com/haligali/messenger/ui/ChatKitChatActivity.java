@@ -16,6 +16,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -53,6 +54,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
+    private ImageButton muteButton;
+    private ImageButton jumpBottom;
+    /** Unread count captured on resume, before the chat is marked read. */
+    private int pendingUnread = 0;
     private long lastComposingSent = 0;
     private View recordingBar;
     private View recordLockHint;
@@ -170,6 +175,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         });
         View chatMenu = findViewById(R.id.chatMenu);
         if (chatMenu != null) chatMenu.setOnClickListener(v -> showChatMenu(v));
+        View unreadJump = findViewById(R.id.unreadJump);
+        if (unreadJump != null) unreadJump.setOnClickListener(v -> jumpToFirstUnread());
         View selDelete = findViewById(R.id.selDelete);
         if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
         View selForward = findViewById(R.id.selForward);
@@ -189,6 +196,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         list.setAdapter(adapter);
+
+        muteButton = findViewById(R.id.mute);
+        if (muteButton != null) {
+            muteButton.setOnClickListener(v -> toggleMute());
+            updateMuteIcon();
+        }
+        jumpBottom = findViewById(R.id.jumpBottom);
+        if (jumpBottom != null) jumpBottom.setOnClickListener(v -> scrollToBottom());
+        list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView rv, int dx, int dy) { updateJumpBottom(); }
+        });
 
         // Swipe right to reply (XEP-0461-style local quote)
         new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(0, androidx.recyclerview.widget.ItemTouchHelper.RIGHT) {
@@ -316,6 +334,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         menu.findViewById(R.id.actPhoto).setOnClickListener(v -> { popup.dismiss(); pickImages.launch("image/*"); });
         menu.findViewById(R.id.actCamera).setOnClickListener(v -> { popup.dismiss(); launchCamera(); });
         menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
@@ -349,6 +368,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
                 popup.setOutsideTouchable(true);
                 popup.setElevation(dp(8));
+                PopupKit.close(menu, popup::dismiss);
                 menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
                 menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
                 popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
@@ -384,6 +404,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 .create();
         if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         v.findViewById(R.id.captionCancel).setOnClickListener(x -> { dlg.dismiss(); });
+        android.view.View captionClose = v.findViewById(R.id.menuClose);
+        if (captionClose != null) captionClose.setOnClickListener(x -> dlg.dismiss());
         v.findViewById(R.id.captionSend).setOnClickListener(x -> {
             String text = cap.getText().toString().trim();
             dlg.dismiss();
@@ -474,6 +496,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
         View save = menu.findViewById(R.id.actionSave);
@@ -584,6 +607,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         View delAll = menu.findViewById(R.id.actionDeleteAll);
         if (delAll != null) delAll.setVisibility(msg.outgoing ? View.VISIBLE : View.GONE);
         menu.findViewById(R.id.actionDeleteLocal).setOnClickListener(v -> {
@@ -618,6 +642,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.msg_forward_pick);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         for (com.haligali.messenger.model.Conversation c : targets) {
@@ -712,6 +737,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.emoji);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
@@ -963,12 +989,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         boolean on = count > 0;
         if (actions != null) actions.setVisibility(on ? View.VISIBLE : View.GONE);
         if (statusDot != null) statusDot.setVisibility(on ? View.GONE : View.VISIBLE);
+        // The chat menu and "jump to unread" only make sense outside multi-select.
+        View menuButton = findViewById(R.id.chatMenu);
+        if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
         if (on) {
+            View jump = findViewById(R.id.unreadJump);
+            if (jump != null) jump.setVisibility(View.GONE);
             if (title != null) title.setText(String.valueOf(count));
             if (sub != null) sub.setText(getString(R.string.selected_count));
         } else {
             if (title != null) title.setText(titleBase);
             bindHeaderStatus();
+            updateUnreadJump();
         }
     }
 
@@ -1134,6 +1166,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // onResume — that used to re-add old messages and bury new ones.
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
         ChatStore.setActivePeer(peer);
+        // Capture the unread count before markRead() resets it: the header button
+        // "к первому непрочитанному" needs to know how many messages were unread.
+        pendingUnread = ChatStore.unreadCount(peer);
         ChatStore.markRead(peer);
         com.haligali.messenger.util.Notifier.clear(this, peer);
         // Remove tombstones left from previous session / older than grace period.
@@ -1199,6 +1234,36 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         updateTypingTitle();
         refreshPinnedBar();
+        updateUnreadJump();
+        updateJumpBottom();
+    }
+
+    /** Index of the first message that was unread when the chat was opened, -1 if none. */
+    private int firstUnreadIndex() {
+        if (pendingUnread <= 0) return -1;
+        int total = adapter == null ? 0 : adapter.getItemCount();
+        if (total <= 0) return -1;
+        return Math.max(0, total - Math.min(pendingUnread, total));
+    }
+
+    private void updateUnreadJump() {
+        View jump = findViewById(R.id.unreadJump);
+        if (jump == null) return;
+        jump.setVisibility(firstUnreadIndex() >= 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void toggleMute() {
+        boolean muted = com.haligali.messenger.util.MuteStore.toggle(this, peer);
+        updateMuteIcon();
+        Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateMuteIcon() {
+        if (muteButton == null) return;
+        boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+        muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
+        muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
+        muteButton.setAlpha(muted ? 0.6f : 1f);
     }
 
     private void onQuickLike(Msg msg) {
@@ -1241,24 +1306,59 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         TextView title = menu.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(titleBase != null ? titleBase : "Меню");
+        if (title != null) title.setText(titleBase != null ? titleBase : getString(R.string.chat_menu_title));
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         if (items != null) {
             items.removeAllViews();
-            items.addView(chatMenuItem("Перейти к первому сообщению", v -> { popup.dismiss(); jumpToFirstMessage(); }));
-            items.addView(chatMenuItem("К первому непрочитанному", v -> { popup.dismiss(); jumpToFirstUnread(); }));
-            items.addView(chatMenuItem("История чата", v -> { popup.dismiss(); showChatHistory(); }));
-            // Notifications subcategory
-            items.addView(chatMenuItem("🔔 Уведомления", v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
-            items.addView(chatMenuItem("📞 Позвонить", v -> { popup.dismiss(); Toast.makeText(this, "Позвонить: голосовой звонок скоро", Toast.LENGTH_SHORT).show(); }));
-            items.addView(chatMenuItem("🎥 Видеозвонок", v -> { popup.dismiss(); Toast.makeText(this, "Видеозвонок: скоро", Toast.LENGTH_SHORT).show(); }));
-            items.addView(chatMenuItem("🔍 Поиск", v -> { popup.dismiss(); showSearchInChat(); }));
-            items.addView(chatMenuItem("🖼 Изменить обои", v -> { popup.dismiss(); Toast.makeText(this, "Изменить обои: скоро", Toast.LENGTH_SHORT).show(); }));
-            items.addView(chatMenuItem("🧹 Очистить историю", v -> { popup.dismiss(); com.haligali.messenger.data.ChatStore.deleteConversation(peer); refresh(); }));
-            items.addView(chatMenuItem("🗑 Удалить чат", v -> { popup.dismiss(); com.haligali.messenger.data.ChatStore.deleteConversation(peer); finish(); }));
+            items.addView(menuSection(R.string.menu_section_navigation));
+            items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_jump_first, false,
+                    v -> { popup.dismiss(); jumpToFirstMessage(); }));
+            items.addView(menuRow(R.drawable.ic_history, R.string.menu_history, false,
+                    v -> { popup.dismiss(); showChatHistory(); }));
+            items.addView(menuDivider());
+            items.addView(menuSection(R.string.menu_section_actions));
+            items.addView(menuRow(R.drawable.ic_search, R.string.menu_search, false,
+                    v -> { popup.dismiss(); showSearchInChat(); }));
+            items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
+                    v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
+            items.addView(menuDivider());
+            items.addView(menuSection(R.string.menu_section_danger));
+            items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
+                    v -> { popup.dismiss(); confirmClearHistory(); }));
+            items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
+                    v -> { popup.dismiss(); confirmDeleteChat(); }));
         }
-        popup.showAsDropDown(anchor != null ? anchor : list, -dp(180), 0);
+        popup.showAtLocation(anchor != null ? anchor : list,
+                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+    }
+
+    /** One icon + label row of the chat menu. */
+    private android.view.View menuRow(int iconRes, int labelRes, boolean danger,
+                                      android.view.View.OnClickListener l) {
+        android.view.View row = getLayoutInflater().inflate(R.layout.menu_row, null, false);
+        ImageView icon = row.findViewById(R.id.menuRowIcon);
+        if (iconRes != 0) icon.setImageResource(iconRes);
+        TextView label = row.findViewById(R.id.menuRowText);
+        label.setText(labelRes);
+        if (danger) {
+            int red = ContextCompat.getColor(this, R.color.hg_danger);
+            label.setTextColor(red);
+            icon.setColorFilter(red);
+        }
+        row.setOnClickListener(l);
+        return row;
+    }
+
+    private android.view.View menuSection(int titleRes) {
+        android.view.View v = getLayoutInflater().inflate(R.layout.menu_section, null, false);
+        if (v instanceof TextView) ((TextView) v).setText(titleRes);
+        return v;
+    }
+
+    private android.view.View menuDivider() {
+        return getLayoutInflater().inflate(R.layout.menu_divider, null, false);
     }
 
     private void showNotificationsSubmenu(View anchor) {
@@ -1266,21 +1366,117 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true); popup.setElevation(dp(8));
-        TextView title = menu.findViewById(R.id.menuTitle); if (title != null) title.setText("Уведомления");
+        PopupKit.close(menu, popup::dismiss);
+        TextView title = menu.findViewById(R.id.menuTitle); if (title != null) title.setText(R.string.menu_section_notifications);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         if (items != null) {
             items.removeAllViews();
-            items.addView(chatMenuItem("🔕 Выключить уведомления", v -> { popup.dismiss(); Toast.makeText(this, "Уведомления выключены", Toast.LENGTH_SHORT).show(); }));
-            items.addView(chatMenuItem("🔇 Выключить звук", v -> { popup.dismiss(); Toast.makeText(this, "Звук выключен", Toast.LENGTH_SHORT).show(); }));
-            items.addView(chatMenuItem("🕒 Выключить на время", v -> { popup.dismiss(); Toast.makeText(this, "Выключить на время: скоро", Toast.LENGTH_SHORT).show(); }));
-            items.addView(chatMenuItem("⚙ Настройки", v -> { popup.dismiss(); startActivity(new android.content.Intent(this, com.haligali.messenger.ui.SettingsActivity.class)); }));
+            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+            items.addView(menuRow(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
+                    muted ? R.string.unmute_chat : R.string.mute_chat, false,
+                    v -> { popup.dismiss(); toggleMute(); }));
+            items.addView(menuRow(R.drawable.ic_settings, R.string.menu_settings, false,
+                    v -> { popup.dismiss(); startActivity(new android.content.Intent(this, com.haligali.messenger.ui.SettingsActivity.class)); }));
+            items.addView(menuDivider());
+            items.addView(menuRow(com.haligali.messenger.util.IconPack.back(this), R.string.menu_back, false,
+                    v -> popup.dismiss()));
         }
-        popup.showAsDropDown(anchor != null ? anchor : list, -dp(180), 0);
+        popup.showAtLocation(anchor != null ? anchor : list,
+                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
     }
 
     private void showSearchInChat() {
-        View menu = getLayoutInflater().inflate(R.layout.dialog_caption, null, false);
-        Toast.makeText(this, "Поиск в чате: скоро", Toast.LENGTH_SHORT).show();
+        final java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+        View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(12));
+        popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        PopupKit.close(root, popup::dismiss);
+        TextView title = root.findViewById(R.id.menuTitle);
+        if (title != null) title.setText(R.string.menu_search);
+        android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
+        if (items == null) return;
+        final EditText field = new EditText(this);
+        field.setHint(R.string.search_in_chat_hint);
+        field.setSingleLine(true);
+        field.setTextSize(15f);
+        field.setBackgroundResource(R.drawable.bg_input);
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        items.addView(field, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
+        results.setOrientation(android.widget.LinearLayout.VERTICAL);
+        results.setPadding(0, dp(6), 0, 0);
+        items.addView(results);
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable s) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                results.removeAllViews();
+                String q = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
+                if (q.isEmpty()) return;
+                int shown = 0;
+                for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
+                    final Msg m = msgs.get(i);
+                    String text = msgPreview(m);
+                    if (text == null || !text.toLowerCase(Locale.getDefault()).contains(q)) continue;
+                    shown++;
+                    results.addView(chatMenuItem(text, v -> { popup.dismiss(); jumpToMessage(m.id); }));
+                }
+                if (shown == 0) results.addView(chatMenuItem(getString(R.string.search_no_results), v -> {}));
+            }
+        });
+        // Top-anchored so the keyboard (opened right away) never covers the field.
+        popup.showAtLocation(list != null ? list : root,
+                android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
+        field.requestFocus();
+    }
+
+    private void confirmClearHistory() {
+        showConfirm(R.string.menu_clear_history, R.string.clear_history_confirm, R.string.clear, () -> {
+            ChatStore.clearMessages(peer);
+            pendingUnread = 0;
+            refresh();
+        });
+    }
+
+    private void confirmDeleteChat() {
+        showConfirm(R.string.menu_delete_chat, R.string.delete_chat_confirm, R.string.menu_delete_chat, () -> {
+            ChatStore.deleteConversation(peer);
+            finish();
+        });
+    }
+
+    /** Shared two-button confirmation sheet used by the destructive chat actions. */
+    private void showConfirm(int titleRes, int textRes, int okRes, final Runnable action) {
+        View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        ((TextView) menu.findViewById(R.id.confirmTitle)).setText(titleRes);
+        ((TextView) menu.findViewById(R.id.confirmText)).setText(textRes);
+        ((TextView) menu.findViewById(R.id.confirmOk)).setText(okRes);
+        menu.findViewById(R.id.confirmOk).setOnClickListener(v -> { popup.dismiss(); action.run(); });
+        menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
+        popup.showAtLocation(list != null ? list : menu, android.view.Gravity.CENTER, 0, 0);
+    }
+
+    private void updateJumpBottom() {
+        if (jumpBottom == null || adapter == null) return;
+        boolean show = adapter.getItemCount() > 0 && !isNearBottom();
+        jumpBottom.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void scrollToBottom() {
+        if (list == null || adapter == null || adapter.getItemCount() == 0) return;
+        list.smoothScrollToPosition(adapter.getItemCount() - 1);
     }
 
     private android.view.View chatMenuItem(String label, android.view.View.OnClickListener l) {
@@ -1291,21 +1487,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         tv.setPadding(dp(12), dp(12), dp(12), dp(12));
         tv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-        tv.setBackgroundResource(android.R.drawable.list_selector_background);
+        tv.setBackgroundResource(R.drawable.tab_ripple);
         tv.setOnClickListener(l);
         return tv;
     }
 
     private void jumpToFirstUnread() {
-        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-        if (msgs.isEmpty() || list == null || adapter == null) return;
-        int target = -1;
-        for (int i = 0; i < msgs.size(); i++) {
-            Msg m = msgs.get(i);
-            if (m != null && !m.outgoing && !m.archived && m.status < 2) { target = i; break; }
-        }
+        int target = firstUnreadIndex();
         if (target < 0) { jumpToFirstMessage(); return; }
+        if (list == null || adapter == null) return;
         list.scrollToPosition(target);
+        Msg m = adapter.getItem(target);
+        if (m != null) adapter.pulse(m);
     }
 
     private void jumpToFirstMessage() {
@@ -1325,24 +1518,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(12));
+        PopupKit.close(root, popup::dismiss);
         TextView title = root.findViewById(R.id.menuTitle);
-        if (title != null) title.setText("История чата");
-        // close button (back / X) to exit history mode
-        if (root instanceof android.widget.LinearLayout) {
-            android.widget.LinearLayout rl = (android.widget.LinearLayout) root;
-            android.widget.LinearLayout header = new android.widget.LinearLayout(this);
-            header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            if (title != null) { rl.removeView(title); header.addView(title, new android.view.ViewGroup.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)); }
-            android.widget.TextView close = new android.widget.TextView(this);
-            close.setText("✕");
-            close.setTextSize(20);
-            close.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-            close.setPadding(dp(12), dp(8), dp(12), dp(8));
-            close.setOnClickListener(v -> popup.dismiss());
-            header.addView(close);
-            rl.addView(header, 0);
-        }
+        if (title != null) title.setText(R.string.menu_history);
         android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
         // simple HG-style tabs
         final String[] TABS = {"Медиа", "Ссылки", "Вложения"};
