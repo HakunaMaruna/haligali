@@ -44,6 +44,14 @@ public final class ChatStore {
     private static final String PREF = "chat_store";
     private static final String KEY = "data_v1";
 
+    // MAM backfill inserts many messages at once. While a batch is open, sorting
+    // and Room writes are deferred so the sync does one sort and one transaction
+    // per thread instead of one per message.
+    private static int batchDepth = 0;
+    private static boolean batchNotify = false;
+    private static final java.util.Set<String> batchSortPeers = new java.util.HashSet<>();
+    private static final List<MessageEntity> batchInserts = new ArrayList<>();
+
     private ChatStore() {}
 
     public static synchronized void init(Context ctx) {
@@ -53,6 +61,43 @@ public final class ChatStore {
 
     public static synchronized void add(StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
     public static synchronized void remove(StoreListener l) { listeners.remove(l); }
+
+    /** Open a batch so many {@link #addMessage(Msg)} calls sort and notify only once. */
+    public static synchronized void beginBatch() {
+        batchDepth++;
+    }
+
+    /** Close a batch: sort touched threads, flush Room inserts, notify the UI once. */
+    public static synchronized void endBatch() {
+        if (batchDepth <= 0) return;
+        batchDepth--;
+        if (batchDepth > 0) return;
+        boolean changed = batchNotify || !batchSortPeers.isEmpty() || !batchInserts.isEmpty();
+        for (String peer : batchSortPeers) {
+            List<Msg> list = threads.get(peer);
+            if (list != null) MsgOrder.sort(list);
+            upsertConversationFor(peer);
+        }
+        batchSortPeers.clear();
+        if (!batchInserts.isEmpty()) {
+            List<MessageEntity> batch = new ArrayList<>(batchInserts);
+            batchInserts.clear();
+            if (appCtx != null) {
+                try {
+                    AppDatabase.get(appCtx).messages().insertAll(batch);
+                } catch (Throwable t) {
+                    // Fall back to single inserts rather than losing the batch.
+                    for (MessageEntity e : batch) {
+                        try { AppDatabase.get(appCtx).messages().insert(e); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        }
+        if (changed) {
+            batchNotify = false;
+            notifyChanged();
+        }
+    }
 
     private static final java.util.concurrent.ScheduledExecutorService persistExecutor =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
@@ -121,18 +166,25 @@ public final class ChatStore {
         }
         com.haligali.messenger.util.DiagLog.i("STORE", "add peer=" + m.peer + " outgoing=" + m.outgoing
                 + " ts=" + m.timestamp + " id=" + m.id + " len=" + (m.text == null ? 0 : m.text.length()));
-        list.add(m);
-        // Live messages and MAM backfill arrive in arbitrary order: keep the thread
-        // strictly chronological so a freshly sent message never appears before the
-        // older history that is loaded a moment later.
-        Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
         if (!m.outgoing && !m.archived && (activePeer == null || !activePeer.equals(m.peer))) {
             unread.put(m.peer, unreadCount(m.peer) + 1);
             if (isMention(m.text)) mentions.put(m.peer, true);
         }
-        upsertConversationFor(m.peer);
-        dbInsert(m);
-        notifyChanged();
+        if (batchDepth > 0) {
+            // Batched import: keep arrival order for now; endBatch() sorts once.
+            list.add(m);
+            batchSortPeers.add(m.peer);
+            batchNotify = true;
+            if (appCtx != null) batchInserts.add(toEntity(m));
+        } else {
+            // Live messages and MAM backfill arrive in arbitrary order: keep the
+            // thread strictly chronological so a freshly sent message never appears
+            // before older history that is loaded a moment later.
+            MsgOrder.insertSorted(list, m);
+            upsertConversationFor(m.peer);
+            dbInsert(m);
+            notifyChanged();
+        }
         return true;
     }
 
@@ -283,7 +335,11 @@ public final class ChatStore {
     public static synchronized List<Msg> messagesFor(String peer) {
         init(appCtx);
         List<Msg> list = threads.get(peer);
-        return list == null ? new ArrayList<Msg>() : new ArrayList<>(list);
+        if (list == null) return new ArrayList<Msg>();
+        List<Msg> out = new ArrayList<>(list);
+        // A batch may still be collecting unsorted inserts; never expose that order.
+        if (batchDepth > 0) MsgOrder.sort(out);
+        return out;
     }
 
     /** Newest timestamp among all stored messages (used to seed the MAM cursor). */
@@ -672,24 +728,20 @@ public final class ChatStore {
             // sort each thread and purge duplicates left by older buggy builds
             for (Map.Entry<String, List<Msg>> e : new java.util.ArrayList<>(threads.entrySet())) {
                 List<Msg> list = e.getValue();
-                Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
-                java.util.ArrayList<Msg> clean = new java.util.ArrayList<>();
-                for (Msg m : list) {
-                    boolean dup = false;
-                    for (Msg k : clean) {
-                        if (m.id != null && m.id.equals(k.id)) { dup = true; break; }
-                        if (k.outgoing != m.outgoing) continue;
-                        long dt = Math.abs(k.timestamp - m.timestamp);
-                        boolean sameText = (m.text != null && !m.text.isEmpty() && m.text.equals(k.text));
-                        boolean sameMedia = (m.mediaUrl != null && !m.mediaUrl.isEmpty() && m.mediaUrl.equals(k.mediaUrl));
-                        if ((sameText && dt < 10 * 60 * 1000L) || sameMedia) { dup = true; break; }
+                MsgOrder.sort(list);
+                List<Msg> dups = HistoryDedupe.duplicates(list);
+                if (!dups.isEmpty()) {
+                    java.util.Set<Msg> drop = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                    drop.addAll(dups);
+                    java.util.ArrayList<Msg> clean = new java.util.ArrayList<>(list.size() - dups.size());
+                    for (Msg m : list) if (!drop.contains(m)) clean.add(m);
+                    if (appCtx != null) {
+                        for (Msg m : dups) {
+                            if (m.id != null) {
+                                try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
+                            }
+                        }
                     }
-                    if (!dup) clean.add(m);
-                    else if (appCtx != null && m.id != null) {
-                        try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
-                    }
-                }
-                if (clean.size() != list.size()) {
                     threads.put(e.getKey(), clean);
                 }
             }
