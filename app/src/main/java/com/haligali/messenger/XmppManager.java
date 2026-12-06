@@ -833,8 +833,10 @@ public class XmppManager {
             String normalized = normalizeJid(jid);
             if (normalized == null || normalized.isEmpty()) return;
             Jid to = JidCreate.bareFrom(normalized);
-            Presence sub = new Presence(Presence.Type.subscribe);
-            sub.setTo(to);
+            Presence sub = org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
+                    .ofType(Presence.Type.subscribe)
+                    .to(to)
+                    .build();
             c.sendStanza(sub);
             com.haligali.messenger.util.FriendsStore.add(ctx, to.toString());
             com.haligali.messenger.util.DiagLog.i("FRIEND", "request sent to " + to);
@@ -873,11 +875,15 @@ public class XmppManager {
                 try {
                     AbstractXMPPConnection c = conn;
                     if (c != null && c.isConnected() && c.isAuthenticated()) {
-                        Presence ok = new Presence(org.jivesoftware.smack.packet.Presence.Type.subscribed);
-                        ok.setTo(p.getFrom());
+                        Presence ok = org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
+                                .ofType(org.jivesoftware.smack.packet.Presence.Type.subscribed)
+                                .to(p.getFrom())
+                                .build();
                         c.sendStanza(ok);
-                        Presence back = new Presence(org.jivesoftware.smack.packet.Presence.Type.subscribe);
-                        back.setTo(p.getFrom());
+                        Presence back = org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
+                                .ofType(org.jivesoftware.smack.packet.Presence.Type.subscribe)
+                                .to(p.getFrom())
+                                .build();
                         c.sendStanza(back);
                     }
                     com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);

@@ -58,7 +58,7 @@ public class HeartBurstView extends View {
         animator.setInterpolator(new DecelerateInterpolator(1.4f));
         animator.addUpdateListener(a -> invalidate());
         animator.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(android.animation.Animation a) {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
                 try {
                     if (getParent() instanceof android.view.ViewGroup)
                         ((android.view.ViewGroup) getParent()).removeView(HeartBurstView.this);

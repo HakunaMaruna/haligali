@@ -664,7 +664,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView title = convertView.findViewById(R.id.title);
             TextView preview = convertView.findViewById(R.id.preview);
             TextView time = convertView.findViewById(R.id.time);
-            ImageView lock = convertView.findViewById(R.id.lock);
             TextView tag = convertView.findViewById(R.id.tag);
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
@@ -700,7 +699,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             title.setText(titleText);
             preview.setText(previewText);
             time.setText(timeText);
-            if (lock != null) lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
             applyTag(tag, c.type);
             if (statusDot != null) {
                 String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
