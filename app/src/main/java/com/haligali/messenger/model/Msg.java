@@ -33,6 +33,8 @@ public class Msg {
     public boolean uploading = false;
     /** Loaded from MAM history rather than delivered live: never counts as unread. */
     public boolean archived = false;
+    /** True when {@link #timestamp} came from the server (MAM/offline delay), not the device clock. */
+    public boolean authoritativeTimestamp = false;
 
     public Msg() {}
 
