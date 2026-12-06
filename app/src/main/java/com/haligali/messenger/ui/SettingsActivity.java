@@ -74,18 +74,23 @@ public class SettingsActivity extends AppCompatActivity {
 
         // Cache section
         updateCacheInfo();
-        android.widget.EditText cacheSize = findViewById(R.id.cacheSizeGb);
-        if (cacheSize != null) cacheSize.setText(String.valueOf(com.haligali.messenger.util.HgCache.getCacheSizeGb(this)));
-        View apply = findViewById(R.id.cacheSizeApply);
-        if (apply != null) apply.setOnClickListener(v -> {
-            int gb = com.haligali.messenger.util.HgCache.MIN_GB;
-            try { gb = Integer.parseInt(((android.widget.EditText) findViewById(R.id.cacheSizeGb)).getText().toString().trim()); } catch (Throwable ignored) {}
-            gb = Math.max(com.haligali.messenger.util.HgCache.MIN_GB, gb);
-            com.haligali.messenger.util.HgCache.setCacheSizeGb(this, gb);
-            ((android.widget.EditText) findViewById(R.id.cacheSizeGb)).setText(String.valueOf(gb));
-            updateCacheInfo();
-            Toast.makeText(this, "Размер кэша: " + gb + " ГБ", Toast.LENGTH_SHORT).show();
-        });
+        android.widget.SeekBar cacheSize = findViewById(R.id.cacheSizeGb);
+        android.widget.TextView cacheSizeValue = findViewById(R.id.cacheSizeValue);
+        if (cacheSize != null) {
+            int gb0 = com.haligali.messenger.util.HgCache.getCacheSizeGb(this);
+            cacheSize.setMin(com.haligali.messenger.util.HgCache.MIN_GB);
+            cacheSize.setProgress(gb0);
+            if (cacheSizeValue != null) cacheSizeValue.setText(gb0 + " ГБ");
+            cacheSize.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
+                    int gb = Math.max(com.haligali.messenger.util.HgCache.MIN_GB, progress);
+                    if (cacheSizeValue != null) cacheSizeValue.setText(gb + " ГБ");
+                    if (fromUser) { com.haligali.messenger.util.HgCache.setCacheSizeGb(SettingsActivity.this, gb); updateCacheInfo(); }
+                }
+                public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+                public void onStopTrackingTouch(android.widget.SeekBar sb) { updateCacheInfo(); }
+            });
+        }
         View clearMedia = findViewById(R.id.clearMediaCache);
         if (clearMedia != null) clearMedia.setOnClickListener(v -> {
             com.haligali.messenger.util.HgCache.clearMediaCache(this); updateCacheInfo();

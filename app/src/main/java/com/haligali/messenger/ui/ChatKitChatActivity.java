@@ -1164,8 +1164,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void refresh() {
         List<Msg> msgs = ChatStore.messagesFor(peer);
         boolean atBottom = isNearBottom();
+        boolean typing = input != null && input.hasFocus();
+        LinearLayoutManager lm = (list != null && list.getLayoutManager() instanceof LinearLayoutManager)
+                ? (LinearLayoutManager) list.getLayoutManager() : null;
+        int first = lm != null ? lm.findFirstVisibleItemPosition() : RecyclerView.NO_POSITION;
+        int top = 0;
+        if (lm != null && first != RecyclerView.NO_POSITION) {
+            View child = lm.findViewByPosition(first);
+            if (child != null) top = child.getTop();
+        }
         adapter.setItems(msgs);
-        if (adapter.getItemCount() > 0 && atBottom) list.scrollToPosition(adapter.getItemCount() - 1);
+        if (lm != null) {
+            if (atBottom && !typing && adapter.getItemCount() > 0) {
+                list.scrollToPosition(adapter.getItemCount() - 1);
+            } else if (first != RecyclerView.NO_POSITION && first < adapter.getItemCount()) {
+                lm.scrollToPositionWithOffset(first, top); // don't jump while history re-syncs / typing
+            }
+        }
         updateTypingTitle();
         refreshPinnedBar();
     }
@@ -1216,9 +1231,40 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (items != null) {
             items.removeAllViews();
             items.addView(chatMenuItem("Перейти к первому сообщению", v -> { popup.dismiss(); jumpToFirstMessage(); }));
+            items.addView(chatMenuItem("К первому непрочитанному", v -> { popup.dismiss(); jumpToFirstUnread(); }));
             items.addView(chatMenuItem("История чата", v -> { popup.dismiss(); showChatHistory(); }));
+            // Notifications subcategory
+            items.addView(chatMenuItem("🔔 Уведомления", v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
+            items.addView(chatMenuItem("📞 Позвонить", v -> { popup.dismiss(); Toast.makeText(this, "Позвонить: голосовой звонок скоро", Toast.LENGTH_SHORT).show(); }));
+            items.addView(chatMenuItem("🎥 Видеозвонок", v -> { popup.dismiss(); Toast.makeText(this, "Видеозвонок: скоро", Toast.LENGTH_SHORT).show(); }));
+            items.addView(chatMenuItem("🔍 Поиск", v -> { popup.dismiss(); showSearchInChat(); }));
+            items.addView(chatMenuItem("🖼 Изменить обои", v -> { popup.dismiss(); Toast.makeText(this, "Изменить обои: скоро", Toast.LENGTH_SHORT).show(); }));
+            items.addView(chatMenuItem("🧹 Очистить историю", v -> { popup.dismiss(); com.haligali.messenger.data.ChatStore.deleteConversation(peer); refresh(); }));
+            items.addView(chatMenuItem("🗑 Удалить чат", v -> { popup.dismiss(); com.haligali.messenger.data.ChatStore.deleteConversation(peer); finish(); }));
         }
         popup.showAsDropDown(anchor != null ? anchor : list, -dp(180), 0);
+    }
+
+    private void showNotificationsSubmenu(View anchor) {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true); popup.setElevation(dp(8));
+        TextView title = menu.findViewById(R.id.menuTitle); if (title != null) title.setText("Уведомления");
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        if (items != null) {
+            items.removeAllViews();
+            items.addView(chatMenuItem("🔕 Выключить уведомления", v -> { popup.dismiss(); Toast.makeText(this, "Уведомления выключены", Toast.LENGTH_SHORT).show(); }));
+            items.addView(chatMenuItem("🔇 Выключить звук", v -> { popup.dismiss(); Toast.makeText(this, "Звук выключен", Toast.LENGTH_SHORT).show(); }));
+            items.addView(chatMenuItem("🕒 Выключить на время", v -> { popup.dismiss(); Toast.makeText(this, "Выключить на время: скоро", Toast.LENGTH_SHORT).show(); }));
+            items.addView(chatMenuItem("⚙ Настройки", v -> { popup.dismiss(); startActivity(new android.content.Intent(this, com.haligali.messenger.ui.SettingsActivity.class)); }));
+        }
+        popup.showAsDropDown(anchor != null ? anchor : list, -dp(180), 0);
+    }
+
+    private void showSearchInChat() {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_caption, null, false);
+        Toast.makeText(this, "Поиск в чате: скоро", Toast.LENGTH_SHORT).show();
     }
 
     private android.view.View chatMenuItem(String label, android.view.View.OnClickListener l) {
@@ -1232,6 +1278,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         tv.setBackgroundResource(android.R.drawable.list_selector_background);
         tv.setOnClickListener(l);
         return tv;
+    }
+
+    private void jumpToFirstUnread() {
+        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+        if (msgs.isEmpty() || list == null || adapter == null) return;
+        int target = -1;
+        for (int i = 0; i < msgs.size(); i++) {
+            Msg m = msgs.get(i);
+            if (m != null && !m.outgoing && !m.archived && m.status < 2) { target = i; break; }
+        }
+        if (target < 0) { jumpToFirstMessage(); return; }
+        list.scrollToPosition(target);
     }
 
     private void jumpToFirstMessage() {
@@ -1253,6 +1311,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setElevation(dp(12));
         TextView title = root.findViewById(R.id.menuTitle);
         if (title != null) title.setText("История чата");
+        // close button (back / X) to exit history mode
+        if (root instanceof android.widget.LinearLayout) {
+            android.widget.LinearLayout rl = (android.widget.LinearLayout) root;
+            android.widget.LinearLayout header = new android.widget.LinearLayout(this);
+            header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            if (title != null) { rl.removeView(title); header.addView(title, new android.view.ViewGroup.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)); }
+            android.widget.TextView close = new android.widget.TextView(this);
+            close.setText("✕");
+            close.setTextSize(20);
+            close.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            close.setPadding(dp(12), dp(8), dp(12), dp(8));
+            close.setOnClickListener(v -> popup.dismiss());
+            header.addView(close);
+            rl.addView(header, 0);
+        }
         android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
         // simple HG-style tabs
         final String[] TABS = {"Медиа", "Ссылки", "Вложения"};

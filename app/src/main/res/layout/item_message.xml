@@ -184,6 +184,18 @@
             android:paddingEnd="@dimen/hg_bubble_padding_h"
             android:paddingTop="@dimen/hg_bubble_padding_v" />
 
+        <LinearLayout android:id="@+id/linkPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone" android:background="@drawable/bg_reply_quote"
+            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+            android:layout_marginStart="@dimen/hg_bubble_padding_h" android:layout_marginEnd="@dimen/hg_bubble_padding_h" android:layout_marginBottom="4dp">
+            <TextView android:id="@+id/linkTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+            <TextView android:id="@+id/linkDesc" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/text_secondary" android:textSize="11sp" android:maxLines="2" android:ellipsize="end"/>
+            <TextView android:id="@+id/linkDomain" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/hg_primary_text" android:textSize="10sp"/>
+        </LinearLayout>
+
         <TextView
             android:id="@+id/meta"
             android:layout_width="wrap_content" android:layout_height="wrap_content"

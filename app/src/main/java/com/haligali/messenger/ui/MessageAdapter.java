@@ -132,6 +132,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
+        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        lp.width = bubbleMax; // cap at 75%
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
         h.bubble.setClipToOutline(true);
@@ -272,6 +274,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         String time = fmt.format(new Date(m.timestamp));
         setMeta(h, h.meta, time, m);
+        bindLinkPreview(h, m);
         if (h.likeHeart != null) h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
         View.OnClickListener click = v -> {
             if (selectionMode) { toggleSelection(m); return; }
@@ -302,6 +305,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
+    }
+
+    private void bindLinkPreview(H h, Msg m) {
+        if (h.linkPreview == null) return;
+        h.linkPreview.setVisibility(View.GONE);
+        if (m.deletedForAll) return;
+        String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
+        if (link == null) return;
+        h.linkPreview.setVisibility(View.VISIBLE);
+        if (h.linkDomain != null) try { h.linkDomain.setText(new java.net.URL(link).getHost()); } catch (Throwable ignored) {}
+        if (h.linkTitle != null) h.linkTitle.setText(link);
+        int pos = h.getBindingAdapterPosition();
+        com.haligali.messenger.util.LinkPreviewFetcher.fetch(link, p -> {
+            if (p == null || h.getBindingAdapterPosition() != pos) return;
+            if (h.linkTitle != null && p.title != null && !p.title.isEmpty()) h.linkTitle.setText(p.title);
+            if (h.linkDesc != null && p.description != null) { h.linkDesc.setVisibility(View.VISIBLE); h.linkDesc.setText(p.description); }
+            if (h.linkDomain != null && p.domain != null) h.linkDomain.setText(p.domain);
+        });
     }
 
     private void bindImage(H h, Msg m) {
@@ -723,6 +744,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageButton voicePlay;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, likeHeart;
+        final android.widget.LinearLayout linkPreview;
+        final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final ImageView selectCheck;
         H(View v) {
@@ -748,6 +771,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
             likeHeart = v.findViewById(R.id.likeHeart);
+            linkPreview = v.findViewById(R.id.linkPreview);
+            linkTitle = v.findViewById(R.id.linkTitle);
+            linkDesc = v.findViewById(R.id.linkDesc);
+            linkDomain = v.findViewById(R.id.linkDomain);
             selectCheck = v.findViewById(R.id.selectCheck);
         }
     }
