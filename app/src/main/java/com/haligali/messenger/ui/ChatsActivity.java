@@ -597,7 +597,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             preview.setText(previewText);
             time.setText(timeText);
             lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
-            applyTag(tag, c.type, c.peer);
+            applyTag(tag, c.type);
             if (statusDot != null) {
                 String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
                 int dot = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st) ? R.drawable.status_online
@@ -625,23 +625,20 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             return convertView;
         }
 
-        private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type, String peer) {
+        private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
             if (tag == null) return;
             com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
+            if (t == com.haligali.messenger.model.ChatType.DIRECT) {
+                tag.setVisibility(View.GONE);
+                return;
+            }
             String label;
             int bg;
             switch (t) {
                 case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
                 case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
                 case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
-                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break; // personal chat
-            }
-            // Folder/archive tags: if chat is in a folder, append it; archived -> "Архив".
-            boolean archived = peer != null && com.haligali.messenger.util.ChatFolders.isArchived(getContext(), peer);
-            String folder = peer != null ? com.haligali.messenger.util.ChatFolders.folderOf(getContext(), peer) : null;
-            if (archived) { label = label + " · " + getString(R.string.folder_archive); bg = R.drawable.tag_archive; }
-            else if (folder != null && !folder.isEmpty() && !com.haligali.messenger.util.ChatFolders.ALL.equals(folder)) {
-                label = label + " · " + folder;
+                default:      tag.setVisibility(View.GONE); return;
             }
             tag.setText(label);
             tag.setTextColor(getResources().getColor(R.color.white, null));
