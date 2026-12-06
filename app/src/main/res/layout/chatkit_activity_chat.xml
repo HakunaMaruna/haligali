@@ -17,21 +17,18 @@
             android:background="?attr/selectableItemBackgroundBorderless">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:orientation="vertical">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:textAppearance="@style/TextAppearance.HG.H2"
-                        android:textColor="@color/text_primary"
-                        android:singleLine="true" android:ellipsize="end"/>
-                    <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
-                        android:layout_height="@dimen/hg_presence_dot"
-                        android:layout_marginStart="6dp" android:background="@drawable/status_offline"/>
-                </LinearLayout>
+                <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.HG.H2"
+                    android:textColor="@color/text_primary"
+                    android:singleLine="true" android:ellipsize="end"/>
                 <TextView android:id="@+id/subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/text_secondary" android:textSize="12sp"
                     android:singleLine="true" android:ellipsize="end"
                     android:text=""/>
             </LinearLayout>
+            <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
+                android:layout_height="@dimen/hg_presence_dot"
+                android:layout_marginStart="8dp" android:background="@drawable/status_offline"/>
         </LinearLayout>
 
         <TextView android:id="@+id/chatMenu" android:layout_width="@dimen/hg_touch_target"
