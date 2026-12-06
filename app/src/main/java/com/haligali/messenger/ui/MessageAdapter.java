@@ -125,7 +125,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bind(H h, Msg m, int pos) {
         h.currentMsg = m;
         Context ctx = h.itemView.getContext();
-        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.76f);
+        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.body.setMaxWidth(maxBubbleW);
         if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
         if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
@@ -320,7 +320,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindProgress(h, m);
         String time = fmt.format(new Date(m.timestamp));
         boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");
-        int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.76f);
+        int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
         if (hasCaption) {

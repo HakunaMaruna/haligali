@@ -168,6 +168,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (adapter != null && adapter.isSelectionMode()) { adapter.clearSelection(); return; }
             finish();
         });
+        View chatMenu = findViewById(R.id.chatMenu);
+        if (chatMenu != null) chatMenu.setOnClickListener(v -> showChatMenu(v));
         View selDelete = findViewById(R.id.selDelete);
         if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
         View selForward = findViewById(R.id.selForward);
@@ -1197,6 +1199,124 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             .withEndAction(() -> { try { fl.removeView(heart); } catch (Throwable ignored) {} }).start())
                     .start();
         } catch (Throwable ignored) {}
+    }
+
+    private void showChatMenu(View anchor) {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        TextView title = menu.findViewById(R.id.menuTitle);
+        if (title != null) title.setText(titleBase != null ? titleBase : "Меню");
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        if (items != null) {
+            items.removeAllViews();
+            items.addView(chatMenuItem("Перейти к первому сообщению", v -> { popup.dismiss(); jumpToFirstMessage(); }));
+            items.addView(chatMenuItem("История чата", v -> { popup.dismiss(); showChatHistory(); }));
+        }
+        popup.showAsDropDown(anchor != null ? anchor : list, -dp(180), 0);
+    }
+
+    private android.view.View chatMenuItem(String label, android.view.View.OnClickListener l) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        tv.setTextSize(14);
+        tv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        tv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        tv.setBackgroundResource(android.R.drawable.list_selector_background);
+        tv.setOnClickListener(l);
+        return tv;
+    }
+
+    private void jumpToFirstMessage() {
+        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+        if (msgs.isEmpty()) { Toast.makeText(this, "Сообщений пока нет", Toast.LENGTH_SHORT).show(); return; }
+        if (list == null || adapter == null) return;
+        String firstId = msgs.get(0).id;
+        int pos = firstId != null ? adapter.indexOfId(firstId) : 0;
+        list.scrollToPosition(Math.max(0, pos));
+    }
+
+    private void showChatHistory() {
+        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+        View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(12));
+        TextView title = root.findViewById(R.id.menuTitle);
+        if (title != null) title.setText("История чата");
+        android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
+        // simple HG-style tabs
+        final String[] TABS = {"Медиа", "Ссылки", "Вложения"};
+        final int[] tab = {0};
+        final android.widget.LinearLayout tabRow = new android.widget.LinearLayout(this);
+        tabRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        tabRow.setPadding(dp(6), dp(4), dp(6), dp(4));
+        if (items != null) items.addView(tabRow);
+        for (int i = 0; i < TABS.length; i++) {
+            final int idx = i;
+            TextView t = new TextView(this);
+            t.setText(TABS[i]);
+            t.setTextSize(13);
+            t.setPadding(dp(8), dp(6), dp(8), dp(6));
+            t.setTextColor(ContextCompat.getColor(this, idx == 0 ? R.color.hg_primary : R.color.text_secondary));
+            t.setOnClickListener(v -> { tab[0] = idx; renderHistory(items, tabRow, msgs, tab); });
+            tabRow.addView(t);
+        }
+        renderHistory(items, tabRow, msgs, tab);
+        popup.showAtLocation(list != null ? list : root, android.view.Gravity.CENTER, 0, 0);
+    }
+
+    private void renderHistory(android.widget.LinearLayout items, android.widget.LinearLayout tabRow,
+                               java.util.List<Msg> msgs, int[] tab) {
+        if (items == null) return;
+        // re-style tabs
+        for (int i = 0; i < tabRow.getChildCount(); i++) {
+            android.view.View c = tabRow.getChildAt(i);
+            if (c instanceof TextView) ((TextView) c).setTextColor(ContextCompat.getColor(this, i == tab[0] ? R.color.hg_primary : R.color.text_secondary));
+        }
+        // remove rows after tabs
+        while (items.getChildCount() > 1) items.removeViewAt(items.getChildCount() - 1);
+        java.util.List<String> rows = historyRows(msgs, tab[0]);
+        if (rows.isEmpty()) { items.addView(chatMenuItem("Пусто", v -> {})); return; }
+        for (String r : rows) {
+            android.view.View row = chatMenuItem(r, v -> {});
+            row.setClickable(false);
+            items.addView(row);
+        }
+    }
+
+    private java.util.List<String> historyRows(java.util.List<Msg> msgs, int tab) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        for (Msg m : msgs) {
+            boolean media = m.hasMedia();
+            String kind = m.mediaKind == null ? "" : m.mediaKind;
+            boolean photo = "image".equals(kind);
+            boolean video = "video".equals(kind);
+            if (tab == 0) { // Медиа: photos + video
+                if (photo || video) out.add((photo ? "🖼 " : "🎬 ") + (m.fileName != null ? m.fileName : MediaStore.displayLabel(m)));
+            } else if (tab == 1) { // Ссылки
+                for (String link : extractLinks(m.text)) out.add("🔗 " + link);
+            } else { // Вложения
+                if (media && !photo && !video) out.add("📎 " + (m.fileName != null ? m.fileName : MediaStore.displayLabel(m)));
+            }
+        }
+        return out;
+    }
+
+    private java.util.List<String> extractLinks(String text) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        if (text == null) return out;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("https?://[\\S]+|www\\.[\\S]+").matcher(text);
+        while (matcher.find()) out.add(matcher.group());
+        return out;
     }
 
     private void scheduleRefresh() {

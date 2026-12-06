@@ -31,6 +31,13 @@
                 android:layout_marginStart="8dp" android:background="@drawable/status_offline"/>
         </LinearLayout>
 
+        <TextView android:id="@+id/chatMenu" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target" android:gravity="center"
+            android:text="⋯" android:textSize="22sp" android:textColor="@color/text_secondary"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Меню чата"
+            android:importantForAccessibility="yes"/>
+
         <LinearLayout android:id="@+id/selectionActions" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:orientation="horizontal"
             android:gravity="center_vertical" android:visibility="gone">
