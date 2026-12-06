@@ -172,6 +172,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
         tArchive.setText(archived ? R.string.chat_unarchive : R.string.chat_archive);
 
+        TextView tPin = menu.findViewById(R.id.textPin);
+        boolean pinned = com.haligali.messenger.util.ChatPins.isPinned(this, c.peer);
+        if (tPin != null) tPin.setText(pinned ? R.string.chat_unpin : R.string.chat_pin);
+        View pinAction = menu.findViewById(R.id.actionPin);
+        if (pinAction != null) pinAction.setOnClickListener(v -> {
+            popup.dismiss();
+            boolean nowPinned = com.haligali.messenger.util.ChatPins.toggle(this, c.peer);
+            Toast.makeText(this, nowPinned ? R.string.chat_pinned : R.string.chat_unpinned, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+
         menu.findViewById(R.id.actionArchive).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, !archived);
@@ -601,6 +612,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 filtered.add(0, new Conversation(jid, q, getString(R.string.search_found_user), 0, false, false));
             }
         }
+        // Pinned chats stay on top, everything else is newest-first.
+        java.util.Collections.sort(filtered, (a, b) -> {
+            boolean pa = com.haligali.messenger.util.ChatPins.isPinned(this, a.peer);
+            boolean pb = com.haligali.messenger.util.ChatPins.isPinned(this, b.peer);
+            if (pa != pb) return pa ? -1 : 1;
+            return Long.compare(b.lastTimestamp, a.lastTimestamp);
+        });
         adapter.addAll(filtered);
         adapter.notifyDataSetChanged();
         empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
@@ -654,6 +672,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             ImageView muteIcon = convertView.findViewById(R.id.muteIcon);
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(getContext(), c.peer);
             if (muteIcon != null) muteIcon.setVisibility(muted ? View.VISIBLE : View.GONE);
+            ImageView pinIcon = convertView.findViewById(R.id.pinIcon);
+            boolean pinned = com.haligali.messenger.util.ChatPins.isPinned(getContext(), c.peer);
+            if (pinIcon != null) pinIcon.setVisibility(pinned ? View.VISIBLE : View.GONE);
 
             String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
             avatar.setText(letter);
@@ -671,6 +692,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             String previewText = c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' ');
             boolean typing = com.haligali.messenger.data.ChatStore.isTyping(c.peer);
             if (typing) previewText = getString(R.string.chat_typing_subtitle);
+            String draft = com.haligali.messenger.util.DraftStore.get(getContext(), c.peer);
+            if (!typing && draft != null && !draft.trim().isEmpty()) {
+                previewText = getString(R.string.draft_prefix, draft.replace('\n', ' ').trim());
+            }
             String timeText = formatListTime(c.lastTimestamp);
             title.setText(titleText);
             preview.setText(previewText);
@@ -702,6 +727,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (typing) cd.append(", ").append(getString(R.string.chat_typing_subtitle));
             if (c.encrypted) cd.append(", ").append(getString(R.string.encrypted_lock));
             if (muted) cd.append(", ").append(getString(R.string.muted_chat));
+            if (pinned) cd.append(", ").append(getString(R.string.pinned_chat));
             convertView.setContentDescription(cd.toString());
             return convertView;
         }

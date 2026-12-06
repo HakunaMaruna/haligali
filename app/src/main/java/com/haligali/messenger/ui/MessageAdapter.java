@@ -99,7 +99,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // bogus moves and rebounded the whole history.
                 return sameFallbackIdentity(a, b);
             }
-            @Override public boolean areContentsTheSame(int o, int n) { return sameMsg(old.get(o), next.get(n)); }
+            @Override public boolean areContentsTheSame(int o, int n) {
+                if (!sameMsg(old.get(o), next.get(n))) return false;
+                // Grouping (spacing + hidden timestamp) depends on the neighbours, so a
+                // message must rebind when its position inside a burst changes.
+                return groupedWith(old, o, 1) == groupedWith(next, n, 1)
+                        && groupedWith(old, o, -1) == groupedWith(next, n, -1);
+            }
         });
         diff.dispatchUpdatesTo(this);
     }
@@ -210,6 +216,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.dateSeparator.setVisibility(View.GONE);
         }
 
+        // Group consecutive messages from the same sender: tighter gaps and a single
+        // timestamp under the last bubble instead of one under every message.
+        boolean groupedPrev = groupedWith(items, pos, -1);
+        boolean groupedNext = groupedWith(items, pos, 1);
+        h.itemView.setPadding(0, dp(h, groupedPrev ? 1 : 3), 0, dp(h, 3));
+
         // Selection mode visuals
         boolean selected = m.id != null && selectedIds.contains(m.id);
         boolean pulsed = m.id != null && m.id.equals(pulseId);
@@ -250,6 +262,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
         h.body.setMaxWidth(dp(h, 300));
         h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
+        if (groupedNext) {
+            // Keep one meta line per group; the bubble gets the bottom padding instead.
+            h.meta.setVisibility(View.GONE);
+            h.bubble.setPadding(0, 0, 0, dp(h, 8));
+        } else {
+            h.bubble.setPadding(0, 0, 0, 0);
+        }
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
 
         // Reply preview (XEP-0461-style local quote)
@@ -760,6 +779,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (s == 1.5f) return "1.5x";
         if (s == 2f) return "2x";
         return "1x";
+    }
+
+    /** True when the message at pos+dir belongs to the same burst (same sender, 5 min). */
+    private boolean groupedWith(List<Msg> list, int pos, int dir) {
+        int other = pos + dir;
+        if (other < 0 || other >= list.size()) return false;
+        Msg m = list.get(pos), o = list.get(other);
+        if (m == null || o == null) return false;
+        if (m.outgoing != o.outgoing) return false;
+        if (!eq(m.peer, o.peer)) return false;
+        if (Math.abs(m.timestamp - o.timestamp) > 5 * 60 * 1000L) return false;
+        return sameDay(m.timestamp, o.timestamp);
     }
 
     private boolean sameDay(long a, long b) {

@@ -358,6 +358,12 @@
     <string name="menu_notify_timed">Выключить на время</string>
     <string name="menu_settings">Настройки</string>
     <string name="muted_chat">Без звука</string>
+    <string name="chat_pin">Закрепить чат</string>
+    <string name="chat_unpin">Открепить чат</string>
+    <string name="chat_pinned">Чат закреплён</string>
+    <string name="chat_unpinned">Чат откреплён</string>
+    <string name="pinned_chat">Закреплён</string>
+    <string name="draft_prefix">Черновик: %1$s</string>
     <string name="clear_history_confirm">Удалить все сообщения в этом чате? Сам чат останется в списке.</string>
     <string name="delete_chat_confirm">Удалить чат и все его сообщения с этого устройства?</string>
     <string name="search_in_chat_hint">Поиск по сообщениям</string>

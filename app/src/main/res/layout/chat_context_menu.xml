@@ -18,6 +18,16 @@
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
+    <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
+        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_pin"/>
+        <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/chat_pin"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
+
     <LinearLayout android:id="@+id/actionArchive" android:layout_width="match_parent"
         android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">

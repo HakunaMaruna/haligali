@@ -89,6 +89,17 @@
                     android:textColor="@color/text_primary"
                     android:singleLine="true"
                     android:ellipsize="end"/>
+
+                <ImageView
+                    android:id="@+id/pinIcon"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_marginStart="4dp"
+                    android:src="@drawable/ic_pin"
+                    android:tint="@color/text_secondary"
+                    android:visibility="gone"
+                    android:contentDescription="@string/chat_pinned"
+                    android:importantForAccessibility="no"/>
             </LinearLayout>
 
             <TextView
