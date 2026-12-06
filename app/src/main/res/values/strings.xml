@@ -98,6 +98,17 @@
     <string name="profile_open_chat">Написать</string>
     <string name="favorites_title">Избранное</string>
     <string name="downloads_title">Загрузки</string>
+    <string name="download_title">Скачивание</string>
+    <string name="download_saved">Файл сохранён</string>
+    <string name="download_saved_to">Сохранено в hg_download: %1$s</string>
+    <string name="download_failed">Не удалось скачать файл</string>
+    <string name="open_file">Открыть файл</string>
+    <string name="downloads_empty">Пока нет скачанных файлов</string>
+    <string name="downloads_recent">Последние скачанные</string>
+    <string name="downloads_folder">Папка hg_download</string>
+    <string name="downloads_internal">Внутреннее хранилище</string>
+    <string name="downloads_system">Папка Загрузки</string>
+    <string name="downloads_gallery">Галерея</string>
     <string name="favorites_empty">Избранных сообщений пока нет</string>
     <string name="selected_count">Выбрано</string>
     <string name="delete_selected_confirm">Удалить выбранные сообщения: %1$d?</string>

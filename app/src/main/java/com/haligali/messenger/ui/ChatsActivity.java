@@ -287,16 +287,104 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private void openDownloads() {
         try {
-            Intent intent = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
-            startActivity(intent);
-        } catch (Throwable t) {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW);
-                intent.setType("*/*");
-                startActivity(Intent.createChooser(intent, getString(R.string.downloads_title)));
-            } catch (Throwable ignored) {
-                Toast.makeText(this, R.string.downloads_title, Toast.LENGTH_SHORT).show();
+            View v = getLayoutInflater().inflate(R.layout.dialog_downloads, null, false);
+            final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                    .setView(v)
+                    .create();
+            if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+
+            v.findViewById(R.id.dlInternal).setOnClickListener(x -> {
+                dlg.dismiss();
+                try {
+                    java.io.File dir = com.haligali.messenger.util.DownloadStore.dir(this);
+                    android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", dir);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(uri, "resource/folder");
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(i, getString(R.string.downloads_folder)));
+                } catch (Throwable t) {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_VIEW);
+                        android.net.Uri uri = android.net.Uri.parse("content://com.android.externalstorage.documents/root/primary");
+                        i.setDataAndType(uri, "vnd.android.document/root");
+                        startActivity(i);
+                    } catch (Throwable t2) { openDownloadsFallback(); }
+                }
+            });
+            v.findViewById(R.id.dlSystem).setOnClickListener(x -> {
+                dlg.dismiss();
+                try {
+                    startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));
+                } catch (Throwable t) { openDownloadsFallback(); }
+            });
+            v.findViewById(R.id.dlGallery).setOnClickListener(x -> {
+                dlg.dismiss();
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setType("image/*");
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Throwable t) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI)); }
+                    catch (Throwable ignored) { Toast.makeText(this, R.string.downloads_gallery, Toast.LENGTH_SHORT).show(); }
+                }
+            });
+
+            LinearLayout recent = v.findViewById(R.id.dlRecentList);
+            TextView empty = v.findViewById(R.id.dlEmpty);
+            java.util.List<com.haligali.messenger.util.DownloadStore.Item> items = com.haligali.messenger.util.DownloadStore.list(this);
+            recent.removeAllViews();
+            if (items.isEmpty()) {
+                empty.setVisibility(View.VISIBLE);
+            } else {
+                empty.setVisibility(View.GONE);
+                int limit = Math.min(8, items.size());
+                for (int i = 0; i < limit; i++) {
+                    final com.haligali.messenger.util.DownloadStore.Item it = items.get(i);
+                    TextView row = new TextView(this);
+                    row.setText(it.name);
+                    row.setTextColor(getColor(R.color.text_primary));
+                    row.setTextSize(14f);
+                    row.setPadding(dp(10), dp(10), dp(10), dp(10));
+                    row.setBackgroundResource(R.drawable.tab_ripple);
+                    row.setMaxLines(1);
+                    row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    row.setOnClickListener(xx -> {
+                        dlg.dismiss();
+                        openDownloadedFile(it);
+                    });
+                    recent.addView(row);
+                }
             }
+            dlg.show();
+        } catch (Throwable t) {
+            openDownloadsFallback();
+        }
+    }
+
+    private void openDownloadsFallback() {
+        try {
+            startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.downloads_title, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openDownloadedFile(com.haligali.messenger.util.DownloadStore.Item it) {
+        try {
+            java.io.File f = new java.io.File(it.path);
+            if (!f.exists()) {
+                Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            String mime = (it.mime == null || it.mime.isEmpty()) ? "*/*" : it.mime;
+            i.setDataAndType(uri, mime);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, getString(R.string.open_file)));
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show();
         }
     }
 

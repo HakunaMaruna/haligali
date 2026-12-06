@@ -143,6 +143,65 @@ public final class MediaStore {
         return c.doFinal(ct);
     }
 
+    public interface Progress { void onProgress(int percent); }
+
+    /** Download+decrypt to a specific target file (for user-visible downloads). */
+    public static File downloadDecryptedTo(Context ctx, String url, String keyB64, String displayName, File targetDir, Progress progress) throws Exception {
+        if (targetDir == null) targetDir = new File(ctx.getCacheDir(), "media");
+        //noinspection ResultOfMethodCallIgnored
+        targetDir.mkdirs();
+        String safe = (displayName == null || displayName.trim().isEmpty() ? "file" : displayName)
+                .replaceAll("[\\/:*?\"<>|]", "_");
+        File out = uniqueFile(targetDir, safe);
+        byte[] cipher = httpGetWithProgress(url, progress);
+        if (progress != null) progress.onProgress(90);
+        byte[] key = Base64.decode(keyB64, Base64.NO_WRAP);
+        byte[] plain = decrypt(key, cipher);
+        File tmp = new File(out.getParentFile(), out.getName() + ".tmp");
+        try (FileOutputStream fos = new FileOutputStream(tmp)) { fos.write(plain); }
+        if (!tmp.renameTo(out)) {
+            try (FileInputStream in = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) { copy(in, fos); }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+        if (progress != null) progress.onProgress(100);
+        return out;
+    }
+
+    private static File uniqueFile(File dir, String name) {
+        File f = new File(dir, name);
+        if (!f.exists()) return f;
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int i = 1; i < 1000; i++) {
+            File c = new File(dir, base + " (" + i + ")" + ext);
+            if (!c.exists()) return c;
+        }
+        return new File(dir, base + "_" + System.currentTimeMillis() + ext);
+    }
+
+    private static byte[] httpGetWithProgress(String urlStr, Progress progress) throws Exception {
+        URL url = new URL(urlStr);
+        HttpURLConnection c = (HttpURLConnection) url.openConnection();
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(120000);
+        c.setRequestMethod("GET");
+        int code = c.getResponseCode();
+        if (code < 200 || code >= 300) throw new IOException("GET HTTP " + code);
+        int total = c.getContentLength();
+        try (InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n; long got = 0;
+            while ((n = in.read(buf)) >= 0) {
+                bos.write(buf, 0, n);
+                got += n;
+                if (progress != null && total > 0) progress.onProgress((int) Math.min(85, (got * 85) / total));
+            }
+            return bos.toByteArray();
+        } finally { c.disconnect(); }
+    }
+
     public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
                                         long durationMs, String waveform, String caption) {
         try {
