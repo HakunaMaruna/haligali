@@ -589,7 +589,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 com.haligali.messenger.util.DiagLog.e("DL", "download failed: " + t);
                 h.itemView.post(() -> {
                     if (dlg.isShowing()) dlg.dismiss();
-                    android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast_SHORT).show();
+                    android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
                 });
             }
         }, "hg-download").start();

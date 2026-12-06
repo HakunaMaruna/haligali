@@ -330,7 +330,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
             });
 
-            LinearLayout recent = v.findViewById(R.id.dlRecentList);
+            android.widget.LinearLayout recent = v.findViewById(R.id.dlRecentList);
             TextView empty = v.findViewById(R.id.dlEmpty);
             java.util.List<com.haligali.messenger.util.DownloadStore.Item> items = com.haligali.messenger.util.DownloadStore.list(this);
             recent.removeAllViews();

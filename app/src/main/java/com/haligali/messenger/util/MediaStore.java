@@ -188,7 +188,7 @@ public final class MediaStore {
         c.setReadTimeout(120000);
         c.setRequestMethod("GET");
         int code = c.getResponseCode();
-        if (code < 200 || code >= 300) throw new IOException("GET HTTP " + code);
+        if (code < 200 || code >= 300) throw new java.io.IOException("GET HTTP " + code);
         int total = c.getContentLength();
         try (InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
