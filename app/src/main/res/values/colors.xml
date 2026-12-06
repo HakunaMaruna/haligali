@@ -38,9 +38,11 @@
     <color name="hg_tag_channel">#18C7A6</color>
 
     <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#EEF1F7</color>
-    <color name="hg_bubble_out">#4A67D6</color>
-    <color name="hg_bubble_out_end">#3A57C4</color>
+    <color name="hg_bubble_in">#F1F4FA</color>
+    <color name="hg_bubble_in_end">#E7ECF4</color>
+    <color name="hg_bubble_out">#4C5CA8</color>
+    <color name="hg_bubble_out_end">#3E4C8C</color>
+    <color name="hg_quote_in">#DDE4F0</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
     <color name="hg_tick_on_primary">#FFFFFF</color>
@@ -53,6 +55,10 @@
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
+
+    <!-- Neon rim for popup menus -->
+    <color name="hg_neon_a">#35D6FF</color>
+    <color name="hg_neon_b">#8A6BFF</color>
 
     <!-- Presence -->
     <color name="hg_status_online">#18C7A6</color>

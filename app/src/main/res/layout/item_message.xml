@@ -44,14 +44,16 @@
         <LinearLayout
             android:id="@+id/replyBlock"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:paddingTop="6dp" android:paddingBottom="4dp" android:visibility="gone"
+            android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="10dp"
+            android:paddingTop="7dp" android:paddingBottom="7dp" android:visibility="gone"
+            android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
+            android:layout_marginTop="7dp" android:layout_marginBottom="2dp"
             android:background="@drawable/bg_reply_quote">
             <View android:id="@+id/replyLine" android:layout_width="3dp" android:layout_height="match_parent"
                 android:layout_gravity="fill_vertical"
-                android:minHeight="32dp" android:background="@color/hg_primary"/>
+                android:minHeight="34dp" android:background="@color/hg_primary"/>
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:orientation="vertical">
+                android:layout_marginStart="9dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/hg_primary" android:textSize="12sp" android:textStyle="bold"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
@@ -185,7 +187,7 @@
             android:paddingTop="@dimen/hg_bubble_padding_v" />
 
         <LinearLayout android:id="@+id/linkPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:visibility="gone" android:background="@drawable/bg_link_preview"
+            android:orientation="vertical" android:visibility="gone" android:background="@drawable/bg_link_preview_in"
             android:clipToOutline="true"
             android:layout_marginStart="@dimen/hg_bubble_padding_h" android:layout_marginEnd="@dimen/hg_bubble_padding_h" android:layout_marginBottom="6dp">
             <ImageView android:id="@+id/linkImage" android:layout_width="match_parent" android:layout_height="wrap_content"

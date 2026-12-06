@@ -300,6 +300,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 || (m.replyPreview != null && !m.replyPreview.isEmpty());
         if (hasReply && h.replyBlock != null) {
             h.replyBlock.setVisibility(View.VISIBLE);
+            // The quote needs to read as a separate card inside the bubble, and to
+            // stay visible on the darker outgoing colour too.
+            h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
+            if (h.replyLine != null) {
+                h.replyLine.setBackgroundColor(out ? 0xFFFFFFFF
+                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+            }
+            if (h.replyAuthor != null) {
+                h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
+                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+            }
+            if (h.replyPreview != null) {
+                h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
+                        out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+            }
             String author = null;
             String preview = m.replyPreview;
             // Prefer the real original message: old stored previews may be truncated.
@@ -419,6 +434,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
         if (link == null) return;
         h.linkPreview.setVisibility(View.VISIBLE);
+        Context lpCtx = h.itemView.getContext();
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(lpCtx,
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        if (h.linkDesc != null) h.linkDesc.setTextColor(ContextCompat.getColor(lpCtx,
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        if (h.linkDomain != null) h.linkDomain.setTextColor(ContextCompat.getColor(lpCtx,
+                m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
         if (h.linkDomain != null) {
             String host = null;
             try { host = new java.net.URL(link).getHost(); } catch (Throwable ignored) {}
@@ -903,6 +927,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
+        final View replyLine;
         final ImageView selectCheck;
         H(View v) {
             super(v);
@@ -926,6 +951,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             replyBlock = v.findViewById(R.id.replyBlock);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
+            replyLine = v.findViewById(R.id.replyLine);
             likeHeart = v.findViewById(R.id.likeHeart);
             linkPreview = v.findViewById(R.id.linkPreview);
             linkTitle = v.findViewById(R.id.linkTitle);
