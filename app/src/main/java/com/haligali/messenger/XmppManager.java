@@ -1365,10 +1365,17 @@ public class XmppManager {
         } catch (Throwable ignored) {}
 
         String body = m.getBody();
-        String preview = body == null ? "null" : (body.length() > 14 ? body.substring(0, 14) : body);
-        com.haligali.messenger.util.DiagLog.i("RECV", "raw from=" + m.getFrom() + " to=" + m.getTo()
-                + " type=" + m.getType() + " id=" + (stableId != null ? stableId : m.getStanzaId())
-                + " body=" + preview);
+        // PEP/pubsub control stanzas (type=normal, no body) are extremely chatty
+        // (key announcements, presence floods). They aren't chat messages and
+        // logging every one buries real send/recv markers, so skip them.
+        boolean noiseStanza = (body == null || body.isEmpty()) && m.getType() != org.jivesoftware.smack.packet.Message.Type.chat
+                && m.getType() != org.jivesoftware.smack.packet.Message.Type.groupchat;
+        if (!noiseStanza) {
+            String preview = body == null ? "null" : (body.length() > 14 ? body.substring(0, 14) : body);
+            com.haligali.messenger.util.DiagLog.i("RECV", "raw from=" + m.getFrom() + " to=" + m.getTo()
+                    + " type=" + m.getType() + " id=" + (stableId != null ? stableId : m.getStanzaId())
+                    + " body=" + preview);
+        }
         if (body == null || body.isEmpty()) return;
         Jid from = m.getFrom();
         Jid to = m.getTo();
