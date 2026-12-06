@@ -59,7 +59,9 @@ public class XmppManager {
         return instance;
     }
 
-    private final Context ctx;
+    // Not final: the presence listener (a field initializer) runs before the
+    // constructor body assigns it, and it only reads ctx when a stanza arrives.
+    private Context ctx;
     private final CopyOnWriteArrayList<XmppListener> listeners = new CopyOnWriteArrayList<>();
 
     private AbstractXMPPConnection conn;
