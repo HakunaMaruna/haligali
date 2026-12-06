@@ -31,6 +31,8 @@ public class Msg {
     // transient UI state (not persisted)
     public int uploadProgress = -1; // 0..100 while uploading, -1 = none
     public boolean uploading = false;
+    /** Loaded from MAM history rather than delivered live: never counts as unread. */
+    public boolean archived = false;
 
     public Msg() {}
 

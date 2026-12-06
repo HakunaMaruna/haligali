@@ -120,7 +120,7 @@ public final class ChatStore {
         // strictly chronological so a freshly sent message never appears before the
         // older history that is loaded a moment later.
         Collections.sort(list, Comparator.comparingLong(a -> a.timestamp));
-        if (!m.outgoing && (activePeer == null || !activePeer.equals(m.peer))) {
+        if (!m.outgoing && !m.archived && (activePeer == null || !activePeer.equals(m.peer))) {
             unread.put(m.peer, unreadCount(m.peer) + 1);
             if (isMention(m.text)) mentions.put(m.peer, true);
         }

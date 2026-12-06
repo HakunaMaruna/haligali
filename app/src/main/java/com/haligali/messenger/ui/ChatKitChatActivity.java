@@ -991,6 +991,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
         ChatStore.setActivePeer(peer);
         ChatStore.markRead(peer);
+        com.haligali.messenger.util.Notifier.clear(this, peer);
         // Remove tombstones left from previous session / older than grace period.
         try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {}
         xmpp.addListener(this);

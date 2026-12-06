@@ -454,6 +454,13 @@ public class XmppManager {
 
                 int before = com.haligali.messenger.data.ChatStore.totalCount();
                 long since = prefs.getLong("mam_since", 0L);
+                // On a fresh install/archive the whole tail is old history: it must
+                // be shown in the chat but must not create unread badges or
+                // notification spam. Only messages newer than the last sync (or
+                // the last five minutes on first run) count as new.
+                long cutoff = since <= 0L
+                        ? System.currentTimeMillis() - 5 * 60 * 1000L
+                        : since;
                 long maxTs = since;
                 if (!msgs.isEmpty()) {
                     final long[] stamps = new long[msgs.size()];
@@ -477,7 +484,7 @@ public class XmppManager {
                         if (sid == null || sid.isEmpty()) {
                             if (idx < ext.size() && ext.get(idx) != null) sid = ext.get(idx).getId();
                         }
-                        try { handleIncoming(msg, sid, ts); } catch (Throwable ignored) {}
+                        try { handleIncoming(msg, sid, ts, ts > 0L && ts <= cutoff); } catch (Throwable ignored) {}
                     }
                 }
                 if (maxTs > prefs.getLong("mam_since", 0L)) {
@@ -612,7 +619,7 @@ public class XmppManager {
             boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
             if (added) {
                 emitMessage(msgObj);
-                if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
+                if (!outgoing && !archived) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
             }
         } catch (Throwable ignored) {}
     }
@@ -1243,11 +1250,15 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
-    private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L); }
+    private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false); }
 
-    private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L); }
+    private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L, false); }
 
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride) {
+        handleIncoming(stanza, stableId, timestampOverride, false);
+    }
+
+    private void handleIncoming(Stanza stanza, String stableId, long timestampOverride, boolean archived) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
@@ -1360,6 +1371,7 @@ public class XmppManager {
         }
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
+        msgObj.archived = archived;
         if (stableId != null && !stableId.isEmpty()) msgObj.id = stableId;
         else if (m.getStanzaId() != null && !m.getStanzaId().isEmpty()) msgObj.id = m.getStanzaId();
         if (timestampOverride > 0L) msgObj.timestamp = timestampOverride;
@@ -1412,7 +1424,7 @@ public class XmppManager {
         boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
         if (added) {
             emitMessage(msgObj);
-            if (!outgoing) {
+            if (!outgoing && !archived) {
                 com.haligali.messenger.util.Notifier.show(ctx, peer,
                         msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));
             }

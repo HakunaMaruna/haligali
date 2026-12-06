@@ -261,6 +261,13 @@
     <string name="pet_notify_hungry">%1$s проголодался</string>
     <string name="pet_notify_sad">%1$s скучает</string>
     <string name="pet_notify_sleep">%1$s спит</string>
+    <string name="notify_channel_messages">Сообщения</string>
+    <string name="notify_channel_desc">Входящие сообщения HaliGali со звуком и значком</string>
+    <string name="notify_summary_title">HaliGali</string>
+    <string name="notify_unread">Непрочитанных: %1$d</string>
+    <string name="notify_new_message">Новое сообщение</string>
+    <string name="notify_permission_on">Уведомления включены</string>
+    <string name="notify_permission_off">Уведомления выключены. Включите их в настройках приложения.</string>
     <string name="pet_settings_info">%1$s · %2$d дней вместе · награда: %3$s · последняя забота: %4$s</string>
     <string name="pet_no_accessory">пока нет</string>
     <string name="pet_card_welcome">Покормите, поиграйте или уложите питомца спать.</string>

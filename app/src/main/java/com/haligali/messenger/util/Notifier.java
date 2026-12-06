@@ -1,64 +1,218 @@
 package com.haligali.messenger.util;
 
+import android.Manifest;
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 
 import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.ui.ChatKitChatActivity;
 import com.haligali.messenger.ui.ChatsActivity;
 
-/** Simple incoming-message notifications. */
+/**
+ * Incoming-message notifications.
+ *
+ * <p>One notification per chat (stable id, so a new message updates the same
+ * entry instead of stacking), plus a group summary that carries the total
+ * unread count for the launcher badge.</p>
+ */
 public final class Notifier {
-    private static final String CHANNEL = "hg_messages";
-    private static final int ID = 1001;
-    private static int nextId = ID;
+    private static final String CHANNEL = "hg_messages_v2";
+    private static final String LEGACY_CHANNEL = "hg_messages";
+    private static final String GROUP = "hg_messages_group";
+    private static final int SUMMARY_ID = 1000;
+    private static final int ID_BASE = 2000;
+
+    private static volatile boolean initialized;
+
+    /** Request code for the Android 13+ POST_NOTIFICATIONS dialog. */
+    public static final int REQ_PERMISSION = 7301;
 
     private Notifier() {}
 
     public static void init(Context ctx) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (initialized) return;
+        initialized = true;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) {
-                NotificationChannel ch = new NotificationChannel(CHANNEL, "HaliGali",
-                        NotificationManager.IMPORTANCE_DEFAULT);
-                ch.setDescription("Входящие сообщения");
-                nm.createNotificationChannel(ch);
-            }
+            if (nm == null) return;
+            // Older builds used a default-importance channel; remove it so users
+            // get the new heads-up channel with sound/vibration/badge.
+            try { nm.deleteNotificationChannel(LEGACY_CHANNEL); } catch (Throwable ignored) {}
+            NotificationChannel ch = new NotificationChannel(CHANNEL,
+                    ctx.getString(R.string.notify_channel_messages),
+                    NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription(ctx.getString(R.string.notify_channel_desc));
+            ch.setShowBadge(true);
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[]{0, 220, 140, 220});
+            ch.setLights(ContextCompat.getColor(ctx, R.color.hg_primary), 800, 800);
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), attrs);
+            nm.createNotificationChannel(ch);
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "channel init failed: " + t);
         }
     }
 
-    /** Show a notification for an incoming message, unless that chat is open. */
+    /** Ask for notification permission on Android 13+. Safe to call repeatedly. */
+    public static void ensurePermission(Activity activity) {
+        if (activity == null || Build.VERSION.SDK_INT < 33) return;
+        try {
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED) return;
+            activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_PERMISSION);
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "permission request failed: " + t);
+        }
+    }
+
+    public static boolean canNotify(Context ctx) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+            return NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Show/update the notification for one chat, unless that chat is open. */
     public static void show(Context ctx, String peer, String text) {
         try {
             init(ctx);
-            String active = com.haligali.messenger.data.ChatStore.getActivePeer();
+            if (!canNotify(ctx)) return;
+            String active = ChatStore.getActivePeer();
             if (active != null && active.equalsIgnoreCase(peer)) return;
-            Intent intent = new Intent(ctx, ChatsActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent pi = PendingIntent.getActivity(ctx, 0, intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                            ? PendingIntent.FLAG_IMMUTABLE : 0));
-            String title = com.haligali.messenger.XmppManager.displayName(peer);
-            String body = text == null ? "" : text;
-            if (body.length() > 120) body = body.substring(0, 120) + "…";
+
+            String title = XmppManager.displayName(peer);
+            int unread = Math.max(1, ChatStore.unreadCount(peer));
+            String body = text == null ? "" : text.trim();
+            if (body.isEmpty()) body = ctx.getString(R.string.notify_new_message);
+            if (body.length() > 300) body = body.substring(0, 300) + "…";
+
+            int id = idFor(peer);
+            Intent intent = new Intent(ctx, ChatKitChatActivity.class);
+            intent.putExtra(ChatKitChatActivity.EXTRA_PEER, peer);
+            intent.putExtra(ChatKitChatActivity.EXTRA_TITLE, title);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
+
             Notification n = new NotificationCompat.Builder(ctx, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_launcher)
-                    .setContentTitle(title)
+                    .setSmallIcon(R.drawable.ic_notify)
+                    .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setContentTitle(unread > 1 ? title + " · " + unread : title)
                     .setContentText(body)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setNumber(unread)
+                    .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+                    .setGroup(GROUP)
+                    .setGroupSummary(false)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                     .setAutoCancel(true)
                     .setContentIntent(pi)
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
+                    .setOnlyAlertOnce(false)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setSortKey(peer == null ? "" : peer)
                     .build();
-            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(nextId++, n);
+            NotificationManagerCompat.from(ctx).notify(id, n);
+            updateSummary(ctx);
         } catch (Throwable t) {
             DiagLog.w("NOTIFY", "failed: " + t);
         }
+    }
+
+    /** Cancel a chat notification (e.g. when the conversation is opened). */
+    public static void clear(Context ctx, String peer) {
+        if (peer == null) return;
+        try {
+            NotificationManagerCompat.from(ctx).cancel(idFor(peer));
+            updateSummary(ctx);
+        } catch (Throwable ignored) {}
+    }
+
+    /** Recompute the group summary / launcher badge from the current unread state. */
+    public static void refreshSummary(Context ctx) {
+        try {
+            init(ctx);
+            updateSummary(ctx);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void updateSummary(Context ctx) {
+        try {
+            if (!canNotify(ctx)) return;
+            int total = ChatStore.totalUnread();
+            NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
+            if (total <= 0) {
+                nm.cancel(SUMMARY_ID);
+                return;
+            }
+            Intent intent = new Intent(ctx, ChatsActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(ctx, SUMMARY_ID, intent, pendingFlags());
+
+            Notification summary = new NotificationCompat.Builder(ctx, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notify)
+                    .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setContentTitle(ctx.getString(R.string.notify_summary_title))
+                    .setContentText(ctx.getString(R.string.notify_unread, total))
+                    .setNumber(total)
+                    .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+                    .setGroup(GROUP)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setOnlyAlertOnce(true)
+                    .setShowWhen(false)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .build();
+            nm.notify(SUMMARY_ID, summary);
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "summary failed: " + t);
+        }
+    }
+
+    private static int idFor(String peer) {
+        int h = peer == null ? 0 : peer.hashCode();
+        return ID_BASE + Math.abs(h % 50000);
+    }
+
+    private static int pendingFlags() {
+        return PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
     }
 }

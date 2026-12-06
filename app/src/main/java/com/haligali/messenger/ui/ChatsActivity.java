@@ -4,6 +4,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -54,6 +55,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         adapter = new ConversationAdapter(this);
         list.setAdapter(adapter);
+        // Android 13+ needs an explicit runtime permission before any
+        // notification (including the launcher badge) can be shown.
+        com.haligali.messenger.util.Notifier.ensurePermission(this);
         list.setOnItemClickListener((parent, view, position, id) -> {
             Conversation c = adapter.getItem(position);
             if (c == null) return;
@@ -376,6 +380,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         refresh();
         BottomIsland.updateBadges(this);
+        com.haligali.messenger.util.Notifier.refreshSummary(this);
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == com.haligali.messenger.util.Notifier.REQ_PERMISSION) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(this, granted ? R.string.notify_permission_on : R.string.notify_permission_off,
+                    Toast.LENGTH_LONG).show();
+            if (granted) com.haligali.messenger.util.Notifier.refreshSummary(this);
+        }
     }
 
     @Override protected void onPause() {
