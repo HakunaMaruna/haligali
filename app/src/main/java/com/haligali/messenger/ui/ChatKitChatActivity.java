@@ -127,6 +127,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(this,
+                    new Intent(this, com.haligali.messenger.service.XmppForegroundService.class));
+        } catch (Throwable ignored) {}
 
         peer = getIntent().getStringExtra(EXTRA_PEER);
         String title = getIntent().getStringExtra(EXTRA_TITLE);

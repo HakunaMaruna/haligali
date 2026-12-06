@@ -49,6 +49,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.activity_chats);
 
+        // Keep the XMPP connection alive in the background so notifications
+        // actually arrive when the app is not in the foreground.
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(this,
+                    new Intent(this, com.haligali.messenger.service.XmppForegroundService.class));
+        } catch (Throwable ignored) {}
+
         list = findViewById(R.id.list);
         empty = findViewById(R.id.empty);
         me = findViewById(R.id.me);
