@@ -233,8 +233,6 @@ public final class BottomIsland {
 
     private static void open(Activity a, Class<? extends Activity> target) {
         if (a.getClass().equals(target)) return; // already here
-        com.haligali.messenger.util.DiagLog.i("NAV", "island tab -> " + target.getSimpleName()
-                + " from " + a.getClass().getSimpleName());
         Intent i = new Intent(a, target);
         i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         a.startActivity(i);
