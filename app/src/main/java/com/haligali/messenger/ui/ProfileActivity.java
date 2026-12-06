@@ -47,7 +47,7 @@ public class ProfileActivity extends AppCompatActivity {
         try {
             String fp = XmppManager.get(this).omemoFingerprint();
             if (fp != null && !fp.isEmpty()) {
-                View card = findViewById(R.id.fingerprintCard);
+                android.view.View card = findViewById(R.id.fingerprintCard);
                 TextView f = findViewById(R.id.fingerprint);
                 TextView copy = findViewById(R.id.fingerprintCopy);
                 if (card != null) card.setVisibility(android.view.View.VISIBLE);
