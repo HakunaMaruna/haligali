@@ -20,14 +20,21 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/settings_group_account" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
-                <ImageView android:id="@+id/myPhoto" android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/avatar_bg" android:scaleType="centerCrop" android:background="@drawable/avatar_bg"/>
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="12dp">
-                    <TextView android:id="@+id/me" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
-                    <TextView android:id="@+id/pickPhoto" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-                        android:text="@string/settings_upload_photo" android:textColor="@color/hg_primary_text" android:textStyle="bold" android:textSize="14sp"/>
-                </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center_horizontal" android:layout_marginTop="14dp">
+                <FrameLayout android:layout_width="88dp" android:layout_height="88dp"
+                    android:background="@drawable/bg_avatar_ring">
+                    <ImageView android:id="@+id/myPhoto"
+                        android:layout_width="80dp" android:layout_height="80dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/avatar_bg" android:scaleType="centerCrop"
+                        android:background="@drawable/avatar_bg" android:clipToOutline="true"/>
+                </FrameLayout>
+                <TextView android:id="@+id/pickPhoto" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" android:padding="8dp"
+                    android:text="@string/settings_change_photo" android:textColor="@color/hg_primary_text"
+                    android:textStyle="bold" android:textSize="14sp"
+                    android:background="?attr/selectableItemBackgroundBorderless"/>
             </LinearLayout>
 
             <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>

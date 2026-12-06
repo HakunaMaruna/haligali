@@ -58,7 +58,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         list = findViewById(R.id.list);
         empty = findViewById(R.id.empty);
-        me = findViewById(R.id.me);
+        me = null; // the "Вы alice / E2E" row was removed from the header
 
         adapter = new ConversationAdapter(this);
         list.setAdapter(adapter);
@@ -557,7 +557,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         ChatStore.add(this);
         XmppManager x = XmppManager.get(this);
         com.haligali.messenger.data.ChatStore.setOwnLocal(x.ownBareJid() != null ? x.ownBareJid().split("@")[0] : null);
-        me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
+        if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         refresh();
         BottomIsland.updateBadges(this);
         com.haligali.messenger.util.Notifier.refreshSummary(this);
@@ -625,7 +625,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     // ---- XmppListener ----
-    @Override public void onConnected(String ownBareJid) { ui.post(() -> { me.setText(getString(R.string.my_jid, XmppManager.displayName(ownBareJid))); }); }
+    @Override public void onConnected(String ownBareJid) { ui.post(() -> { if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(ownBareJid))); }); }
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
@@ -700,7 +700,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             title.setText(titleText);
             preview.setText(previewText);
             time.setText(timeText);
-            lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
+            if (lock != null) lock.setVisibility(c.encrypted ? View.VISIBLE : View.GONE);
             applyTag(tag, c.type);
             if (statusDot != null) {
                 String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);

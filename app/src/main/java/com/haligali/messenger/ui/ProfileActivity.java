@@ -71,6 +71,19 @@ public class ProfileActivity extends AppCompatActivity {
 
         String finalJid = jid;
         String finalTitle = title;
+        View addFriend = findViewById(R.id.addFriend);
+        if (addFriend != null) {
+            if (self || com.haligali.messenger.util.FriendsStore.isFriend(this, jid)) {
+                addFriend.setVisibility(View.GONE);
+            } else {
+                addFriend.setVisibility(View.VISIBLE);
+                addFriend.setOnClickListener(v -> {
+                    XmppManager.get(this).requestFriend(finalJid);
+                    v.setVisibility(View.GONE);
+                    android.widget.Toast.makeText(this, R.string.friend_request_sent, android.widget.Toast.LENGTH_SHORT).show();
+                });
+            }
+        }
         View openChat = findViewById(R.id.openChat);
         if (self) {
             // A chat with yourself makes no sense; the profile tab is a read-only card for now.

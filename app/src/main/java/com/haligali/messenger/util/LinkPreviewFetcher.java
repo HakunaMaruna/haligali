@@ -1,35 +1,65 @@
 package com.haligali.messenger.util;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Best-effort OpenGraph/HTML preview. No secrets sent; public URL only. */
+/** Best-effort OpenGraph/HTML preview with a small in-memory cache. No secrets sent. */
 public final class LinkPreviewFetcher {
     public static final class Preview {
         public String url, domain, title, description, image, favicon;
     }
+
     private static final Pattern LINK = Pattern.compile("https?://[\\S]+|www\\.[\\S]+");
+    private static final ConcurrentHashMap<String, Preview> PREVIEWS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Bitmap> IMAGES = new ConcurrentHashMap<>();
 
     public static String firstLink(String text) {
         if (text == null) return null;
         Matcher m = LINK.matcher(text);
         if (!m.find()) return null;
-        String s = m.group();
+        String s = trimUrl(m.group());
+        if (s == null) return null;
         if (s.startsWith("www.")) s = "https://" + s;
         return s;
     }
 
+    /** Links often arrive with trailing punctuation or brackets from chat text. */
+    private static String trimUrl(String s) {
+        if (s == null) return null;
+        String out = s.trim();
+        while (!out.isEmpty()) {
+            char c = out.charAt(out.length() - 1);
+            if (c == '.' || c == ',' || c == ')' || c == ']' || c == '}' || c == '!'
+                    || c == '?' || c == ';' || c == ':' || c == '\u00BB' || c == '"' || c == '\'') {
+                out = out.substring(0, out.length() - 1);
+            } else {
+                break;
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
     public interface Callback { void onPreview(Preview p); }
+    public interface ImageCallback { void onImage(Bitmap bmp); }
 
     public static void fetch(String url, Callback cb) {
         if (url == null) return;
+        Preview cached = PREVIEWS.get(url);
+        if (cached != null) { if (cb != null) cb.onPreview(cached); return; }
         new Thread(() -> {
-            try { Preview p = fetchSync(url); if (cb != null) cb.onPreview(p); }
-            catch (Throwable ignored) {}
+            try {
+                Preview p = fetchSync(url);
+                if (p != null) PREVIEWS.put(url, p);
+                if (cb != null) cb.onPreview(p);
+            } catch (Throwable ignored) {}
         }, "link-preview").start();
     }
 
@@ -37,18 +67,82 @@ public final class LinkPreviewFetcher {
         if (url == null || url.isEmpty()) return null;
         if (url.startsWith("www.")) url = "https://" + url;
         Preview p = new Preview(); p.url = url;
-        try { p.domain = new URL(url).getHost(); } catch (Throwable ignored) {}
+        try { p.domain = cleanDomain(new URL(url).getHost()); } catch (Throwable ignored) {}
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(8000); c.setReadTimeout(8000);
-        c.setRequestProperty("User-Agent", "HaliGali/1.0");
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) HaliGali/1.0");
+        c.setRequestProperty("Accept", "text/html,application/xhtml+xml");
         String html = new String(read(c.getInputStream()), "UTF-8");
-        p.title = meta(html, "og:title");
-        if (p.title == null) p.title = between(html, "<title", "</title>");
-        p.description = meta(html, "og:description");
-        if (p.description == null) p.description = metaName(html, "description");
-        p.image = meta(html, "og:image");
+        p.title = clean(meta(html, "og:title"));
+        if (p.title == null) p.title = clean(between(html, "<title", "</title>"));
+        p.description = clean(meta(html, "og:description"));
+        if (p.description == null) p.description = clean(metaName(html, "description"));
+        p.image = resolveUrl(url, clean(meta(html, "og:image")));
+        if (p.image == null) p.image = resolveUrl(url, clean(meta(html, "twitter:image")));
         return p;
+    }
+
+    /** Load an og:image without blocking the caller. Results (even failures) are cached. */
+    public static void loadImage(String url, int maxPx, ImageCallback cb) {
+        if (url == null || url.isEmpty()) return;
+        Bitmap cached = IMAGES.get(url);
+        if (cached != null) { if (cb != null) cb.onImage(cached); return; }
+        new Thread(() -> {
+            Bitmap bmp = null;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) HaliGali/1.0");
+                byte[] bytes = read(c.getInputStream());
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+                int sample = 1;
+                while (o.outWidth / sample > maxPx || o.outHeight / sample > maxPx) sample *= 2;
+                BitmapFactory.Options o2 = new BitmapFactory.Options();
+                o2.inSampleSize = Math.max(1, sample);
+                bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o2);
+            } catch (Throwable ignored) {}
+            if (bmp != null) {
+                if (IMAGES.size() > 40) IMAGES.clear();
+                IMAGES.put(url, bmp);
+            }
+            if (cb != null) cb.onImage(bmp);
+        }, "link-image").start();
+    }
+
+    private static String clean(String s) {
+        if (s == null) return null;
+        String out = s.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
+                .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
+                .replace("&#x27;", "'").replace("&#x2F;", "/");
+        out = out.replaceAll("\\s{2,}", " ").trim();
+        return out.isEmpty() ? null : out;
+    }
+
+    private static String cleanDomain(String host) {
+        if (host == null) return null;
+        String h = host.toLowerCase();
+        if (h.startsWith("www.")) h = h.substring(4);
+        return h;
+    }
+
+    private static String resolveUrl(String base, String maybeRelative) {
+        if (maybeRelative == null) return null;
+        try {
+            if (maybeRelative.startsWith("//")) return "https:" + maybeRelative;
+            if (maybeRelative.startsWith("/")) {
+                URL b = new URL(base);
+                return b.getProtocol() + "://" + b.getHost() + maybeRelative;
+            }
+            if (maybeRelative.startsWith("http")) return maybeRelative;
+            return new URL(new URL(base), maybeRelative).toString();
+        } catch (Throwable t) {
+            return maybeRelative.startsWith("http") ? maybeRelative : null;
+        }
     }
 
     private static String meta(String html, String prop) {
@@ -58,17 +152,22 @@ public final class LinkPreviewFetcher {
         m = p.matcher(html); if (m.find()) return m.group(1);
         return null;
     }
+
     private static String metaName(String html, String name) {
         Pattern p = Pattern.compile("<meta[^>]+name=[\"']" + name + "[\"'][^>]+content=[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
-        Matcher m = p.matcher(html); return m.find() ? m.group(1) : null;
+        Matcher m = p.matcher(html); if (m.find()) return m.group(1);
+        p = Pattern.compile("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+name=[\"']" + name + "[\"']", Pattern.CASE_INSENSITIVE);
+        m = p.matcher(html); return m.find() ? m.group(1) : null;
     }
+
     private static String between(String html, String open, String close) {
         int i = html.indexOf(open); if (i < 0) return null; int j = html.indexOf(">", i); if (j < 0) return null;
         int k = html.indexOf(close, j); if (k < 0) return null; return html.substring(j + 1, k).trim();
     }
+
     private static byte[] read(InputStream in) throws Exception {
         if (in == null) return new byte[0]; ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192]; int n; int max = 512*1024;
+        byte[] buf = new byte[8192]; int n; int max = 512 * 1024;
         while ((n = in.read(buf)) >= 0 && bos.size() < max) bos.write(buf, 0, n); return bos.toByteArray();
     }
 }

@@ -37,7 +37,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onRetry(Msg msg);
         void onMessageAction(Msg msg);
         void onReplyJump(String replyToId);
-        void onLike(Msg msg);
+        void onLike(Msg msg, View anchor);
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     private final List<Msg> items = new ArrayList<>();
@@ -136,6 +136,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static boolean eq(Object a, Object b) { return a == null ? b == null : a.equals(b); }
 
+    /** Rebind one row after a like toggled on its stored message. */
+    public void refreshLike(Msg m) {
+        int pos = indexOfId(m == null ? null : m.id);
+        if (pos >= 0) notifyItemChanged(pos);
+    }
+
     public int indexOfId(String id) {
         if (id == null) return -1;
         for (int i = 0; i < items.size(); i++) {
@@ -157,13 +163,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDoubleTap(android.view.MotionEvent e) {
-                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg);
+                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
                         return true;
                     }
                 });
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
+        // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
-        h.image.setOnTouchListener(likeTouch);
+        if (h.image != null) h.image.setOnTouchListener(likeTouch);
+        if (h.fileRow != null) h.fileRow.setOnTouchListener(likeTouch);
+        if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
         return h;
     }
 
@@ -354,7 +363,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         String time = fmt.format(new Date(m.timestamp));
         setMeta(h, h.meta, time, m);
         bindLinkPreview(h, m);
-        if (h.likeHeart != null) h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
+        if (h.likeHeart != null) {
+            h.likeHeart.animate().cancel();
+            h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
+            if (m.liked) {
+                h.likeHeart.setScaleX(0.5f);
+                h.likeHeart.setScaleY(0.5f);
+                h.likeHeart.setAlpha(0f);
+                h.likeHeart.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+            }
+        }
         View.OnClickListener click = v -> {
             if (selectionMode) { toggleSelection(m); return; }
         };
@@ -389,19 +408,45 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindLinkPreview(H h, Msg m) {
         if (h.linkPreview == null) return;
         h.linkPreview.setVisibility(View.GONE);
+        if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
         if (m.deletedForAll) return;
-        String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
+        final String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
         if (link == null) return;
         h.linkPreview.setVisibility(View.VISIBLE);
-        if (h.linkDomain != null) try { h.linkDomain.setText(new java.net.URL(link).getHost()); } catch (Throwable ignored) {}
+        if (h.linkDomain != null) {
+            String host = null;
+            try { host = new java.net.URL(link).getHost(); } catch (Throwable ignored) {}
+            if (host != null && host.startsWith("www.")) host = host.substring(4);
+            h.linkDomain.setText(host != null ? host : link);
+        }
         if (h.linkTitle != null) h.linkTitle.setText(link);
-        int pos = h.getBindingAdapterPosition();
-        com.haligali.messenger.util.LinkPreviewFetcher.fetch(link, p -> {
-            if (p == null || h.getBindingAdapterPosition() != pos) return;
-            if (h.linkTitle != null && p.title != null && !p.title.isEmpty()) h.linkTitle.setText(p.title);
-            if (h.linkDesc != null && p.description != null) { h.linkDesc.setVisibility(View.VISIBLE); h.linkDesc.setText(p.description); }
-            if (h.linkDomain != null && p.domain != null) h.linkDomain.setText(p.domain);
+        if (h.linkDesc != null) h.linkDesc.setVisibility(View.GONE);
+        final H holder = h;
+        h.linkPreview.setOnClickListener(v -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.getContext().startActivity(i);
+            } catch (Throwable ignored) {}
         });
+        final int pos = h.getBindingAdapterPosition();
+        com.haligali.messenger.util.LinkPreviewFetcher.fetch(link, p -> holder.itemView.post(() -> {
+            if (p == null || holder.getBindingAdapterPosition() != pos) return;
+            if (holder.linkTitle != null && p.title != null && !p.title.isEmpty()) holder.linkTitle.setText(p.title);
+            if (holder.linkDesc != null && p.description != null && !p.description.isEmpty()) {
+                holder.linkDesc.setVisibility(View.VISIBLE);
+                holder.linkDesc.setText(p.description);
+            }
+            if (holder.linkDomain != null && p.domain != null && !p.domain.isEmpty()) holder.linkDomain.setText(p.domain);
+            final String imageUrl = p.image;
+            if (imageUrl != null && holder.linkImage != null) {
+                com.haligali.messenger.util.LinkPreviewFetcher.loadImage(imageUrl, 640, bmp -> holder.itemView.post(() -> {
+                    if (bmp == null || holder.getBindingAdapterPosition() != pos) return;
+                    holder.linkImage.setImageBitmap(bmp);
+                    holder.linkImage.setVisibility(View.VISIBLE);
+                }));
+            }
+        }));
     }
 
     private void bindImage(H h, Msg m) {
@@ -836,8 +881,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, likeHeart;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor;
+        final View likeHeart;
         final android.widget.LinearLayout linkPreview;
+        final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final ImageView selectCheck;
@@ -868,6 +915,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkTitle = v.findViewById(R.id.linkTitle);
             linkDesc = v.findViewById(R.id.linkDesc);
             linkDomain = v.findViewById(R.id.linkDomain);
+            linkImage = v.findViewById(R.id.linkImage);
             selectCheck = v.findViewById(R.id.selectCheck);
         }
     }

@@ -44,8 +44,7 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
-        XmppManager x = XmppManager.get(this);
-        ((TextView) findViewById(R.id.me)).setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
+        XmppManager.get(this);
 
         myPhoto = findViewById(R.id.myPhoto);
         loadMyPhoto();

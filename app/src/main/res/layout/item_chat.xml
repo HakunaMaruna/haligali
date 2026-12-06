@@ -169,14 +169,6 @@
                     android:background="@drawable/bg_unread_badge"
                     android:visibility="gone"/>
             </LinearLayout>
-
-            <ImageView
-                android:id="@+id/lock"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:layout_marginTop="4dp"
-                android:src="@drawable/ic_lock"
-                android:contentDescription="@string/encrypted_lock"/>
         </LinearLayout>
     </LinearLayout>
 

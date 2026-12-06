@@ -375,4 +375,15 @@
     <string name="favorite_message">Избранное сообщение</string>
     <string name="notify_channel_messages_silent">Сообщения без звука</string>
     <string name="notify_channel_desc_silent">Чаты, у которых выключен звук: только значок, без звука и вибрации</string>
+    <string name="settings_change_photo">Сменить фото профиля</string>
+    <string name="add_friend">Добавить в друзья</string>
+    <string name="friend_request_sent">Заявка в друзья отправлена</string>
+    <string name="friend_request_failed">Не удалось отправить заявку</string>
+    <string name="emoji_and_stickers">Смайлики и стикеры</string>
+    <string name="stickers">Стикеры</string>
+    <string name="add_pack_by_link">＋ Добавить набор по ссылке</string>
+    <string name="pack_link_hint">Ссылка на набор (JSON или текст)</string>
+    <string name="pack_added">Набор добавлен</string>
+    <string name="pack_failed">Не удалось загрузить набор</string>
+    <string name="pack_delete">Удалить набор</string>
 </resources>

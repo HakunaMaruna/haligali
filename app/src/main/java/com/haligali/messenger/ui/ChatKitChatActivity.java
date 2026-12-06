@@ -192,7 +192,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
             @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
-            @Override public void onLike(Msg msg) { onQuickLike(msg); }
+            @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         list.setAdapter(adapter);
@@ -211,27 +211,64 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onScrolled(RecyclerView rv, int dx, int dy) { updateJumpBottom(); }
         });
 
-        // Swipe right to reply (XEP-0461-style local quote)
-        new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(0, androidx.recyclerview.widget.ItemTouchHelper.RIGHT) {
-            @Override public boolean onMove(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder, RecyclerView.ViewHolder target) { return false; }
-            @Override public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
-                int pos = viewHolder.getBindingAdapterPosition();
-                Msg m = adapter.getItem(pos);
-                adapter.notifyItemChanged(pos); // snap back
-                if (m != null) {
-                    try { viewHolder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
-                    setReply(m);
+        // Swipe right to reply, Telegram/WhatsApp style: the row slides with the
+        // finger, a reply arrow grows in the revealed gutter, and the row always
+        // snaps fully back (never stuck half-hidden at the edge).
+        final android.graphics.Paint swipeBg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        swipeBg.setColor(ContextCompat.getColor(this, R.color.hg_primary));
+        final android.graphics.drawable.Drawable swipeIcon = ContextCompat.getDrawable(this, R.drawable.ic_reply);
+        new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
+            private Msg pendingReply = null;
+
+            @Override public int getMovementFlags(RecyclerView rv, RecyclerView.ViewHolder vh) {
+                if (adapter.isSelectionMode() || recording) return makeMovementFlags(0, 0);
+                return makeMovementFlags(0, androidx.recyclerview.widget.ItemTouchHelper.RIGHT);
+            }
+
+            @Override public boolean onMove(RecyclerView rv, RecyclerView.ViewHolder vh, RecyclerView.ViewHolder target) { return false; }
+
+            @Override public void onSwiped(RecyclerView.ViewHolder vh, int direction) {
+                int pos = vh.getBindingAdapterPosition();
+                pendingReply = adapter.getItem(pos);
+                if (pendingReply != null) {
+                    try { vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
                 }
             }
-            @Override public void onChildDraw(android.graphics.Canvas c, RecyclerView recyclerView,
-                                              RecyclerView.ViewHolder viewHolder, float dX, float dY,
-                                              int actionState, boolean isCurrentlyActive) {
-                // Let the bubble follow the finger, but never travel more than half of the row.
-                float max = viewHolder.itemView.getWidth() * 0.5f;
-                if (dX > max) dX = max;
-                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+
+            @Override public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
+                super.clearView(rv, vh);
+                // The bubble must not stay parked past the right edge after release.
+                vh.itemView.setTranslationX(0f);
+                vh.itemView.setAlpha(1f);
+                final Msg m = pendingReply;
+                pendingReply = null;
+                if (m != null) rv.post(() -> setReply(m));
             }
-            @Override public float getSwipeThreshold(RecyclerView.ViewHolder viewHolder) { return 0.12f; }
+
+            @Override public void onChildDraw(android.graphics.Canvas c, RecyclerView rv,
+                                              RecyclerView.ViewHolder vh, float dX, float dY,
+                                              int actionState, boolean isCurrentlyActive) {
+                float max = vh.itemView.getWidth() * 0.45f;
+                if (dX > max) dX = max;
+                if (dX > 0 && isCurrentlyActive) {
+                    float progress = Math.min(1f, dX / dp(74));
+                    float cx = vh.itemView.getLeft() + dp(24);
+                    float cy = vh.itemView.getTop() + vh.itemView.getHeight() / 2f;
+                    swipeBg.setAlpha((int) (70 * progress));
+                    c.drawCircle(cx, cy, dp(15) * (0.55f + 0.45f * progress), swipeBg);
+                    if (swipeIcon != null) {
+                        int s = dp(17);
+                        swipeIcon.setBounds((int) (cx - s / 2f), (int) (cy - s / 2f),
+                                (int) (cx + s / 2f), (int) (cy + s / 2f));
+                        swipeIcon.setAlpha((int) (255 * progress));
+                        swipeIcon.draw(c);
+                    }
+                }
+                super.onChildDraw(c, rv, vh, dX, dY, actionState, isCurrentlyActive);
+            }
+
+            @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 0.22f; }
+            @Override public float getSwipeEscapeVelocity(float defaultValue) { return dp(120); }
         }).attachToRecyclerView(list);
 
         input = findViewById(R.id.input);
@@ -562,7 +599,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             t.setEllipsize(null);
             t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
         }
-        input.requestFocus();
+        // Do not steal focus / open the keyboard here: that used to scroll the
+        // whole chat every time a message was swiped for reply.
+        keepBottomAfterBar(isNearBottom());
     }
 
     private void clearReply() {
@@ -746,37 +785,206 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void showEmojiPicker() {
-        String[] emojis = new String[]{"😀","😂","😍","👍","🔥","🎉","😮","😢","🙏","❤️","🤝","👌","😎","🤔","👏","💯"};
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final View menu = getLayoutInflater().inflate(R.layout.emoji_picker, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
+        popup.setElevation(dp(12));
         PopupKit.close(menu, popup::dismiss);
-        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.emoji);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        grid.setColumnCount(5);
-        grid.setPadding(dp(4), dp(4), dp(4), dp(4));
-        for (String e : emojis) {
-            final String emoji = e;
+
+        final android.widget.GridLayout grid = menu.findViewById(R.id.emojiGrid);
+        final TextView tabEmoji = menu.findViewById(R.id.tabEmoji);
+        final TextView tabStickers = menu.findViewById(R.id.tabStickers);
+        final android.widget.HorizontalScrollView packStrip = menu.findViewById(R.id.packStrip);
+        final android.widget.LinearLayout packChips = menu.findViewById(R.id.packChips);
+        final String[] emojis = new String[]{"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
+                "🤝", "👌", "😎", "🤔", "👏", "💯", "🥰", "😘", "😜", "🫠",
+                "🤗", "😴", "😡", "😱", "🥳", "🤩", "😇", "🤪", "😬", "🙄"};
+        final int[] mode = {0};
+        final String[] selectedPack = {null};
+        final Runnable afterPick = popup::dismiss;
+
+        tabEmoji.setOnClickListener(v -> {
+            mode[0] = 0;
+            tabEmoji.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+            tabStickers.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+        });
+        tabStickers.setOnClickListener(v -> {
+            mode[0] = 1;
+            tabStickers.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+            tabEmoji.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+        });
+        menu.findViewById(R.id.addPack).setOnClickListener(v -> { popup.dismiss(); promptAddPackLink(); });
+
+        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+    }
+
+    /** Fills the emoji/sticker grid for the current tab and pack. */
+    private void renderPicker(final android.widget.GridLayout grid,
+                              final android.widget.HorizontalScrollView packStrip,
+                              final android.widget.LinearLayout packChips,
+                              final String[] emojis, final int[] mode,
+                              final String[] selectedPack, final Runnable afterPick) {
+        if (grid == null) return;
+        grid.removeAllViews();
+        java.util.List<String> items;
+        if (mode[0] == 0) {
+            if (packStrip != null) packStrip.setVisibility(View.GONE);
+            items = java.util.Arrays.asList(emojis);
+        } else {
+            java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs =
+                    com.haligali.messenger.util.StickerStore.packs(this);
+            com.haligali.messenger.util.StickerStore.Pack pack = packs.isEmpty() ? null : packs.get(0);
+            if (pack == null) return;
+            if (selectedPack[0] != null) {
+                for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                    if (p.name.equals(selectedPack[0])) { pack = p; break; }
+                }
+            }
+            items = pack.items;
+            if (packStrip != null && packChips != null) {
+                packStrip.setVisibility(View.VISIBLE);
+                packChips.removeAllViews();
+                for (final com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                    final boolean active = p.name.equals(pack.name);
+                    TextView chip = new TextView(this);
+                    chip.setText(p.name);
+                    chip.setTextSize(12f);
+                    chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+                    chip.setTextColor(ContextCompat.getColor(this,
+                            active ? R.color.hg_primary_text : R.color.text_secondary));
+                    chip.setBackgroundResource(R.drawable.tab_ripple);
+                    chip.setOnClickListener(v -> {
+                        selectedPack[0] = p.name;
+                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+                    });
+                    if (!p.builtIn) {
+                        chip.setOnLongClickListener(v -> {
+                            new AlertDialog.Builder(this)
+                                    .setTitle(R.string.pack_delete)
+                                    .setMessage(p.name)
+                                    .setPositiveButton(R.string.clear, (d, w) -> {
+                                        com.haligali.messenger.util.StickerStore.removePack(this, p.name);
+                                        selectedPack[0] = null;
+                                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+                                    })
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show();
+                            return true;
+                        });
+                    }
+                    packChips.addView(chip);
+                }
+            }
+        }
+        int size = mode[0] == 0 ? 26 : 34;
+        for (final String item : items) {
+            if (item == null || item.isEmpty()) continue;
             TextView tv = new TextView(this);
-            tv.setText(emoji);
-            tv.setTextSize(26f);
-            tv.setPadding(dp(10), dp(10), dp(10), dp(10));
+            tv.setText(item);
+            tv.setTextSize(size);
+            tv.setGravity(android.view.Gravity.CENTER);
+            tv.setPadding(dp(8), dp(8), dp(8), dp(8));
             tv.setBackgroundResource(R.drawable.tab_ripple);
             tv.setOnClickListener(v -> {
-                int start = Math.max(input.getSelectionStart(), 0);
-                int end = Math.max(input.getSelectionEnd(), 0);
-                input.getText().replace(Math.min(start, end), Math.max(start, end), emoji);
-                popup.dismiss();
+                insertEmoji(item);
+                if (afterPick != null) afterPick.run();
             });
             grid.addView(tv);
         }
-        items.addView(grid);
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+    }
+
+    private void insertEmoji(String emoji) {
+        try {
+            int start = Math.max(input.getSelectionStart(), 0);
+            int end = Math.max(input.getSelectionEnd(), 0);
+            input.getText().replace(Math.min(start, end), Math.max(start, end), emoji);
+        } catch (Throwable ignored) {}
+    }
+
+    private void promptAddPackLink() {
+        final EditText field = new EditText(this);
+        field.setHint(R.string.pack_link_hint);
+        field.setSingleLine(true);
+        int pad = dp(16);
+        field.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.add_pack_by_link)
+                .setView(field)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String url = field.getText().toString().trim();
+                    if (!url.isEmpty()) installPackFromLink(url);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Install a pack from a link: JSON {name, items[]}, a JSON array, or plain lines. */
+    private void installPackFromLink(final String url) {
+        Toast.makeText(this, "Загрузка набора…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String name = null;
+            final java.util.ArrayList<String> items = new java.util.ArrayList<>();
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", "HaliGali/1.0");
+                java.io.InputStream in = c.getInputStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0 && bos.size() < 512 * 1024) bos.write(buf, 0, n);
+                in.close();
+                String text = bos.toString("UTF-8");
+                try {
+                    org.json.JSONObject o = new org.json.JSONObject(text);
+                    name = o.optString("name", null);
+                    org.json.JSONArray arr = o.optJSONArray("items");
+                    if (arr == null) arr = o.optJSONArray("stickers");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length() && items.size() < 300; i++) {
+                            String s = arr.optString(i, "").trim();
+                            if (!s.isEmpty()) items.add(s);
+                        }
+                    }
+                } catch (Throwable notObject) {
+                    try {
+                        org.json.JSONArray arr = new org.json.JSONArray(text);
+                        for (int i = 0; i < arr.length() && items.size() < 300; i++) {
+                            String s = arr.optString(i, "").trim();
+                            if (!s.isEmpty()) items.add(s);
+                        }
+                    } catch (Throwable notArray) {
+                        for (String line : text.split("[\\r\\n,]+")) {
+                            String s = line.trim();
+                            if (!s.isEmpty() && items.size() < 300) items.add(s);
+                        }
+                    }
+                }
+                if (name == null || name.trim().isEmpty()) {
+                    try { name = new java.net.URL(url).getHost(); } catch (Throwable ignored) {}
+                    if (name == null || name.isEmpty()) name = "Набор";
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("STICKER", "pack load failed: " + t);
+            }
+            final String packName = name;
+            ui.post(() -> {
+                if (items.isEmpty()) {
+                    Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, packName, items);
+                Toast.makeText(this, ok ? R.string.pack_added : R.string.pack_failed, Toast.LENGTH_SHORT).show();
+            });
+        }, "pack-load").start();
     }
 
     // ---------------- voice recording ----------------
@@ -1092,9 +1300,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (sig.toString().equals(pinnedSignature)
                 && (bar.getVisibility() == View.VISIBLE) == shown) return;
         pinnedSignature = sig.toString();
+        boolean nearBottom = isNearBottom();
         row.removeAllViews();
-        if (existing.isEmpty()) { bar.setVisibility(View.GONE); return; }
+        if (existing.isEmpty()) {
+            bar.setVisibility(View.GONE);
+            keepBottomAfterBar(nearBottom);
+            return;
+        }
         bar.setVisibility(View.VISIBLE);
+        // Compact strip: one/two cards fit inline, more than that scroll vertically.
+        View scroll = findViewById(R.id.pinnedScroll);
+        if (scroll != null) {
+            android.view.ViewGroup.LayoutParams slp = scroll.getLayoutParams();
+            int wanted = existing.size() > 2 ? dp(92) : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (slp.height != wanted) { slp.height = wanted; scroll.setLayoutParams(slp); }
+        }
+        keepBottomAfterBar(nearBottom);
         TextView counter = findViewById(R.id.pinnedCounter);
         if (counter != null) {
             counter.setText(String.valueOf(existing.size()));
@@ -1296,36 +1517,41 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         muteButton.setAlpha(muted ? 0.6f : 1f);
     }
 
-    private void onQuickLike(Msg msg) {
+    private void onQuickLike(Msg msg, View anchor) {
         if (msg == null || msg.id == null) return;
         boolean liked;
         try { liked = com.haligali.messenger.data.ChatStore.toggleLike(peer, msg.id); }
-        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; adapter.notifyDataSetChanged(); }
-        if (liked) showHeartBurst();
+        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; }
+        // The store shares Msg instances with the adapter, so DiffUtil alone would
+        // never notice the change and the heart appeared only after a later redraw.
+        if (adapter != null) adapter.refreshLike(msg);
+        if (liked) {
+            showHeartBurst(anchor);
+            try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
+        }
     }
 
-    /** Instagram-style centered heart pop. */
-    private void showHeartBurst() {
+    /** A burst of hearts flying away from the liked message/photo. */
+    private void showHeartBurst(View anchor) {
         try {
             android.view.View root = findViewById(android.R.id.content);
-            if (!(root instanceof android.widget.FrameLayout)) return;
-            android.widget.FrameLayout fl = (android.widget.FrameLayout) root;
-            android.widget.TextView heart = new android.widget.TextView(this);
-            heart.setText("❤️");
-            heart.setTextSize(72);
-            heart.setTextColor(0xFFFF3B5C);
-            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.gravity = android.view.Gravity.CENTER;
-            heart.setLayoutParams(lp);
-            heart.setScaleX(0.3f); heart.setScaleY(0.3f); heart.setAlpha(0f);
-            heart.setClickable(false);
-            fl.addView(heart);
-            heart.animate().scaleX(1.35f).scaleY(1.35f).alpha(1f).setDuration(160)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator())
-                    .withEndAction(() -> heart.animate().scaleX(1f).scaleY(1f).alpha(0f).setStartDelay(140).setDuration(320)
-                            .withEndAction(() -> { try { fl.removeView(heart); } catch (Throwable ignored) {} }).start())
-                    .start();
+            if (!(root instanceof android.view.ViewGroup)) return;
+            android.view.ViewGroup vg = (android.view.ViewGroup) root;
+            int[] rootLoc = new int[2];
+            vg.getLocationInWindow(rootLoc);
+            float cx = vg.getWidth() / 2f;
+            float cy = vg.getHeight() * 0.55f;
+            if (anchor != null && anchor.getWidth() > 0) {
+                int[] aLoc = new int[2];
+                anchor.getLocationInWindow(aLoc);
+                cx = aLoc[0] - rootLoc[0] + anchor.getWidth() / 2f;
+                cy = aLoc[1] - rootLoc[1] + anchor.getHeight() / 2f;
+            }
+            HeartBurstView burst = new HeartBurstView(this, cx, cy);
+            burst.setClickable(false);
+            vg.addView(burst, new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         } catch (Throwable ignored) {}
     }
 
@@ -1469,8 +1695,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void confirmClearHistory() {
         showConfirm(R.string.menu_clear_history, R.string.clear_history_confirm, R.string.clear, () -> {
             ChatStore.clearMessages(peer);
+            // Remember the moment of clearing: the MAM/archive sync that runs right
+            // after opening a chat must not pour the same history back in.
+            com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
+            com.haligali.messenger.util.PinnedStore.clear(this, peer);
+            pinnedSignature = null;
             pendingUnread = 0;
             refresh();
+        });
+    }
+
+    /** Re-pin the viewport to the newest message after the pinned bar changed height. */
+    private void keepBottomAfterBar(boolean nearBottom) {
+        if (!nearBottom || list == null || adapter == null || adapter.getItemCount() == 0) return;
+        list.post(() -> {
+            if (list == null || adapter == null || adapter.getItemCount() == 0) return;
+            if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+            list.scrollToPosition(adapter.getItemCount() - 1);
         });
     }
 

@@ -818,6 +818,32 @@ public class XmppManager {
         }
     }
 
+    /**
+     * Send a friend request: an XMPP presence subscription to the bare JID.
+     * The other side auto-accepts (see the presence listener), so both apps
+     * end up subscribed without needing a roster UI.
+     */
+    public void requestFriend(String jid) {
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                emitError("Нет соединения");
+                return;
+            }
+            String normalized = normalizeJid(jid);
+            if (normalized == null || normalized.isEmpty()) return;
+            Jid to = JidCreate.bareFrom(normalized);
+            Presence sub = new Presence(Presence.Type.subscribe);
+            sub.setTo(to);
+            c.sendStanza(sub);
+            com.haligali.messenger.util.FriendsStore.add(ctx, to.toString());
+            com.haligali.messenger.util.DiagLog.i("FRIEND", "request sent to " + to);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("FRIEND", "request failed: " + t);
+            emitError("Не удалось отправить заявку: " + describe(t));
+        }
+    }
+
     // ---------------- messaging ----------------
 
     private final StanzaListener presenceListener = stanza -> {
@@ -842,6 +868,25 @@ public class XmppManager {
                 } else {
                     status = com.haligali.messenger.data.ChatStore.STATUS_ONLINE;
                 }
+            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribe) {
+                // Somebody wants to be friends: accept and subscribe back.
+                try {
+                    AbstractXMPPConnection c = conn;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) {
+                        Presence ok = new Presence(org.jivesoftware.smack.packet.Presence.Type.subscribed);
+                        ok.setTo(p.getFrom());
+                        c.sendStanza(ok);
+                        Presence back = new Presence(org.jivesoftware.smack.packet.Presence.Type.subscribe);
+                        back.setTo(p.getFrom());
+                        c.sendStanza(back);
+                    }
+                    com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
+                    com.haligali.messenger.util.DiagLog.i("FRIEND", "accepted request from " + fromBare);
+                } catch (Throwable ignored) {}
+                return;
+            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribed) {
+                com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
+                return; // subscribe/unsubscribe/etc
             } else {
                 return; // subscribe/unsubscribe/etc
             }
@@ -1443,6 +1488,12 @@ public class XmppManager {
         // stanzas with an empty/to-self recipient) — they must never create a
         // "chat with alice" inside alice's app.
         if (peer.isEmpty() || peer.equalsIgnoreCase(self) || fromBare.equalsIgnoreCase(toBare)) return;
+        // Messages the user cleared must not come back from the server archive.
+        if (archived && timestampOverride > 0L
+                && com.haligali.messenger.util.ClearedStore.isCleared(ctx, peer, timestampOverride)) {
+            com.haligali.messenger.util.DiagLog.i("MAM", "skip cleared history for " + peer);
+            return;
+        }
 
         // key exchange control message (not shown to user)
         if (body.startsWith(Crypto.KEY_PREFIX)) {
