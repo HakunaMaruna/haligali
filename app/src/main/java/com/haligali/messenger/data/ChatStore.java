@@ -98,8 +98,11 @@ public final class ChatStore {
             long dt = Math.abs(e.timestamp - m.timestamp);
             boolean sameText = (m.text != null && !m.text.isEmpty() && m.text.equals(e.text));
             boolean sameMedia = (m.mediaUrl != null && !m.mediaUrl.isEmpty() && m.mediaUrl.equals(e.mediaUrl));
+            boolean differentReply = m.replyToId != null && e.replyToId != null
+                    && !m.replyToId.equals(e.replyToId);
             // MAM archive stamp and live receive stamp can differ by minutes; text match is strong.
-            if (sameText && dt < 10 * 60 * 1000L) {
+            // Two replies to different originals are not duplicates even if their text is equal.
+            if (sameText && !differentReply && dt < 10 * 60 * 1000L) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                         + " outgoing=" + m.outgoing + " dt=" + dt);
                 return false;

@@ -82,6 +82,12 @@ public class XmppManager {
         this.port = XmppDefaults.XMPP_PORT;
         this.prefs = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE);
         this.keyPrefs = ctx.getSharedPreferences("haligali_keys", Context.MODE_PRIVATE);
+        // Migrate installs that still remember an older server address.
+        this.prefs.edit()
+                .putString("host", XmppDefaults.XMPP_HOST)
+                .putInt("port", XmppDefaults.XMPP_PORT)
+                .putString("domain", XmppDefaults.XMPP_DOMAIN)
+                .apply();
         // A stable per-install resource. Using the same fixed resource on every
         // launch made a fresh session kick the previous one ("Replaced by new
         // connection"), which dropped live messages during reconnects.
@@ -754,9 +760,12 @@ public class XmppManager {
         String error = null;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
-        String h = prefs.getString("host", host);
-        int p = prefs.getInt("port", port);
-        String d = prefs.getString("domain", domain);
+        // Server details are fixed in the build and hidden from the user.
+        // Always use the current defaults so installs upgraded from an older
+        // server IP do not keep reconnecting to the old host.
+        String h = XmppDefaults.XMPP_HOST;
+        int p = XmppDefaults.XMPP_PORT;
+        String d = XmppDefaults.XMPP_DOMAIN;
         String r = prefs.getString("resource", resource);
         if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) {
             error = "no saved account";
@@ -807,9 +816,10 @@ public class XmppManager {
         if (connecting) return;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
-        String h = prefs.getString("host", host);
-        int p = prefs.getInt("port", port);
-        String d = prefs.getString("domain", domain);
+        // Fixed built-in server; ignore stale saved host/port from old installs.
+        String h = XmppDefaults.XMPP_HOST;
+        int p = XmppDefaults.XMPP_PORT;
+        String d = XmppDefaults.XMPP_DOMAIN;
         String r = prefs.getString("resource", resource);
         if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) return;
         // avoid storm
@@ -917,7 +927,20 @@ public class XmppManager {
                 }
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
-                c.sendStanza(msg);
+                try {
+                    c.sendStanza(msg);
+                } catch (Throwable sendErr) {
+                    // A bad optional extension (reply preview etc.) must never block the
+                    // message itself. Retry once with a minimal body-only stanza.
+                    com.haligali.messenger.util.DiagLog.w("SEND", "stanza failed, retry minimal: " + describe(sendErr));
+                    Message retry = c.getStanzaFactory().buildMessageStanza()
+                            .to(JidCreate.entityBareFrom(peer))
+                            .ofType(Message.Type.chat)
+                            .setBody(body)
+                            .build();
+                    retry.setStanzaId(stanzaId);
+                    c.sendStanza(retry);
+                }
                 com.haligali.messenger.util.DiagLog.i("SEND", "stanza sent id=" + stanzaId);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
@@ -1138,7 +1161,7 @@ public class XmppManager {
                 if (m == null || m.peer == null || m.text == null) continue;
                 if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                 com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
-                sendMessage(m.peer, m.text);
+                sendMessage(m.peer, m.text, m.replyToId, m.replyPreview);
             }
             int mn = 0;
             for (com.haligali.messenger.model.Msg m : pendingMedia) {
@@ -1514,6 +1537,7 @@ public class XmppManager {
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
             if (ch == '\t' || ch == '\n' || ch == '\r') { out.append(' '); continue; }
+            if (ch == '\u001F') { out.append('\u241F'); continue; } // legacy separator
             if (ch < 0x20) continue;
             out.append(ch);
         }
