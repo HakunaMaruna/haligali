@@ -11,10 +11,11 @@
   само меню — отдельный `LinearLayout` с `@drawable/island_bg`. Управление меню живёт в
   `ui/BottomIsland.java` (`attach`, `updateBadges`, `applySelection`, `applyInsets`).
 - **Точка встройки:** питомец добавлен последним ребёнком `islandRoot`:
-  `com.haligali.messenger.ui.PetView` (`@+id/islandPet`), 36×34 dp,
-  `layout_gravity="top|start"`, `layout_marginTop="-34dp"`. Тело рисуется над верхней гранью
-  плашки, не влезает в зоны нажатия вкладок и не перекрывает бейджи (у вкладки «Стена», где
-  стоит питомец, бейджей нет).
+  `com.haligali.messenger.ui.PetView` (`@+id/islandPet`), 32×30 dp,
+  `layout_gravity="top|center_horizontal"`, `layout_marginTop="-8dp"`. Плашка начинается с
+  отступа 22 dp, высота питомца 30 dp, поэтому его лапы ровно ложатся на верхнюю грань
+  островка по центру. Тело рисуется над плашкой, не влезает в зоны нажатия вкладок и не
+  перекрывает бейджи.
 - Питомец — часть дерева островка: при скрытии/перемещении/изменении insets он следует за ним;
   логика меню, Selection и navigation **не изменена**. Единственная добавка в `BottomIsland` —
   один вызов `PetView.bind(a)` при `featureOn()`.
@@ -60,7 +61,7 @@ PetState {
   ведёт в `PetSettingsActivity`: переключатель показа, 3 персонажа (radio), имя, кнопка
   «Сменить питомца» с диалогом подтверждения, переключатель уведомлений (с запросом
   `POST_NOTIFICATIONS` на Android 13+) и сводка (дни, награда, время последней заботы).
-- `PetView` — `View` 36×34 dp, рисуется векторными фигурами на Canvas; accessibility
+- `PetView` — `View` 32×30 dp, рисуется векторными фигурами на Canvas; accessibility
   description содержит имя, персонажа, состояние и все три шкалы; фокусируем.
 - Тап — `BottomSheetDialog` `PetCardDialog`: три `ProgressBar`, реплика, 4 вида еды и
   кнопки «Поиграть» / «Спать». Тап по другим зонам островка работает как раньше.
