@@ -35,6 +35,9 @@ public class WallActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         com.haligali.messenger.util.DiagLog.i("NAV", "WallActivity onCreate");
+        if (com.haligali.messenger.BuildConfig.DEBUG) {
+            android.widget.Toast.makeText(this, "DEBUG: открылась Стена", android.widget.Toast.LENGTH_SHORT).show();
+        }
         setContentView(R.layout.activity_wall);
 
         ListView list = findViewById(R.id.list);

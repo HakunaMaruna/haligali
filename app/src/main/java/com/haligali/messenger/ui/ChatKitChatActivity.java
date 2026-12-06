@@ -159,6 +159,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onCreate peer="
                 + getIntent().getStringExtra(EXTRA_PEER)
                 + " title=" + getIntent().getStringExtra(EXTRA_TITLE));
+        if (com.haligali.messenger.BuildConfig.DEBUG) {
+            Toast.makeText(this, "DEBUG: открылся чат", Toast.LENGTH_SHORT).show();
+        }
         setContentView(R.layout.chatkit_activity_chat);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
         try {

@@ -93,7 +93,15 @@ jobs:
           gh release view apk-latest >/dev/null 2>&1 || \
             gh release create apk-latest --title "Latest test APK" --prerelease \
               --notes "Auto-updated test builds for alice and bob"
+          # Versioned copies: a fixed filename can be served from a browser cache,
+          # so the per-build names are the reliable way to fetch the new APK.
+          cp app/build/outputs/apk/alice/debug/app-alice-debug.apk \
+            app/build/outputs/apk/alice/debug/app-alice-${{ github.run_number }}.apk
+          cp app/build/outputs/apk/bob/debug/app-bob-debug.apk \
+            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk
           gh release upload apk-latest \
             app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/bob/debug/app-bob-debug.apk \
+            app/build/outputs/apk/alice/debug/app-alice-${{ github.run_number }}.apk \
+            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk \
             --clobber

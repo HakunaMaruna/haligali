@@ -225,7 +225,8 @@ public class SettingsActivity extends AppCompatActivity {
         long kb = Math.max(1L, DiagLog.size() / 1024L);
         boolean online = XmppManager.get(this).isConnected();
         logsInfo.setText(getString(R.string.logs_info, String.valueOf(kb),
-                getString(online ? R.string.logs_connected : R.string.logs_disconnected)));
+                getString(online ? R.string.logs_connected : R.string.logs_disconnected))
+                + "\nСборка " + com.haligali.messenger.BuildConfig.VERSION_CODE);
     }
 
     private void onPhotoPicked(Uri uri) {
