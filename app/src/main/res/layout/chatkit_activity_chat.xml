@@ -72,35 +72,43 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Pinned messages: a compact card strip right under the header. Cards scroll
+         horizontally by finger; tap jumps to the message, X unpins it. -->
     <LinearLayout
         android:id="@+id/pinnedBar"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@color/surface" android:paddingStart="12dp"
-        android:paddingEnd="8dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:orientation="vertical"
+        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="4dp" android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_pinned_bar"
+        android:paddingTop="8dp" android:paddingBottom="8dp"
         android:visibility="gone">
-        <View android:layout_width="3dp" android:layout_height="36dp" android:background="@color/hg_primary"/>
-        <ImageView android:layout_width="18dp" android:layout_height="18dp"
-            android:layout_marginStart="10dp" android:src="@drawable/ic_pin"
-            android:importantForAccessibility="no"/>
-        <LinearLayout android:id="@+id/pinnedTextArea" android:layout_width="0dp"
-            android:layout_height="wrap_content" android:layout_weight="1"
-            android:orientation="vertical" android:layout_marginStart="10dp">
-            <TextView android:id="@+id/pinnedTitle" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/pinned_title"
-                android:textColor="@color/hg_primary_text" android:textSize="12sp" android:textStyle="bold"/>
-            <TextView android:id="@+id/pinnedPreview" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textColor="@color/text_secondary"
-                android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingStart="12dp" android:paddingEnd="6dp">
+            <ImageView android:layout_width="14dp" android:layout_height="14dp"
+                android:src="@drawable/ic_pin" android:tint="@color/hg_primary_text"
+                android:importantForAccessibility="no"/>
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="6dp"
+                android:text="@string/pinned_bar_title"
+                android:textColor="@color/hg_primary_text" android:textSize="11sp"
+                android:textStyle="bold" android:singleLine="true" android:ellipsize="end"/>
+            <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                android:textColor="@color/text_secondary" android:textSize="11sp"
+                android:fontFeatureSettings="tnum" android:visibility="gone"/>
         </LinearLayout>
-        <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginStart="8dp"
-            android:textColor="@color/text_secondary" android:textSize="12sp"
-            android:visibility="gone"/>
-        <ImageButton android:id="@+id/pinnedClose" android:layout_width="36dp"
-            android:layout_height="36dp" android:src="@drawable/ic_close"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/msg_unpin" android:padding="8dp"/>
+
+        <HorizontalScrollView android:id="@+id/pinnedScroll"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:scrollbars="none" android:clipToPadding="false"
+            android:paddingStart="10dp" android:paddingEnd="2dp" android:paddingTop="6dp">
+            <LinearLayout android:id="@+id/pinnedCards"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal"/>
+        </HorizontalScrollView>
     </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"

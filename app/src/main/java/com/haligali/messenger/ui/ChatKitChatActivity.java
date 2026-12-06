@@ -83,7 +83,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     private final java.util.ArrayList<String> pinnedIds = new java.util.ArrayList<>();
-    private int pinnedIndex = 0;
     private final Runnable recordTick = new Runnable() {
         @Override public void run() {
             if (!recording) return;
@@ -527,7 +526,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.dismiss();
             com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
             boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
-            if (nowPinned) pinnedIndex = Integer.MAX_VALUE; // show latest
             Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
             refreshPinnedBar();
         });
@@ -1055,42 +1053,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void setupPinnedBar() {
-        View bar = findViewById(R.id.pinnedBar);
-        if (bar == null) return;
-        View close = findViewById(R.id.pinnedClose);
-        if (close != null) close.setOnClickListener(v -> {
-            if (pinnedIds.isEmpty()) return;
-            String id = pinnedIds.get(Math.min(pinnedIndex, pinnedIds.size() - 1));
-            com.haligali.messenger.util.PinnedStore.unpin(this, peer, id);
-            refreshPinnedBar();
-        });
-        final android.view.GestureDetector gd = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(android.view.MotionEvent e) { return true; }
-            @Override public boolean onSingleTapUp(android.view.MotionEvent e) {
-                jumpToPinned();
-                return true;
-            }
-            @Override public boolean onFling(android.view.MotionEvent e1, android.view.MotionEvent e2, float vx, float vy) {
-                if (e1 == null || e2 == null) return false;
-                float dx = e2.getX() - e1.getX();
-                if (Math.abs(dx) > dp(40)) {
-                    if (dx < 0) showPinnedIndex(pinnedIndex + 1); else showPinnedIndex(pinnedIndex - 1);
-                    return true;
-                }
-                return false;
-            }
-        });
-        View textArea = findViewById(R.id.pinnedTextArea);
-        if (textArea != null) {
-            textArea.setClickable(true);
-            textArea.setOnTouchListener((v, ev) -> { gd.onTouchEvent(ev); if (ev.getAction() == android.view.MotionEvent.ACTION_UP) v.performClick(); return true; });
-        }
+        // Cards are built dynamically in refreshPinnedBar().
         refreshPinnedBar();
     }
 
     private void refreshPinnedBar() {
         View bar = findViewById(R.id.pinnedBar);
-        if (bar == null) return;
+        View cardsView = findViewById(R.id.pinnedCards);
+        if (bar == null || !(cardsView instanceof android.widget.LinearLayout)) return;
+        final android.widget.LinearLayout row = (android.widget.LinearLayout) cardsView;
         pinnedIds.clear();
         pinnedIds.addAll(com.haligali.messenger.util.PinnedStore.list(this, peer));
         // keep only ids that still exist
@@ -1099,41 +1070,32 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (existing.size() != pinnedIds.size()) {
             com.haligali.messenger.util.PinnedStore.save(this, peer, existing); // clean stale
         }
-        pinnedIds.clear();
-        pinnedIds.addAll(existing);
-        if (pinnedIds.isEmpty()) { bar.setVisibility(View.GONE); return; }
+        row.removeAllViews();
+        if (existing.isEmpty()) { bar.setVisibility(View.GONE); return; }
         bar.setVisibility(View.VISIBLE);
-        if (pinnedIndex >= pinnedIds.size()) pinnedIndex = pinnedIds.size() - 1;
-        if (pinnedIndex < 0) pinnedIndex = pinnedIds.size() - 1; // default latest
-        showPinnedIndex(pinnedIndex);
-    }
-
-    private void showPinnedIndex(int idx) {
-        if (pinnedIds.isEmpty()) { refreshPinnedBar(); return; }
-        if (idx < 0) idx = pinnedIds.size() - 1;
-        if (idx >= pinnedIds.size()) idx = 0;
-        pinnedIndex = idx;
-        String id = pinnedIds.get(idx);
-        Msg m = ChatStore.getMessage(peer, id);
-        TextView preview = findViewById(R.id.pinnedPreview);
         TextView counter = findViewById(R.id.pinnedCounter);
-        if (preview != null) preview.setText(m != null ? msgPreview(m) : "");
         if (counter != null) {
-            counter.setVisibility(pinnedIds.size() > 1 ? View.VISIBLE : View.GONE);
-            counter.setText((idx + 1) + "/" + pinnedIds.size());
+            counter.setText(String.valueOf(existing.size()));
+            counter.setVisibility(existing.size() > 1 ? View.VISIBLE : View.GONE);
         }
-    }
-
-    private void jumpToPinned() {
-        if (pinnedIds.isEmpty()) return;
-        String id = pinnedIds.get(Math.min(pinnedIndex, pinnedIds.size() - 1));
-        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-        for (int i = 0; i < msgs.size(); i++) {
-            if (id.equals(msgs.get(i).id)) {
-                list.scrollToPosition(i);
-                adapter.pulse(msgs.get(i));
-                return;
-            }
+        for (String id : existing) {
+            final String msgId = id;
+            Msg m = ChatStore.getMessage(peer, id);
+            if (m == null) continue;
+            View card = getLayoutInflater().inflate(R.layout.item_pinned, row, false);
+            TextView author = card.findViewById(R.id.pinAuthor);
+            TextView preview = card.findViewById(R.id.pinPreview);
+            author.setText(m.outgoing ? getString(R.string.you_sender)
+                    : (titleBase != null && !titleBase.isEmpty() ? titleBase : peer));
+            preview.setText(msgPreview(m));
+            card.setOnClickListener(v -> jumpToMessage(msgId));
+            View remove = card.findViewById(R.id.pinRemove);
+            if (remove != null) remove.setOnClickListener(v -> {
+                com.haligali.messenger.util.PinnedStore.unpin(this, peer, msgId);
+                Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
+                refreshPinnedBar();
+            });
+            row.addView(card);
         }
     }
 
