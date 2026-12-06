@@ -194,6 +194,18 @@
             android:paddingTop="2dp"
             android:fontFeatureSettings="tnum"
             android:textColor="@color/text_secondary" android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/likeHeart"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:paddingStart="@dimen/hg_bubble_padding_h"
+            android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingBottom="@dimen/hg_bubble_padding_v"
+            android:text="❤️" android:textSize="13sp"
+            android:visibility="gone"
+            android:contentDescription="@string/msg_favorite"
+            android:importantForAccessibility="no"/>
     </LinearLayout>
     </FrameLayout>
     </LinearLayout>

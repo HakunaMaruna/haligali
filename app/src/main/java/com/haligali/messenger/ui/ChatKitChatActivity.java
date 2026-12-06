@@ -183,6 +183,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
             @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
+            @Override public void onLike(Msg msg) { onQuickLike(msg); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         list.setAdapter(adapter);
@@ -1163,6 +1164,39 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (adapter.getItemCount() > 0 && atBottom) list.scrollToPosition(adapter.getItemCount() - 1);
         updateTypingTitle();
         refreshPinnedBar();
+    }
+
+    private void onQuickLike(Msg msg) {
+        if (msg == null || msg.id == null) return;
+        boolean liked;
+        try { liked = com.haligali.messenger.data.ChatStore.toggleLike(peer, msg.id); }
+        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; adapter.notifyDataSetChanged(); }
+        if (liked) showHeartBurst();
+    }
+
+    /** Instagram-style centered heart pop. */
+    private void showHeartBurst() {
+        try {
+            android.view.View root = findViewById(android.R.id.content);
+            if (!(root instanceof android.widget.FrameLayout)) return;
+            android.widget.FrameLayout fl = (android.widget.FrameLayout) root;
+            android.widget.TextView heart = new android.widget.TextView(this);
+            heart.setText("❤️");
+            heart.setTextSize(72);
+            heart.setTextColor(0xFFFF3B5C);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = android.view.Gravity.CENTER;
+            heart.setLayoutParams(lp);
+            heart.setScaleX(0.3f); heart.setScaleY(0.3f); heart.setAlpha(0f);
+            heart.setClickable(false);
+            fl.addView(heart);
+            heart.animate().scaleX(1.35f).scaleY(1.35f).alpha(1f).setDuration(160)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator())
+                    .withEndAction(() -> heart.animate().scaleX(1f).scaleY(1f).alpha(0f).setStartDelay(140).setDuration(320)
+                            .withEndAction(() -> { try { fl.removeView(heart); } catch (Throwable ignored) {} }).start())
+                    .start();
+        } catch (Throwable ignored) {}
     }
 
     private void scheduleRefresh() {

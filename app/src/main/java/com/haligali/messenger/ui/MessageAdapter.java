@@ -37,6 +37,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onRetry(Msg msg);
         void onMessageAction(Msg msg);
         void onReplyJump(String replyToId);
+        void onLike(Msg msg);
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     private final List<Msg> items = new ArrayList<>();
@@ -102,7 +103,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     @NonNull @Override public H onCreateViewHolder(@NonNull ViewGroup p, int vt) {
         View v = LayoutInflater.from(p.getContext()).inflate(R.layout.item_message, p, false);
-        return new H(v);
+        H h = new H(v);
+        // Instagram-style double-tap to like, on both messages and photos.
+        final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg);
+                        return true;
+                    }
+                });
+        android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
+        h.bubble.setOnTouchListener(likeTouch);
+        h.image.setOnTouchListener(likeTouch);
+        return h;
     }
 
     @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
@@ -110,6 +123,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     @Override public int getItemCount() { return items.size(); }
 
     private void bind(H h, Msg m, int pos) {
+        h.currentMsg = m;
         Context ctx = h.itemView.getContext();
         int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.76f);
         h.body.setMaxWidth(maxBubbleW);
@@ -258,6 +272,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         String time = fmt.format(new Date(m.timestamp));
         setMeta(h, h.meta, time, m);
+        if (h.likeHeart != null) h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
         View.OnClickListener click = v -> {
             if (selectionMode) { toggleSelection(m); return; }
         };
@@ -700,13 +715,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     static class H extends RecyclerView.ViewHolder {
+        Msg currentMsg;
         final LinearLayout bubble, voiceRow, fileRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final android.widget.ProgressBar progressBar;
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, likeHeart;
         final android.widget.LinearLayout replyBlock;
         final ImageView selectCheck;
         H(View v) {
@@ -731,6 +747,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             replyBlock = v.findViewById(R.id.replyBlock);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
+            likeHeart = v.findViewById(R.id.likeHeart);
             selectCheck = v.findViewById(R.id.selectCheck);
         }
     }

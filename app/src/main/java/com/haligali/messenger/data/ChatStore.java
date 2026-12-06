@@ -399,6 +399,21 @@ public final class ChatStore {
         return out;
     }
 
+    /** Toggle an Instagram-style "like" on a message; returns the new state. */
+    public static synchronized boolean toggleLike(String peer, String msgId) {
+        if (peer == null || msgId == null) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        for (Msg m : list) {
+            if (msgId.equals(m.id)) {
+                m.liked = !m.liked;
+                notifyChanged();
+                return m.liked;
+            }
+        }
+        return false;
+    }
+
     /** Newest timestamp among all stored messages (used to seed the MAM cursor). */
     public static synchronized long maxMessageTimestamp() {
         init(appCtx);

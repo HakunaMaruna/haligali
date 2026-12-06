@@ -35,6 +35,8 @@ public class Msg {
     public boolean archived = false;
     /** True when {@link #timestamp} came from the server (MAM/offline delay), not the device clock. */
     public boolean authoritativeTimestamp = false;
+    /** Local Instagram-style "like" reaction on this message. */
+    public boolean liked = false;
 
     public Msg() {}
 
