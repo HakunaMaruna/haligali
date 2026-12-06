@@ -34,7 +34,6 @@ public class WallActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        com.haligali.messenger.util.DiagLog.i("NAV", "WallActivity onCreate");
         setContentView(R.layout.activity_wall);
 
         ListView list = findViewById(R.id.list);
@@ -53,6 +52,8 @@ public class WallActivity extends AppCompatActivity {
         l.add(new WallPost("@tech_channel", "ChatKit + XMPP + OMEMO: что нового в мессенджере.", now - 300_000));
         l.add(new WallPost("@market_channel", "HaliGali Маркет: скидки на наушники в витрине.", now - 600_000));
         l.add(new WallPost("@shop_fashion", "StyleShop: новая коллекция.", now - 1_200_000));
+        l.add(new WallPost("Группа «Друзья»", "Встреча в пятницу в 19:00.", now - 900_000));
+        l.add(new WallPost("Канал «Новости»", "Обновление мессенджера доступно.", now - 1_800_000));
         return l;
     }
 
