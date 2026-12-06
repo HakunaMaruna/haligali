@@ -255,6 +255,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void afterTextChanged(Editable s) {}
         });
 
+        // Restore an unsent draft so closing/reopening the chat never loses typing.
+        String draft = com.haligali.messenger.util.DraftStore.get(this, peer);
+        if (draft != null && !draft.isEmpty()) {
+            input.setText(draft);
+            input.setSelection(input.getText().length());
+            updateSendIcon();
+        }
+
         if (recordDeleteBtn != null) recordDeleteBtn.setOnClickListener(v -> { cancelRecording(); Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show(); });
         if (recordPauseBtn != null) recordPauseBtn.setOnClickListener(v -> togglePauseRecording());
         if (recordLockBtn != null) recordLockBtn.setOnClickListener(v -> lockRecording());
@@ -289,6 +297,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
         input.setText("");
+        com.haligali.messenger.util.DraftStore.clear(this, peer);
         final String msgText = text;
         final String replyId = replyTarget != null ? replyTarget.id : null;
         final String replyPrev = replyTarget != null ? (replyAuthor(replyTarget) + "\u241F" + msgPreview(replyTarget)) : null;
@@ -1191,6 +1200,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     @Override protected void onPause() {
         super.onPause();
+        // Keep whatever is typed in the composer as a draft for this chat.
+        if (input != null) {
+            com.haligali.messenger.util.DraftStore.save(this, peer, input.getText().toString());
+        }
         ChatStore.clearActivePeer(peer);
         xmpp.removeListener(this);
         ChatStore.remove(this);
