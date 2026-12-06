@@ -61,7 +61,8 @@ public final class Notifier {
             ch.setShowBadge(true);
             ch.enableVibration(true);
             ch.setVibrationPattern(new long[]{0, 220, 140, 220});
-            ch.setLights(ContextCompat.getColor(ctx, R.color.hg_primary), 800, 800);
+            ch.enableLights(true);
+            ch.setLightColor(ContextCompat.getColor(ctx, R.color.hg_primary));
             AudioAttributes attrs = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

@@ -619,7 +619,7 @@ public class XmppManager {
             boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
             if (added) {
                 emitMessage(msgObj);
-                if (!outgoing && !archived) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
+                if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
             }
         } catch (Throwable ignored) {}
     }
