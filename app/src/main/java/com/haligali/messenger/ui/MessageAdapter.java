@@ -137,6 +137,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
         h.bubble.setClipToOutline(true);
+        // align content (esp. narrow/vertical photos) to sender side
+        int contentGravity = out ? Gravity.END : Gravity.START;
+        if (h.imageWrap != null) {
+            android.view.ViewGroup.LayoutParams ip = h.imageWrap.getLayoutParams();
+            if (ip instanceof android.widget.LinearLayout.LayoutParams) {
+                ((android.widget.LinearLayout.LayoutParams) ip).gravity = contentGravity;
+                h.imageWrap.setLayoutParams(ip);
+            }
+        }
+        if (h.image != null) {
+            h.image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            android.view.ViewGroup.LayoutParams iv = h.image.getLayoutParams();
+            if (iv instanceof android.widget.FrameLayout.LayoutParams) {
+                ((android.widget.FrameLayout.LayoutParams) iv).gravity = contentGravity;
+                h.image.setLayoutParams(iv);
+            }
+        }
         if (m.deletedForAll) {
             h.bubble.setBackgroundResource(R.drawable.bg_tombstone);
         }
