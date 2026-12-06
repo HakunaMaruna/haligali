@@ -350,7 +350,7 @@ public final class ChatStore {
         if (peer == null) return;
         if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);
         else typingUntil.remove(peer);
-        notifyChanged();
+        // Don't rebuild/scroll the message list just for chat-state; header reads isTyping separately.
     }
     public static synchronized boolean isTyping(String peer) {
         Long until = typingUntil.get(peer);
