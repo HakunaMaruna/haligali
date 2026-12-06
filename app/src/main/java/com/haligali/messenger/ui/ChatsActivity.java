@@ -176,8 +176,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         menu.findViewById(R.id.actionArchive).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, !archived);
-            Toast.makeText(this, archived ? R.string.chat_unarchived : R.string.chat_archived, Toast.LENGTH_SHORT).show();
-            refresh();
+            // Dismiss first + async refresh avoids a brief hang when pulling a chat/shop out of Archive.
+            ui.post(() -> {
+                Toast.makeText(this, archived ? R.string.chat_unarchived : R.string.chat_archived, Toast.LENGTH_SHORT).show();
+                refresh();
+            });
         });
         menu.findViewById(R.id.actionFolder).setOnClickListener(v -> {
             popup.dismiss();
