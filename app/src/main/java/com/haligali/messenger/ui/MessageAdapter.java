@@ -111,6 +111,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bind(H h, Msg m, int pos) {
         Context ctx = h.itemView.getContext();
+        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.76f);
+        h.body.setMaxWidth(maxBubbleW);
+        if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
+        if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
@@ -301,15 +305,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindProgress(h, m);
         String time = fmt.format(new Date(m.timestamp));
         boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");
+        int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.76f);
         h.image.setAdjustViewBounds(true);
-        h.image.setMaxWidth(dp(h, 280));
+        h.image.setMaxWidth(imgMax);
         if (hasCaption) {
             // Keep bubble for caption readability, but constrain width to image width.
             h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
             h.bubble.setClipToOutline(true);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(m.text);
-            h.body.setMaxWidth(dp(h, 280));
+            h.body.setMaxWidth(imgMax);
             h.body.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), 0);
             h.meta.setVisibility(View.VISIBLE);
             h.meta.setPadding(dp(h, 10), dp(h, 2), dp(h, 10), dp(h, 8));
