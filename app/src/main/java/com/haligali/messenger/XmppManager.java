@@ -1027,7 +1027,18 @@ public class XmppManager {
     }
 
     private com.haligali.messenger.util.MediaStore.UploadResult uploadEncryptedMedia(android.net.Uri source, com.haligali.messenger.util.MediaStore.ProgressListener progress) throws Exception {
-        // Try XEP-0363 HTTP Upload first (server-provided slot), fallback to demo store.
+        // Direct HTTP upload is the reliable path (our server supports POST /upload).
+        // XEP-0363 slot discovery/request can hang on some connections, so use it only
+        // as fallback when direct upload fails.
+        Throwable directErr = null;
+        try {
+            com.haligali.messenger.util.MediaStore.UploadResult r = com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source, progress);
+            com.haligali.messenger.util.DiagLog.i("MEDIA", "direct upload ok: " + r.url);
+            return r;
+        } catch (Throwable t) {
+            directErr = t;
+            com.haligali.messenger.util.DiagLog.w("MEDIA", "direct upload failed, trying XEP-0363: " + t);
+        }
         try {
             AbstractXMPPConnection c = conn;
             if (c != null && c.isAuthenticated()) {
@@ -1063,13 +1074,17 @@ public class XmppManager {
                             String getUrl = slot.getGetUrl() != null ? slot.getGetUrl().toString() : slot.getPutUrl().toString();
                             return new com.haligali.messenger.util.MediaStore.UploadResult(getUrl, android.util.Base64.encodeToString(key, android.util.Base64.NO_WRAP));
                         }
+                        throw new RuntimeException("XEP-0363 PUT " + code);
                     }
                 }
             }
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MEDIA", "XEP-0363 upload failed, fallback: " + t);
+            com.haligali.messenger.util.DiagLog.w("MEDIA", "XEP-0363 upload failed: " + t);
+            throw new RuntimeException(t);
         }
-        return com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, source, progress);
+        if (directErr instanceof Exception) throw (Exception) directErr;
+        if (directErr != null) throw new RuntimeException(directErr);
+        throw new RuntimeException("upload failed");
     }
 
     private byte[] readBytesFromUri(android.net.Uri uri) throws Exception {
