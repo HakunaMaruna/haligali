@@ -1381,11 +1381,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     // ---------------- lifecycle / store ----------------
-    @Override protected void onDestroy() {
-        com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onDestroy finishing=" + isFinishing());
-        super.onDestroy();
-    }
-
     @Override protected void onResume() {
         super.onResume();
         com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onResume peer=" + peer);
@@ -1431,6 +1426,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     @Override protected void onDestroy() {
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onDestroy finishing=" + isFinishing());
         super.onDestroy();
         cleanupRecorder();
     }
