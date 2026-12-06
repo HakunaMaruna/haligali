@@ -1486,7 +1486,6 @@ public class XmppManager {
         } else {
             text = "Сообщение";
         }
-        if (text.length() > 180) text = text.substring(0, 180) + "…";
         return author + "\u241F" + text;
     }
 
