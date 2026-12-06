@@ -32,6 +32,8 @@ public final class ChatStore {
     private static final Map<String, Integer> unread = new HashMap<>();
     private static final Map<String, Boolean> mentions = new HashMap<>();
     private static final Map<String, Long> typingUntil = new HashMap<>();
+    /** Message ids whose server timestamp was already adopted (stop flip-flopping). */
+    private static final java.util.Set<String> reconciledIds = new java.util.HashSet<>();
     private static final List<StoreListener> listeners = new ArrayList<>();
     private static String activePeer = null;
     private static String ownLocal = null; // for @mention detection
@@ -214,6 +216,11 @@ public final class ChatStore {
         if (existing == null || incoming == null) return;
         if (!incoming.authoritativeTimestamp || incoming.timestamp <= 0L) return;
         if (Math.abs(existing.timestamp - incoming.timestamp) < 2000L) return;
+        // The archive can hold several copies of one message with slightly
+        // different stamps. Adopting them on every sync flipped the timestamp
+        // back and forth and re-sorted the thread endlessly, so correct each
+        // message only once per session.
+        if (!reconciledIds.add(existing.id)) return;
         com.haligali.messenger.util.DiagLog.i("STORE", "timestamp fix id=" + existing.id
                 + " peer=" + existing.peer + " " + existing.timestamp + " -> " + incoming.timestamp);
         existing.timestamp = incoming.timestamp;
@@ -236,11 +243,12 @@ public final class ChatStore {
      */
     public static synchronized boolean reconcileTimestamp(String peer, String msgId, long ts) {
         if (peer == null || msgId == null || ts <= 0L) return false;
+        if (!reconciledIds.add(msgId)) return false; // already corrected this session
         List<Msg> list = threads.get(peer);
-        if (list == null) return false;
+        if (list == null) { reconciledIds.remove(msgId); return false; }
         for (Msg m : list) {
             if (!msgId.equals(m.id)) continue;
-            if (Math.abs(m.timestamp - ts) < 2000L) return false;
+            if (Math.abs(m.timestamp - ts) < 2000L) { reconciledIds.remove(msgId); return false; }
             com.haligali.messenger.util.DiagLog.i("STORE", "timestamp fix id=" + msgId
                     + " peer=" + peer + " " + m.timestamp + " -> " + ts);
             m.timestamp = ts;
@@ -252,6 +260,7 @@ public final class ChatStore {
             notifyChanged();
             return true;
         }
+        reconciledIds.remove(msgId); // not loaded yet: allow a later attempt
         return false;
     }
 

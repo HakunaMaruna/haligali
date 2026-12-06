@@ -557,7 +557,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override protected void onResume() {
         super.onResume();
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
-        try { XmppManager.get(this).requestMamSync(); } catch (Throwable ignored) {}
+        // The archive is synced on connect/login. Re-reading it on every return to
+        // this screen re-imported up to a thousand old messages and rewrote their
+        // timestamps, which flooded the store (and the log) and made the list jump.
         XmppManager.get(this).addListener(this);
         ChatStore.add(this);
         XmppManager x = XmppManager.get(this);
