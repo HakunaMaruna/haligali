@@ -185,6 +185,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.replyBlock.setVisibility(View.VISIBLE);
             String author = null;
             String preview = m.replyPreview;
+            // Prefer the real original message: old stored previews may be truncated.
+            if (m.replyToId != null) {
+                try {
+                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, m.replyToId);
+                    if (ref != null) preview = fullReplyPreview(ref, m.peer);
+                } catch (Throwable ignored) {}
+            }
             if (preview != null) {
                 int sep = preview.indexOf('\u241F');
                 if (sep < 0) sep = preview.indexOf('\u001F');
@@ -468,6 +475,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
         });
+    }
+
+    private static String fullReplyPreview(Msg ref, String peer) {
+        if (ref == null) return null;
+        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
+        String text;
+        if (ref.deletedForAll) {
+            text = "Сообщение";
+        } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
+            String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
+            if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
+                    && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
+                    && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
+                text = label + ": " + ref.text.replace("\n", " ");
+            } else {
+                text = (label != null && !label.isEmpty()) ? label : "Медиа";
+            }
+        } else if (ref.text != null && !ref.text.isEmpty()) {
+            text = ref.text.replace("\n", " ");
+        } else {
+            text = "Сообщение";
+        }
+        return author + "\u241F" + text;
     }
 
     private void open(H h, Msg m) {
