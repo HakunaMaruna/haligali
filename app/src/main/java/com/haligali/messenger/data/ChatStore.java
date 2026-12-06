@@ -100,9 +100,14 @@ public final class ChatStore {
             boolean sameMedia = (m.mediaUrl != null && !m.mediaUrl.isEmpty() && m.mediaUrl.equals(e.mediaUrl));
             boolean differentReply = m.replyToId != null && e.replyToId != null
                     && !m.replyToId.equals(e.replyToId);
+            // Media messages must never be deduped by their label: every uncaptioned
+            // photo is "📷 Фото" (and every voice note "🎤 Голосовое сообщение"), so a
+            // text match would silently drop every new attachment for 24 hours.
+            // Media duplicates are caught by stanza id above or by the URL below.
+            boolean mediaMessage = m.hasMedia() || e.hasMedia();
             // MAM archive stamp and live receive stamp can differ (clock skew / delayed sync).
             // Same text+direction from MAM/live is almost certainly the same message.
-            if (sameText && !differentReply && dt < 24 * 60 * 60 * 1000L) {
+            if (!mediaMessage && sameText && !differentReply && dt < 24 * 60 * 60 * 1000L) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                         + " outgoing=" + m.outgoing + " dt=" + dt);
                 // Keep the richer/non-archived copy's metadata.
