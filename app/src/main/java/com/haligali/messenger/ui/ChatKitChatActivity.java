@@ -383,18 +383,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void sendPickedMedia(Uri uri, String kind, String caption, boolean asFile) {
         Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            Uri sendUri = uri;
-            long dur = 0;
-            String sendKind = kind;
-            if (MediaStore.KIND_IMAGE.equals(kind) && !asFile) {
-                sendUri = MediaStore.compressImage(this, uri, 1600, 82);
-            } else if (asFile) {
-                sendKind = MediaStore.KIND_FILE;
-            } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
-                dur = readDurationMs(uri);
+            try {
+                Uri sendUri = uri;
+                long dur = 0;
+                String sendKind = kind;
+                if (MediaStore.KIND_IMAGE.equals(kind) && !asFile) {
+                    sendUri = MediaStore.compressImage(this, uri, 1600, 82);
+                } else if (asFile) {
+                    sendKind = MediaStore.KIND_FILE;
+                } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
+                    dur = readDurationMs(uri);
+                }
+                com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " uri=" + sendUri);
+                xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null);
+                ui.post(this::refresh);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
+                ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
             }
-            xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null);
-            ui.post(this::refresh);
         }, "send-media").start();
     }
 
