@@ -1246,6 +1246,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final boolean toBottom = followBottom;
             final String anchor = anchorId;
             final int top = anchorTop;
+            final LinearLayoutManager layout = lm;
             // Apply after layout: a changed pinned bar or re-grouped row changes heights,
             // and anchoring to the message id (not its index) keeps the same content
             // under the finger when old history is inserted above.
@@ -1257,7 +1258,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     list.scrollToPosition(adapter.getItemCount() - 1);
                 } else if (anchor != null) {
                     int idx = adapter.indexOfId(anchor);
-                    if (idx >= 0) list.scrollToPositionWithOffset(idx, top);
+                    if (idx >= 0) layout.scrollToPositionWithOffset(idx, top);
                 }
             });
         }
