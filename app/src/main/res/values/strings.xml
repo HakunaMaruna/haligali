@@ -99,6 +99,10 @@
     <string name="favorites_title">Избранное</string>
     <string name="downloads_title">Загрузки</string>
     <string name="download_title">Скачивание</string>
+    <string name="download_in_progress">Загружаем файл…</string>
+    <string name="download_background">Свернуть в фон</string>
+    <string name="download_bg_toast">Загрузка продолжится в фоне. Файл появится в «Загрузках».</string>
+    <string name="download_done">Загрузка завершена</string>
     <string name="download_saved">Файл сохранён</string>
     <string name="download_saved_to">Сохранено в hg_download: %1$s</string>
     <string name="download_failed">Не удалось скачать файл</string>

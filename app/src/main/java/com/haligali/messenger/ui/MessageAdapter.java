@@ -553,36 +553,81 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void downloadAndOpen(H h, Msg m) {
         final Context ctx = h.itemView.getContext();
-        final android.widget.ProgressBar bar = new android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100); bar.setProgress(0);
-        int pad = dp(h, 20);
-        bar.setPadding(pad, pad, pad, pad);
+        final View v = LayoutInflater.from(ctx).inflate(R.layout.dialog_download_progress, null, false);
+        final TextView nameTv = v.findViewById(R.id.dlName);
+        final TextView percentTv = v.findViewById(R.id.dlPercent);
+        final TextView hintTv = v.findViewById(R.id.dlHint);
+        final View bar = v.findViewById(R.id.dlBar);
+        final TextView bgBtn = v.findViewById(R.id.dlBackground);
+        final String name = (m.fileName != null && !m.fileName.isEmpty()) ? m.fileName : (m.mediaKind == null ? "file" : m.mediaKind);
+        nameTv.setText(name);
+
         final androidx.appcompat.app.AlertDialog dlg = new androidx.appcompat.app.AlertDialog.Builder(ctx)
-                .setTitle(R.string.download_title)
-                .setView(bar)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setView(v)
+                .setCancelable(false)
                 .create();
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        final boolean[] backgrounded = {false};
+        bgBtn.setOnClickListener(x -> {
+            backgrounded[0] = true;
+            dlg.dismiss();
+            android.widget.Toast.makeText(ctx, R.string.download_bg_toast, android.widget.Toast.LENGTH_LONG).show();
+        });
         dlg.show();
+
+        // Animate track width after layout.
+        bar.post(() -> {
+            ViewGroup.LayoutParams lp = bar.getLayoutParams();
+            lp.width = 0;
+            bar.setLayoutParams(lp);
+        });
+
         new Thread(() -> {
             try {
                 File dir = com.haligali.messenger.util.DownloadStore.dir(ctx);
-                String name = (m.fileName != null && !m.fileName.isEmpty()) ? m.fileName : (m.mediaKind == null ? "file" : m.mediaKind);
+                final int[] last = {-1};
                 File out = com.haligali.messenger.util.MediaStore.downloadDecryptedTo(ctx, m.mediaUrl, m.mediaKey, name, dir,
-                        percent -> h.itemView.post(() -> { if (dlg.isShowing()) bar.setProgress(percent); }));
+                        percent -> h.itemView.post(() -> {
+                            if (percent == last[0]) return;
+                            last[0] = percent;
+                            percentTv.setText(percent + "%");
+                            View track = (View) bar.getParent();
+                            int full = track.getWidth();
+                            if (full > 0) {
+                                int target = (full * Math.max(0, Math.min(100, percent))) / 100;
+                                ViewGroup.LayoutParams lp = bar.getLayoutParams();
+                                if (lp.width != target) {
+                                    android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(lp.width, target);
+                                    va.setDuration(180);
+                                    va.addUpdateListener(a -> { lp.width = (int) a.getAnimatedValue(); bar.setLayoutParams(lp); });
+                                    va.start();
+                                }
+                            }
+                        }));
                 com.haligali.messenger.util.DownloadStore.add(ctx, out.getName(), out.getAbsolutePath(), m.mime);
                 m.mediaLocalPath = out.getAbsolutePath();
                 h.itemView.post(() -> {
-                    if (dlg.isShowing()) dlg.dismiss();
+                    if (dlg.isShowing()) {
+                        percentTv.setText("100%");
+                        hintTv.setText(R.string.download_done);
+                        View track = (View) bar.getParent();
+                        ViewGroup.LayoutParams lp = bar.getLayoutParams();
+                        lp.width = track.getWidth();
+                        bar.setLayoutParams(lp);
+                        dlg.dismiss();
+                    }
                     android.widget.Toast.makeText(ctx, ctx.getString(R.string.download_saved_to, out.getName()), android.widget.Toast.LENGTH_LONG).show();
-                    try {
-                        Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
-                        Intent i = new Intent(Intent.ACTION_VIEW);
-                        String mime = m.mime != null ? m.mime : "*/*";
-                        i.setDataAndType(uri, mime);
-                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.open_file)));
-                    } catch (Throwable ignored) {
-                        // Saved is enough; file is in hg_download.
+                    if (!backgrounded[0]) {
+                        try {
+                            Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            String mime = m.mime != null ? m.mime : "*/*";
+                            i.setDataAndType(uri, mime);
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.open_file)));
+                        } catch (Throwable ignored) {
+                            // Saved is enough; file is in hg_download.
+                        }
                     }
                 });
             } catch (Throwable t) {
