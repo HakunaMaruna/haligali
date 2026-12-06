@@ -507,7 +507,7 @@ public class XmppManager {
                 }
                 int n = com.haligali.messenger.data.ChatStore.totalCount() - before;
                 com.haligali.messenger.util.DiagLog.i("MAM", "sync done new=" + n
-                        + " scanned=" + msgs.size() + " cursor=" + maxTs);
+                        + " scanned=" + ext.size() + " cursor=" + maxTs);
                 if (n > 0) emitError("MAM: загружено " + n);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("MAM", "sync failed: " + t);
