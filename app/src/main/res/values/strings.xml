@@ -217,6 +217,7 @@
     <string name="msg_pinned">Закреплено</string>
     <string name="msg_unpinned">Откреплено</string>
     <string name="pinned_title">Закреплённое сообщение</string>
+    <string name="pinned_bar_title">Закреплённые сообщения</string>
     <string name="action_reply">Ответить</string>
     <string name="action_edit">Редактировать</string>
     <string name="action_delete_local">Удалить у меня</string>
