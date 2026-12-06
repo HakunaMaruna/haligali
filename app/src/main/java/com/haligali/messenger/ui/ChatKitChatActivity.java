@@ -123,13 +123,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             });
     private final ActivityResultLauncher<String> pickImages =
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
+                com.haligali.messenger.util.DiagLog.i("UI", "pickImages result count=" + (uris == null ? "null" : uris.size()));
                 if (uris == null || uris.isEmpty()) return;
                 int n = Math.min(10, uris.size());
                 for (int i = 0; i < n; i++) {
                     Uri uri = uris.get(i);
                     if (uri != null) {
                         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-                        sendPickedMedia(uri, MediaStore.KIND_IMAGE, "", false);
+                        try { sendPickedMedia(uri, MediaStore.KIND_IMAGE, "", false); }
+                        catch (Throwable t) { com.haligali.messenger.util.DiagLog.e("UI", "pickImages send failed: " + t); Toast.makeText(this, "Не отправлено: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
                     }
                 }
                 if (uris.size() > 10) Toast.makeText(this, getString(R.string.attach_limit_photos, n), Toast.LENGTH_SHORT).show();
@@ -332,20 +334,26 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void onMediaPicked(Uri uri, String kind) {
+        com.haligali.messenger.util.DiagLog.i("UI", "onMediaPicked kind=" + kind + " uri=" + uri);
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-        if (MediaStore.KIND_IMAGE.equals(kind)) {
-            View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
-            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                    menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            popup.setOutsideTouchable(true);
-            popup.setElevation(dp(8));
-            menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
-            menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
-            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-            return;
+        try {
+            if (MediaStore.KIND_IMAGE.equals(kind)) {
+                View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
+                final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                        menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                popup.setOutsideTouchable(true);
+                popup.setElevation(dp(8));
+                menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
+                menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
+                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+                return;
+            }
+            askCaptionAndSend(uri, kind, false);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.e("UI", "onMediaPicked failed: " + t);
+            Toast.makeText(this, "Не удалось открыть вложение: " + t.getMessage(), Toast.LENGTH_LONG).show();
         }
-        askCaptionAndSend(uri, kind, false);
     }
 
     private void askCaptionAndSend(Uri uri, String kind, boolean asFile) {

@@ -1401,7 +1401,7 @@ public class XmppManager {
                     announceKey(peer, true); // reciprocate exactly once
                     emitKeyUpdate(peer);
                 } else {
-                    com.haligali.messenger.util.DiagLog.i("KEY", "key unchanged from " + peer + " (no reply)");
+                    // key unchanged - skip noisy log
                 }
             } catch (GeneralSecurityException ignored) {}
             return;
