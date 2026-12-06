@@ -1381,8 +1381,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     // ---------------- lifecycle / store ----------------
+    @Override protected void onDestroy() {
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onDestroy finishing=" + isFinishing());
+        super.onDestroy();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatKit onResume peer=" + peer);
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         // MAM is synced on login/reconnect; don't re-read the archive on every
         // onResume — that used to re-add old messages and bury new ones.

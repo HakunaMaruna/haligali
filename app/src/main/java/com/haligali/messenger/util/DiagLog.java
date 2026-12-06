@@ -23,7 +23,7 @@ import java.util.Locale;
 public final class DiagLog {
 
     private static final String TAG = "HaliGali";
-    private static final long MAX_BYTES = 512L * 1024L;
+    private static final long MAX_BYTES = 2L * 1024L * 1024L;
     private static final Object LOCK = new Object();
     private static final SimpleDateFormat TS =
             new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
@@ -123,18 +123,27 @@ public final class DiagLog {
         } catch (Throwable ignored) {}
     }
 
-    /** Return the last {@code maxChars} characters of the log (newest lines). */
+    /**
+     * Return the last {@code maxChars} characters of the log (newest lines).
+     * The rotated previous file is included too: a noisy burst can rotate the
+     * log within seconds and would otherwise drop the lines we are looking for.
+     */
     public static String readTail(int maxChars) {
         synchronized (LOCK) {
-            if (logFile == null || !logFile.exists()) return "(лог пуст)";
+            if (logFile == null) return "(лог пуст)";
+            File old = new File(logFile.getParentFile(), "haligali.old.log");
+            if (!logFile.exists() && !old.exists()) return "(лог пуст)";
             StringBuilder sb = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(new FileReader(logFile))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    sb.append(line).append('\n');
+            for (File f : new File[]{old, logFile}) {
+                if (f == null || !f.exists()) continue;
+                try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+                    String line;
+                    while ((line = r.readLine()) != null) {
+                        sb.append(line).append('\n');
+                    }
+                } catch (Throwable t) {
+                    return "(не удалось прочитать лог: " + t + ")";
                 }
-            } catch (Throwable t) {
-                return "(не удалось прочитать лог: " + t + ")";
             }
             if (sb.length() > maxChars) {
                 return "...(обрезано)...\n" + sb.substring(sb.length() - maxChars);
@@ -163,6 +172,8 @@ public final class DiagLog {
                     FileWriter fw = new FileWriter(logFile, false);
                     fw.close();
                 }
+                File old = new File(logFile.getParentFile(), "haligali.old.log");
+                if (old.exists()) old.delete();
             } catch (Throwable ignored) {}
         }
         i("APP", "log cleared");

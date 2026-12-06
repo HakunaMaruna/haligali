@@ -582,8 +582,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     @Override protected void onPause() {
         super.onPause();
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatsActivity onPause");
         XmppManager.get(this).removeListener(this);
         ChatStore.remove(this);
+    }
+
+    @Override protected void onDestroy() {
+        com.haligali.messenger.util.DiagLog.i("NAV", "ChatsActivity onDestroy finishing=" + isFinishing());
+        super.onDestroy();
     }
 
     @Override public void onStoreChanged() { ui.post(this::refresh); }
