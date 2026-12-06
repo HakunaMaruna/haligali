@@ -21,13 +21,13 @@ public final class BottomIsland {
 
     public static final int TAB_WALL = 0;
     public static final int TAB_CHATS = 1;
-    public static final int TAB_PROFILE = 2;
-    public static final int TAB_SETTINGS = 3;
+    public static final int TAB_SETTINGS = 2;
+    public static final int TAB_PROFILE = 3;
 
-    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabProfile, R.id.tabSettings};
-    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icProfileTab, R.id.icSettings};
-    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelProfile, R.id.labelSettings};
-    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indProfile, R.id.indSettings};
+    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabSettings, R.id.tabProfile};
+    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icSettings, R.id.icProfileTab};
+    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelSettings, R.id.labelProfile};
+    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indSettings, R.id.indProfile};
 
     private BottomIsland() {}
 
@@ -156,13 +156,17 @@ public final class BottomIsland {
         if (!(v instanceof ImageView)) return;
         ImageView icon = (ImageView) v;
         android.graphics.Bitmap photo = com.haligali.messenger.util.ProfilePhoto.load(root.getContext());
+        View wrap = root.findViewById(R.id.profileAvatarWrap);
         if (photo != null) {
+            // Accent rim in the icon colour so the photo is not lost among nav icons.
+            if (wrap != null) wrap.setBackgroundResource(R.drawable.bg_avatar_ring_accent);
             icon.setBackgroundResource(R.drawable.avatar_bg);
             icon.setImageBitmap(photo);
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
             icon.setClipToOutline(true);
             icon.clearColorFilter();
         } else {
+            if (wrap != null) wrap.setBackground(null);
             icon.setBackground(null);
             icon.setImageResource(com.haligali.messenger.util.IconPack.navProfile(root.getContext()));
         }

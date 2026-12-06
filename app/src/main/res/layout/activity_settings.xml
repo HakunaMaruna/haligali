@@ -23,7 +23,7 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:gravity="center_horizontal" android:layout_marginTop="14dp">
                 <FrameLayout android:layout_width="88dp" android:layout_height="88dp"
-                    android:background="@drawable/bg_avatar_ring">
+                    android:background="@drawable/bg_avatar_ring_accent">
                     <ImageView android:id="@+id/myPhoto"
                         android:layout_width="80dp" android:layout_height="80dp"
                         android:layout_gravity="center"

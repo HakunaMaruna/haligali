@@ -49,9 +49,21 @@
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
+            <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"
+                android:src="@drawable/ic_settings" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/labelSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_settings" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:importantForAccessibility="no"/>
+            <View android:id="@+id/indSettings" android:layout_width="18dp" android:layout_height="3dp"
+                android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/tabProfile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
-            <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false">
+            <FrameLayout android:id="@+id/profileAvatarWrap" android:layout_width="28dp" android:layout_height="28dp"
+                android:clipChildren="false">
                 <ImageView android:id="@+id/icProfileTab" android:layout_width="24dp" android:layout_height="24dp"
                     android:layout_gravity="center" android:src="@drawable/ic_profile"
                     android:scaleType="centerCrop" android:clipToOutline="true"
@@ -63,20 +75,9 @@
             <View android:id="@+id/indProfile" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
-
-        <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
-            <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"
-                android:src="@drawable/ic_settings" android:importantForAccessibility="no"/>
-            <TextView android:id="@+id/labelSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_settings" android:textSize="10sp" android:textColor="@color/text_secondary"
-                android:importantForAccessibility="no"/>
-            <View android:id="@+id/indSettings" android:layout_width="18dp" android:layout_height="3dp"
-                android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
-        </LinearLayout>
     </LinearLayout>
 
-    <!-- Optional tiny companion. At the right island edge above the settings tab,
+    <!-- Optional tiny companion. At the right island edge above the profile tab,
          standing on the top edge. -->
     <com.haligali.messenger.ui.PetView
         android:id="@+id/islandPet"
