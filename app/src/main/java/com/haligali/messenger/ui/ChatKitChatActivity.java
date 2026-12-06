@@ -513,6 +513,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
         });
         if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
+        View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
+        if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
         menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
     }
 
