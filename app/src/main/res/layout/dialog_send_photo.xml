@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="280dp" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@drawable/island_bg"
+    android:padding="10dp" android:elevation="12dp">
+
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="10dp"
+        android:text="@string/attach_photo" android:textColor="@color/text_primary"
+        android:textSize="16sp" android:textStyle="bold"/>
+
+    <LinearLayout android:id="@+id/actionCompress" android:layout_width="match_parent"
+        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_image"/>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/compress_and_send" android:textColor="@color/text_primary" android:textSize="15sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/compress_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actionAsFile" android:layout_width="match_parent"
+        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_attach"/>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/send_as_file" android:textColor="@color/text_primary" android:textSize="15sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/send_as_file_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

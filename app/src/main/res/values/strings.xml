@@ -108,6 +108,12 @@
     <string name="open_shop">Магазины</string>
     <string name="my_jid">Вы: %1$s</string>
     <string name="encryption_badge">E2E шифрование</string>
+    <string name="encryption">Шифрование</string>
+    <string name="encryption_title">Шифрование (OMEMO)</string>
+    <string name="encryption_ok">Сообщения защищены сквозным шифрованием</string>
+    <string name="encryption_hint">Сравните этот ключ с ключом на устройстве собеседника, чтобы убедиться в безопасности.</string>
+    <string name="copy">Копировать</string>
+    <string name="fingerprint_copied">Ключ скопирован</string>
 
     <string name="type_message">Сообщение</string>
     <string name="send">Отправить</string>
@@ -117,6 +123,10 @@
     <string name="recording">Запись…</string>
     <string name="record_cancel">Отмена</string>
     <string name="record_lock">Закрепить</string>
+    <string name="record_pause">Пауза</string>
+    <string name="record_resume">Продолжить</string>
+    <string name="recording_in_progress">Идёт запись…</string>
+    <string name="record_locked_hint">Запись закреплена</string>
     <string name="slide_cancel">‹ сдвиньте для отмены</string>
     <string name="voice_message_label">Голосовое сообщение</string>
     <string name="attach_camera">Камера</string>
@@ -177,6 +187,9 @@
     <string name="compress_and_send">Сжать и отправить</string>
     <string name="send_as_file">Отправить как файл</string>
     <string name="add_caption">Добавить подпись (необязательно)</string>
+    <string name="add_caption_title">Подпись к файлу</string>
+    <string name="compress_hint">Быстрее, меньше размер</string>
+    <string name="send_as_file_hint">Без сжатия, оригинал</string>
     <string name="sending_attachment">Отправка вложения…</string>
     <string name="retry_title">Повторить отправку?</string>
     <string name="retry">Повторить</string>

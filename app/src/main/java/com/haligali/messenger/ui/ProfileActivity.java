@@ -47,9 +47,18 @@ public class ProfileActivity extends AppCompatActivity {
         try {
             String fp = XmppManager.get(this).omemoFingerprint();
             if (fp != null && !fp.isEmpty()) {
+                View card = findViewById(R.id.fingerprintCard);
                 TextView f = findViewById(R.id.fingerprint);
-                f.setVisibility(android.view.View.VISIBLE);
-                f.setText("OMEMO fingerprint (ваш):\n" + fp);
+                TextView copy = findViewById(R.id.fingerprintCopy);
+                if (card != null) card.setVisibility(android.view.View.VISIBLE);
+                String formatted = formatFingerprint(fp);
+                f.setText(formatted);
+                final String raw = fp;
+                if (copy != null) copy.setOnClickListener(v -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("fingerprint", raw));
+                    android.widget.Toast.makeText(this, R.string.fingerprint_copied, android.widget.Toast.LENGTH_SHORT).show();
+                });
             }
         } catch (Throwable ignored) {}
 
@@ -68,5 +77,17 @@ public class ProfileActivity extends AppCompatActivity {
         if (ChatStore.STATUS_ONLINE.equals(st)) return "в сети";
         if (ChatStore.STATUS_AWAY.equals(st)) return "отошёл";
         return "не в сети";
+    }
+
+    private static String formatFingerprint(String fp) {
+        if (fp == null) return "";
+        String clean = fp.replaceAll("\\s+", "").replace(":", "");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < clean.length(); i++) {
+            if (i > 0 && i % 4 == 0) sb.append(' ');
+            if (i > 0 && i % 32 == 0) sb.append("\n");
+            sb.append(clean.charAt(i));
+        }
+        return sb.toString().trim();
     }
 }

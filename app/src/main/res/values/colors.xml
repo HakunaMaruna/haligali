@@ -39,7 +39,8 @@
 
     <!-- Chat bubbles -->
     <color name="hg_bubble_in">#EEF1F7</color>
-    <color name="hg_bubble_out">#3A5BFF</color>
+    <color name="hg_bubble_out">#4A67D6</color>
+    <color name="hg_bubble_out_end">#3A57C4</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
     <color name="hg_tick_on_primary">#FFFFFF</color>

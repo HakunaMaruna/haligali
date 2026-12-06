@@ -61,16 +61,27 @@
                 <LinearLayout android:id="@+id/recordingBar"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical"
-                    android:visibility="gone" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    android:visibility="gone" android:paddingTop="6dp" android:paddingBottom="6dp">
+                    <ImageButton android:id="@+id/recordDelete" android:layout_width="36dp" android:layout_height="36dp"
+                        android:src="@drawable/ic_trash" android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/msg_delete" android:padding="6dp" android:scaleType="centerInside"/>
                     <View android:id="@+id/recordDot" android:layout_width="10dp" android:layout_height="10dp"
+                        android:layout_marginStart="4dp"
                         android:background="@drawable/bg_record_dot" />
                     <TextView android:id="@+id/recordTimer" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="8dp" android:text="0:00"
                         android:fontFeatureSettings="tnum"
                         android:textColor="@color/text_primary" android:textSize="15sp" />
                     <TextView android:id="@+id/recordHint" android:layout_width="0dp" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:layout_marginStart="12dp"
-                        android:text="@string/slide_cancel" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                        android:layout_weight="1" android:layout_marginStart="10dp"
+                        android:text="@string/recording_in_progress" android:textColor="@color/text_secondary"
+                        android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+                    <ImageButton android:id="@+id/recordPause" android:layout_width="36dp" android:layout_height="36dp"
+                        android:src="@drawable/ic_pause" android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/record_pause" android:padding="6dp" android:scaleType="centerInside"/>
+                    <ImageButton android:id="@+id/recordLock" android:layout_width="36dp" android:layout_height="36dp"
+                        android:src="@drawable/ic_lock" android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/record_lock" android:padding="6dp" android:scaleType="centerInside"/>
                 </LinearLayout>
             </FrameLayout>
 

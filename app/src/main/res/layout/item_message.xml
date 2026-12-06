@@ -113,40 +113,48 @@
 
         <LinearLayout
             android:id="@+id/voiceRow"
-            android:layout_width="220dp" android:layout_height="52dp"
+            android:layout_width="248dp" android:layout_height="56dp"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="2dp"
+            android:paddingStart="8dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="2dp"
             android:visibility="gone">
             <ImageButton
                 android:id="@+id/voicePlay"
-                android:layout_width="44dp" android:layout_height="44dp"
+                android:layout_width="42dp" android:layout_height="42dp"
                 android:background="@drawable/bg_circle_blue"
                 android:src="@drawable/ic_play"
                 android:tint="@color/hg_on_primary"
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:contentDescription="@string/play" />
-            <com.haligali.messenger.ui.WaveformView
-                android:id="@+id/voiceWave"
-                android:layout_width="0dp" android:layout_height="32dp"
-                android:layout_weight="1" android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp" />
-            <TextView
-                android:id="@+id/voiceDuration"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="@color/text_primary" android:textSize="12sp"
-                android:fontFeatureSettings="tnum"
-                android:text="0:00" />
+            <LinearLayout
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="10dp"
+                android:orientation="vertical" android:gravity="center_vertical">
+                <com.haligali.messenger.ui.WaveformView
+                    android:id="@+id/voiceWave"
+                    android:layout_width="match_parent" android:layout_height="28dp" />
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:layout_marginTop="2dp">
+                    <TextView
+                        android:id="@+id/voiceDuration"
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/text_secondary" android:textSize="11sp"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0:00" />
+                    <TextView
+                        android:id="@+id/voiceSpeed"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="1x" android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_secondary"
+                        android:paddingStart="8dp" android:paddingEnd="2dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/voiceSpeed"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="1x" android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:paddingStart="60dp" android:paddingEnd="12dp" android:paddingBottom="4dp"
-            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/fileRow"

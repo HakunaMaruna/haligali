@@ -66,7 +66,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private File recordFile;
     private boolean recording = false;
     private boolean recordLocked = false;
+    private boolean recordPaused = false;
     private long recordStartMs = 0;
+    private long recordPausedAccumMs = 0;
+    private long recordPauseStartedMs = 0;
+    private ImageButton recordPauseBtn;
+    private ImageButton recordDeleteBtn;
+    private ImageButton recordLockBtn;
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     private final java.util.ArrayList<String> pinnedIds = new java.util.ArrayList<>();
@@ -74,21 +80,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final Runnable recordTick = new Runnable() {
         @Override public void run() {
             if (!recording) return;
-            long elapsed = SystemClock.elapsedRealtime() - recordStartMs;
+            long now = SystemClock.elapsedRealtime();
+            long elapsed = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
+            if (elapsed < 0) elapsed = 0;
             recordTimer.setText(formatDur(elapsed));
             try {
-                int amp = recorder != null ? recorder.getMaxAmplitude() : 0;
-                // normalize to 0..100 (MediaRecorder amplitude is 0..32767)
-                int v = Math.min(100, (int) (Math.sqrt(Math.max(0, amp)) / 1.8));
-                recordAmps.add(v);
-            } catch (Throwable ignored) { recordAmps.add(10); }
-            // slow pulse for the record dot (visible but not distracting)
+                if (!recordPaused) {
+                    int amp = recorder != null ? recorder.getMaxAmplitude() : 0;
+                    int v = Math.min(100, (int) (Math.sqrt(Math.max(0, amp)) / 1.8));
+                    recordAmps.add(v);
+                }
+            } catch (Throwable ignored) { if (!recordPaused) recordAmps.add(10); }
             View dot = findViewById(R.id.recordDot);
             if (dot != null) {
-                long phase = (elapsed / 800) % 2;
-                float target = phase == 0 ? 1f : 0.25f;
-                if (Math.abs(dot.getAlpha() - target) > 0.05f) {
-                    dot.animate().alpha(target).setDuration(450).start();
+                if (recordPaused) {
+                    dot.animate().cancel();
+                    dot.setAlpha(1f);
+                } else {
+                    long phase = (elapsed / 800) % 2;
+                    float target = phase == 0 ? 1f : 0.25f;
+                    if (Math.abs(dot.getAlpha() - target) > 0.05f) {
+                        dot.animate().alpha(target).setDuration(450).start();
+                    }
                 }
             }
             ui.postDelayed(this, 200);
@@ -201,6 +214,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         recordLockHint = findViewById(R.id.recordLockHint);
         recordTimer = findViewById(R.id.recordTimer);
         recordHint = findViewById(R.id.recordHint);
+        recordPauseBtn = findViewById(R.id.recordPause);
+        recordDeleteBtn = findViewById(R.id.recordDelete);
+        recordLockBtn = findViewById(R.id.recordLock);
 
         updateSendIcon();
         View replyCancel = findViewById(R.id.replyCancel);
@@ -214,37 +230,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void afterTextChanged(Editable s) {}
         });
 
+        if (recordDeleteBtn != null) recordDeleteBtn.setOnClickListener(v -> { cancelRecording(); Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show(); });
+        if (recordPauseBtn != null) recordPauseBtn.setOnClickListener(v -> togglePauseRecording());
+        if (recordLockBtn != null) recordLockBtn.setOnClickListener(v -> lockRecording());
+
         sendBtn.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
                 sendText();
-            } else if (recordLocked) {
+            } else if (recording) {
                 finishRecording(true);
             } else {
-                Toast.makeText(this, R.string.hold_to_record, Toast.LENGTH_SHORT).show();
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestAudioPerm.launch(Manifest.permission.RECORD_AUDIO);
+                    return;
+                }
+                startRecording();
             }
         });
 
-        // Hold-to-record on mic (when input is empty)
-        sendBtn.setOnTouchListener((v, ev) -> {
-            boolean hasText = !input.getText().toString().trim().isEmpty();
-            if (hasText || recordLocked) return false; // let click handle
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    v.setPressed(true);
-                    beginRecordGesture(ev.getRawX(), ev.getRawY());
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    handleRecordMove(ev.getRawX(), ev.getRawY());
-                    return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    v.setPressed(false);
-                    endRecordGesture(ev.getActionMasked() == MotionEvent.ACTION_UP);
-                    return true;
-            }
-            return false;
-        });
+        // No swipe gestures during recording (tap controls instead).
+        sendBtn.setOnTouchListener((v, ev) -> false);
 
         if (attachBtn != null) attachBtn.setOnClickListener(v -> showAttachMenu());
         if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
@@ -277,13 +283,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void updateSendIcon() {
         if (sendBtn == null || input == null) return;
         boolean hasText = !input.getText().toString().trim().isEmpty();
-        if (recordLocked) {
+        if (recording) {
             sendBtn.setImageResource(R.drawable.ic_send);
             sendBtn.setContentDescription(getString(R.string.send));
         } else {
             sendBtn.setImageResource(hasText ? R.drawable.ic_send : R.drawable.ic_mic);
             sendBtn.setContentDescription(getString(hasText ? R.string.send : R.string.voice_message));
         }
+        View attach = findViewById(R.id.attach);
+        View emoji = findViewById(R.id.emoji);
+        if (attach != null) attach.setVisibility(recording ? View.INVISIBLE : View.VISIBLE);
+        if (emoji != null) emoji.setVisibility(recording ? View.INVISIBLE : View.VISIBLE);
     }
 
     // ---------------- attachments ----------------
@@ -324,28 +334,50 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void onMediaPicked(Uri uri, String kind) {
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
         if (MediaStore.KIND_IMAGE.equals(kind)) {
-            String[] opts = new String[]{getString(R.string.compress_and_send), getString(R.string.send_as_file)};
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.attach_photo)
-                    .setItems(opts, (d, which) -> askCaptionAndSend(uri, which == 1 ? MediaStore.KIND_FILE : kind, which == 1))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
+            menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
+            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
             return;
         }
         askCaptionAndSend(uri, kind, false);
     }
 
     private void askCaptionAndSend(Uri uri, String kind, boolean asFile) {
-        final EditText cap = new EditText(this);
-        cap.setHint(R.string.add_caption);
-        cap.setSingleLine(false);
-        cap.setMaxLines(3);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.attach)
-                .setView(cap)
-                .setPositiveButton(R.string.send, (d, w) -> sendPickedMedia(uri, kind, cap.getText().toString().trim(), asFile))
-                .setNegativeButton(android.R.string.cancel, (d, w) -> sendPickedMedia(uri, kind, "", asFile))
-                .show();
+        View v = getLayoutInflater().inflate(R.layout.dialog_caption, null, false);
+        android.widget.ImageView preview = v.findViewById(R.id.captionPreview);
+        TextView fileName = v.findViewById(R.id.captionFileName);
+        EditText cap = v.findViewById(R.id.captionInput);
+        if (MediaStore.KIND_IMAGE.equals(kind)) {
+            preview.setVisibility(View.VISIBLE);
+            try { preview.setImageURI(uri); } catch (Throwable ignored) {}
+        } else {
+            String name = null;
+            try {
+                android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+                if (c != null) { if (c.moveToFirst()) name = c.getString(0); c.close(); }
+            } catch (Throwable ignored) {}
+            if (name == null || name.isEmpty()) name = kind == null ? getString(R.string.attach_file) : kind;
+            fileName.setVisibility(View.VISIBLE);
+            fileName.setText(name);
+        }
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setView(v)
+                .create();
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        v.findViewById(R.id.captionCancel).setOnClickListener(x -> { dlg.dismiss(); });
+        v.findViewById(R.id.captionSend).setOnClickListener(x -> {
+            String text = cap.getText().toString().trim();
+            dlg.dismiss();
+            sendPickedMedia(uri, kind, text, asFile);
+        });
+        dlg.show();
+        cap.requestFocus();
     }
 
     private void sendPickedMedia(Uri uri, String kind, String caption, boolean asFile) {
@@ -725,13 +757,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             recorder = mr;
             recordAmps.clear();
             recordStartMs = SystemClock.elapsedRealtime();
+            recordPausedAccumMs = 0;
+            recordPauseStartedMs = 0;
             recording = true;
             recordLocked = false;
+            recordPaused = false;
             input.setVisibility(View.INVISIBLE);
             recordingBar.setVisibility(View.VISIBLE);
-            if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);
-            recordHint.setText(getString(R.string.slide_cancel) + "   ↑ " + getString(R.string.record_lock));
+            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
+            if (recordHint != null) recordHint.setText(R.string.recording_in_progress);
+            if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
+            if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
             recordTimer.setText("0:00");
+            updateSendIcon();
+            ui.removeCallbacks(recordTick);
             ui.post(recordTick);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.e("VOICE", "record start failed: " + t);
@@ -741,9 +780,40 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
     }
 
+    private void togglePauseRecording() {
+        if (!recording || recorder == null) return;
+        try {
+            if (!recordPaused) {
+                recorder.pause();
+                recordPaused = true;
+                recordPauseStartedMs = SystemClock.elapsedRealtime();
+                if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_play); recordPauseBtn.setContentDescription(getString(R.string.record_resume)); }
+                if (recordHint != null) recordHint.setText(R.string.record_pause);
+            } else {
+                recorder.resume();
+                recordPausedAccumMs += SystemClock.elapsedRealtime() - recordPauseStartedMs;
+                recordPaused = false;
+                if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
+                if (recordHint != null) recordHint.setText(recordLocked ? R.string.record_locked_hint : R.string.recording_in_progress);
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("VOICE", "pause/resume failed: " + t);
+        }
+    }
+
+    private void lockRecording() {
+        if (!recording) return;
+        recordLocked = true;
+        if (recordHint != null) recordHint.setText(R.string.record_locked_hint);
+        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);
+        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
+    }
+
     private void finishRecording(boolean send) {
         if (!recording) { resetRecordUi(); return; }
-        long dur = SystemClock.elapsedRealtime() - recordStartMs;
+        long now = SystemClock.elapsedRealtime();
+        long dur = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
+        if (dur < 0) dur = 0;
         File f = recordFile;
         String wave = buildWaveform(recordAmps, 48);
         cleanupRecorder();
@@ -773,12 +843,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void cleanupRecorder() {
         ui.removeCallbacks(recordTick);
         if (recorder != null) {
+            try {
+                if (recordPaused && android.os.Build.VERSION.SDK_INT >= 24) {
+                    // resume before stop to avoid IllegalStateException on some devices
+                    recorder.resume();
+                }
+            } catch (Throwable ignored) {}
             try { recorder.stop(); } catch (Throwable ignored) {}
             try { recorder.release(); } catch (Throwable ignored) {}
         }
         recorder = null;
         recording = false;
         recordLocked = false;
+        recordPaused = false;
+        recordPausedAccumMs = 0;
+        recordPauseStartedMs = 0;
     }
 
     private void resetRecordUi() {
@@ -786,6 +865,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
         View dot = findViewById(R.id.recordDot);
         if (dot != null) { dot.animate().cancel(); dot.setAlpha(1f); }
+        if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setAlpha(1f); }
+        if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
         input.setVisibility(View.VISIBLE);
         updateSendIcon();
     }
