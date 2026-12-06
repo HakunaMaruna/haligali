@@ -608,15 +608,19 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.i("OMEMO", "skip already-stored id=" + msgObj.id + " peer=" + peer);
                 return;
             }
-            if (com.haligali.messenger.util.MediaStore.isMediaBody(body)) {
+            boolean isMedia = com.haligali.messenger.util.MediaStore.isMediaBody(body);
+            if (isMedia) {
                 com.haligali.messenger.util.MediaStore.applyMediaBody(msgObj, body);
                 if (msgObj.text == null || msgObj.text.isEmpty()) {
                     msgObj.text = com.haligali.messenger.util.MediaStore.displayLabel(msgObj);
                 }
-                final Msg mediaMsg = msgObj;
-                new Thread(() -> {
-                    try {
-                        if (mediaMsg.mediaUrl != null && mediaMsg.mediaKey != null) {
+            }
+            boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
+            if (added) {
+                if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
+                    final Msg mediaMsg = msgObj;
+                    new Thread(() -> {
+                        try {
                             java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
                                     ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
                                     mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
@@ -625,16 +629,29 @@ public class XmppManager {
                                 mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
                             }
                             com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MEDIA", "omemo media download failed: " + t);
                         }
-                    } catch (Throwable t) {
-                        com.haligali.messenger.util.DiagLog.w("MEDIA", "omemo media download failed: " + t);
-                    }
-                }, "media-dl-omemo").start();
-            }
-            boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
-            if (added) {
+                    }, "media-dl-omemo").start();
+                }
                 emitMessage(msgObj);
                 if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
+            } else if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
+                final Msg mediaMsg = msgObj;
+                new Thread(() -> {
+                    try {
+                        Msg existing = com.haligali.messenger.data.ChatStore.findByMediaUrl(peer, mediaMsg.mediaUrl);
+                        if (existing != null && existing.mediaLocalPath != null && new java.io.File(existing.mediaLocalPath).exists()) return;
+                        java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                        String local = f.getAbsolutePath();
+                        String img = "image".equals(mediaMsg.mediaKind) ? android.net.Uri.fromFile(f).toString() : null;
+                        if (existing != null) com.haligali.messenger.data.ChatStore.updateMediaLocal(existing.id, local, img);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MEDIA", "omemo repair download failed: " + t);
+                    }
+                }, "media-dl-omemo-repair").start();
             }
         } catch (Throwable ignored) {}
     }
@@ -1442,16 +1459,21 @@ public class XmppManager {
         }
 
         // Media payload (encrypted E2EE body contains a small JSON descriptor).
-        if (com.haligali.messenger.util.MediaStore.isMediaBody(text)) {
+        boolean isMedia = com.haligali.messenger.util.MediaStore.isMediaBody(text);
+        if (isMedia) {
             com.haligali.messenger.util.MediaStore.applyMediaBody(msgObj, text);
             // Keep a human label as text for notifications / chat list.
             if (msgObj.text == null || msgObj.text.isEmpty()) {
                 msgObj.text = com.haligali.messenger.util.MediaStore.displayLabel(msgObj);
             }
-            final Msg mediaMsg = msgObj;
-            new Thread(() -> {
-                try {
-                    if (mediaMsg.mediaUrl != null && mediaMsg.mediaKey != null) {
+        }
+
+        boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
+        if (added) {
+            if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
+                final Msg mediaMsg = msgObj;
+                new Thread(() -> {
+                    try {
                         java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
                                 ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
                                 mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
@@ -1460,15 +1482,11 @@ public class XmppManager {
                             mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
                         }
                         com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MEDIA", "download failed: " + t);
                     }
-                } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("MEDIA", "download failed: " + t);
-                }
-            }, "media-dl").start();
-        }
-
-        boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
-        if (added) {
+                }, "media-dl").start();
+            }
             emitMessage(msgObj);
             if (!outgoing && !archived) {
                 com.haligali.messenger.util.Notifier.show(ctx, peer,
@@ -1476,6 +1494,26 @@ public class XmppManager {
             }
         } else {
             com.haligali.messenger.util.DiagLog.i("RECV", "duplicate ignored peer=" + peer + " id=" + msgObj.id);
+            // Repair: if the existing duplicate has no local media yet, download and attach.
+            if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
+                final Msg mediaMsg = msgObj;
+                new Thread(() -> {
+                    try {
+                        Msg existing = com.haligali.messenger.data.ChatStore.findByMediaUrl(peer, mediaMsg.mediaUrl);
+                        if (existing != null && existing.mediaLocalPath != null && new java.io.File(existing.mediaLocalPath).exists()) return;
+                        java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                        String local = f.getAbsolutePath();
+                        String img = "image".equals(mediaMsg.mediaKind) ? android.net.Uri.fromFile(f).toString() : null;
+                        if (existing != null) {
+                            com.haligali.messenger.data.ChatStore.updateMediaLocal(existing.id, local, img);
+                        }
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MEDIA", "repair download failed: " + t);
+                    }
+                }, "media-dl-repair").start();
+            }
         }
     }
 

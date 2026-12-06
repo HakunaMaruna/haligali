@@ -482,6 +482,17 @@ public final class ChatStore {
         return getMessage(peer, msgId) != null;
     }
 
+    public static synchronized Msg findByMediaUrl(String peer, String mediaUrl) {
+        if (peer == null || mediaUrl == null) return null;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return null;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Msg m = list.get(i);
+            if (m != null && mediaUrl.equals(m.mediaUrl)) return m;
+        }
+        return null;
+    }
+
     public static synchronized void updateMediaLocal(String msgId, String localPath, String imageUri) {
         if (msgId == null) return;
         boolean changed = false;
