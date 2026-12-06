@@ -436,7 +436,7 @@ public class XmppManager {
                     int pages = 0;
                     // Key-exchange announcements can flood the archive; scan deeper so real
                     // chat messages are not buried behind them.
-                    while (!q.isComplete() && pages < 30 && ext.size() < 2000) {
+                    while (!q.isComplete() && pages < 10 && ext.size() < 1000) {
                         try { q.pagePrevious(100); } catch (Throwable t) { break; }
                         java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
                         if (page == null || page.isEmpty()) break;

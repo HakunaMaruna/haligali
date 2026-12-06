@@ -265,7 +265,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
-                notifyItemChanged(h.getBindingAdapterPosition());
+                int ap = h.getBindingAdapterPosition();
+                if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m);
                 return true;

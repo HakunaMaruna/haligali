@@ -60,6 +60,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private TextView recordHint;
     private ImageButton sendBtn;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable refreshRunnable = () -> { refreshPending = false; refresh(); };
+    private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     // recording state
     private MediaRecorder recorder;
@@ -1147,11 +1149,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         refreshPinnedBar();
     }
 
-    @Override public void onStoreChanged() { ui.post(this::refresh); }
+    private void scheduleRefresh() {
+        if (refreshPending.compareAndSet(false, true)) {
+            ui.postDelayed(refreshRunnable, 120);
+        }
+    }
+
+    @Override public void onStoreChanged() { scheduleRefresh(); }
     @Override public void onConnected(String ownBareJid) {}
     @Override public void onDisconnected(String reason) {}
-    @Override public void onMessage(Msg msg) { if (peer.equals(msg.peer)) ui.post(this::refresh); }
-    @Override public void onKeyUpdate(String p) { ui.post(this::refresh); }
+    @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
+    @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
     @Override public void onError(String message) {
         if (message != null && !message.isEmpty()) ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
     }
