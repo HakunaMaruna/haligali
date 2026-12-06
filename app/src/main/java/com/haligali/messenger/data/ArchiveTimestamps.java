@@ -32,24 +32,51 @@ public final class ArchiveTimestamps {
      * @return the newest known timestamp, or {@code 0} when none was known
      */
     public static long fillUnknown(List<Long> stamps, long cutoff) {
+        int n = stamps.size();
         long newest = 0L;
-        long earliest = 0L;
         for (Long value : stamps) {
             long ts = value == null ? 0L : value;
-            if (ts > 0L) {
-                if (ts > newest) newest = ts;
-                if (earliest == 0L || ts < earliest) earliest = ts;
-            }
+            if (ts > newest) newest = ts;
         }
-        long anchor = earliest > 0L ? Math.min(earliest, cutoff) : cutoff;
-        // Spread the fallbacks over the last second before the anchor so equal
-        // timestamps cannot reorder archived entries unpredictably.
-        long base = anchor - stamps.size() - 1L;
-        if (base < 0L) base = 0L;
-        for (int i = 0; i < stamps.size(); i++) {
+        // Fill each run of unknown stamps *between its known neighbours* instead of
+        // pinning the whole page to one anchor. Pinning everything to "just before
+        // the cutoff" made every own message whose archive copy has no <delay/> sit
+        // at the very bottom of the chat, below the real newest messages.
+        int i = 0;
+        while (i < n) {
             Long value = stamps.get(i);
-            long ts = value == null ? 0L : value;
-            if (ts <= 0L) stamps.set(i, base + i);
+            if (value != null && value > 0L) { i++; continue; }
+            int start = i;
+            while (i < n) {
+                Long v = stamps.get(i);
+                if (v != null && v > 0L) break;
+                i++;
+            }
+            int end = i; // exclusive
+            int run = end - start;
+            long prev = 0L, next = 0L;
+            for (int k = start - 1; k >= 0; k--) {
+                Long v = stamps.get(k);
+                if (v != null && v > 0L) { prev = v; break; }
+            }
+            for (int k = end; k < n; k++) {
+                Long v = stamps.get(k);
+                if (v != null && v > 0L) { next = v; break; }
+            }
+            if (prev > 0L && next > prev) {
+                long step = Math.max(1L, (next - prev) / (run + 1L));
+                for (int k = 0; k < run; k++) stamps.set(start + k, prev + step * (k + 1L));
+            } else if (prev > 0L) {
+                // Trailing run: these are the newest entries of the page.
+                for (int k = 0; k < run; k++) stamps.set(start + k, prev + k + 1L);
+            } else if (next > 0L) {
+                long base = Math.max(0L, next - run - 1L);
+                for (int k = 0; k < run; k++) stamps.set(start + k, base + k);
+            } else {
+                // Nothing in the whole page carries a stamp: keep it as history.
+                long base = Math.max(0L, Math.min(cutoff, System.currentTimeMillis()) - run - 1L);
+                for (int k = 0; k < run; k++) stamps.set(start + k, base + k);
+            }
         }
         return newest;
     }

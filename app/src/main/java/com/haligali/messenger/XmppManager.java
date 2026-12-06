@@ -463,7 +463,10 @@ public class XmppManager {
                 }
 
                 int before = com.haligali.messenger.data.ChatStore.totalCount();
-                long since = prefs.getLong("mam_since", 0L);
+                long nowMs = System.currentTimeMillis();
+                // A clock-skewed stamp must never push the sync cursor (and with it
+                // every fallback timestamp) into the future.
+                long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
                 // On a fresh install/archive the whole tail is old history: it must
                 // be shown in the chat but must not create unread badges or
                 // notification spam. Only messages newer than the last sync (or
@@ -485,6 +488,9 @@ public class XmppManager {
                         if (msg == null) continue;
                         long ts = tsOf(r);
                         if (ts <= 0L) ts = tsOf(msg);
+                        // Absurd future stamps (device or server clock) parked messages
+                        // below the real newest ones forever.
+                        if (ts > nowMs + 60_000L) ts = nowMs;
                         String sid = msg.getStanzaId();
                         if (sid == null || sid.isEmpty()) {
                             try { sid = r.getId(); } catch (Throwable ignored) {}
@@ -514,12 +520,16 @@ public class XmppManager {
                             long ts = tss.get(idx);
                             String sid = ids.get(idx);
                             boolean archived = ts <= cutoff;
-                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx]); } catch (Throwable ignored) {}
+                            // archiveTimeline: the page has real server stamps, so the
+                            // interpolated time of an un-stamped entry is trustworthy
+                            // enough to repair a previously misplaced stored copy.
+                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx], newestKnown > 0L); } catch (Throwable ignored) {}
                         }
                     } finally {
                         com.haligali.messenger.data.ChatStore.endBatch();
                     }
                 }
+                if (maxTs > nowMs + 60_000L) maxTs = nowMs;
                 if (maxTs > prefs.getLong("mam_since", 0L)) {
                     prefs.edit().putLong("mam_since", maxTs).apply();
                 }
@@ -1377,6 +1387,11 @@ public class XmppManager {
 
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride,
                                 boolean archived, boolean timestampKnown) {
+        handleIncoming(stanza, stableId, timestampOverride, archived, timestampKnown, timestampKnown);
+    }
+
+    private void handleIncoming(Stanza stanza, String stableId, long timestampOverride,
+                                boolean archived, boolean timestampKnown, boolean archiveTimeline) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
@@ -1494,7 +1509,10 @@ public class XmppManager {
             // The stored copy was created from the device clock (live delivery or a
             // local send). If the archive knows the real server time, adopt it so
             // the message moves to its correct place in the thread.
-            if (timestampKnown && timestampOverride > 0L) {
+            if (timestampOverride > 0L && (timestampKnown
+                    || (archiveTimeline && archived))) {
+                // Old archived copies that were stored with a device-clock or invented
+                // stamp get moved to the slot the archive timeline gives them.
                 com.haligali.messenger.data.ChatStore.reconcileTimestamp(peer, resolvedId, timestampOverride);
             }
             com.haligali.messenger.util.DiagLog.i("RECV", "skip already-stored id=" + resolvedId + " peer=" + peer);

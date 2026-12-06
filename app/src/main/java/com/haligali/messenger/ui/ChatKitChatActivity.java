@@ -1001,6 +1001,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // The chat menu and "jump to unread" only make sense outside multi-select.
         View menuButton = findViewById(R.id.chatMenu);
         if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
+        View muteBtn = findViewById(R.id.mute);
+        if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
         if (on) {
             View jump = findViewById(R.id.unreadJump);
             if (jump != null) jump.setVisibility(View.GONE);
