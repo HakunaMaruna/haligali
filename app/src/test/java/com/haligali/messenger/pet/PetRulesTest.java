@@ -117,7 +117,9 @@ public class PetRulesTest {
             assertTrue("menu id lost: " + id, xml.contains("@+id/" + id));
         }
         assertTrue("pet layer must be present", xml.contains("@+id/islandPet"));
-        assertTrue("pet layer must sit above the bar", xml.contains("layout_marginTop=\"-34dp\""));
+        assertTrue("pet layer must sit at the bar's right shoulder",
+                xml.contains("layout_gravity=\"top|end\""));
+        assertTrue("pet layer must sit above the bar", xml.contains("layout_marginTop=\"-"));
         assertTrue("island must allow the overlay to draw outside", xml.contains("clipChildren=\"false\""));
         // The pet view is declared after the menu container: it is an overlay, not a menu item.
         assertTrue(xml.indexOf("@+id/islandPet") > xml.indexOf("@+id/tabSettings"));

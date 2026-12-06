@@ -11,10 +11,11 @@
   само меню — отдельный `LinearLayout` с `@drawable/island_bg`. Управление меню живёт в
   `ui/BottomIsland.java` (`attach`, `updateBadges`, `applySelection`, `applyInsets`).
 - **Точка встройки:** питомец добавлен последним ребёнком `islandRoot`:
-  `com.haligali.messenger.ui.PetView` (`@+id/islandPet`), 36×34 dp,
-  `layout_gravity="top|start"`, `layout_marginTop="-34dp"`. Тело рисуется над верхней гранью
-  плашки, не влезает в зоны нажатия вкладок и не перекрывает бейджи (у вкладки «Стена», где
-  стоит питомец, бейджей нет).
+  `com.haligali.messenger.ui.PetView` (`@+id/islandPet`), 32×30 dp,
+  `layout_gravity="top|end"`, `layout_marginEnd="28dp"`, `layout_marginTop="-6dp"`. Питомец
+  сидит на верхней кромке правого края плашки — над вкладкой «Настройки», у начала скругления
+  (радиус 28 dp), лапы чуть заходят внутрь островка. Верхняя часть тела и реплика остаются над
+  плашкой, поэтому бейджи и иконки вкладок не перекрываются.
 - Питомец — часть дерева островка: при скрытии/перемещении/изменении insets он следует за ним;
   логика меню, Selection и navigation **не изменена**. Единственная добавка в `BottomIsland` —
   один вызов `PetView.bind(a)` при `featureOn()`.
