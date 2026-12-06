@@ -100,16 +100,22 @@ public final class ChatStore {
             boolean sameMedia = (m.mediaUrl != null && !m.mediaUrl.isEmpty() && m.mediaUrl.equals(e.mediaUrl));
             boolean differentReply = m.replyToId != null && e.replyToId != null
                     && !m.replyToId.equals(e.replyToId);
-            // MAM archive stamp and live receive stamp can differ by minutes; text match is strong.
-            // Two replies to different originals are not duplicates even if their text is equal.
-            if (sameText && !differentReply && dt < 10 * 60 * 1000L) {
+            // MAM archive stamp and live receive stamp can differ (clock skew / delayed sync).
+            // Same text+direction from MAM/live is almost certainly the same message.
+            if (sameText && !differentReply && dt < 24 * 60 * 60 * 1000L) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                         + " outgoing=" + m.outgoing + " dt=" + dt);
+                // Keep the richer/non-archived copy's metadata.
+                if (e.archived && !m.archived) e.archived = false;
+                if ((e.id == null || e.id.isEmpty()) && m.id != null) e.id = m.id;
                 return false;
             }
-            if (sameMedia) {
+            // Media: same URL is the same file message regardless of timestamp drift.
+            if (sameMedia && !differentReply) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate media peer=" + m.peer
                         + " outgoing=" + m.outgoing);
+                if (e.archived && !m.archived) e.archived = false;
+                if ((e.id == null || e.id.isEmpty()) && m.id != null) e.id = m.id;
                 return false;
             }
         }

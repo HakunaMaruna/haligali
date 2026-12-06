@@ -423,7 +423,6 @@ public class XmppManager {
                 // that ejabberd does not always honour, so messages that arrived while
                 // the app was offline/backgrounded could be skipped forever. Pulling
                 // the last page(s) is cheap and guarantees recency.
-                java.util.List<org.jivesoftware.smack.packet.Message> msgs = new java.util.ArrayList<>();
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>();
                 try {
@@ -433,20 +432,31 @@ public class XmppManager {
                                     .queryLastPage()
                                     .build();
                     org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(args);
-                    msgs.addAll(q.getMessages());
                     ext.addAll(q.getMamResultExtensions());
                     int pages = 0;
                     // Key-exchange announcements can flood the archive; scan deeper so real
                     // chat messages are not buried behind them.
-                    while (!q.isComplete() && pages < 30 && msgs.size() < 2000) {
-                        java.util.List<org.jivesoftware.smack.packet.Message> prev;
-                        try { prev = q.pagePrevious(100); } catch (Throwable t) { break; }
-                        if (prev == null || prev.isEmpty()) break;
-                        msgs.addAll(0, prev);
-                        ext.addAll(0, q.getMamResultExtensions());
+                    while (!q.isComplete() && pages < 30 && ext.size() < 2000) {
+                        try { q.pagePrevious(100); } catch (Throwable t) { break; }
+                        java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
+                        if (page == null || page.isEmpty()) break;
+                        // pagePrevious() may return the full accumulated list or just the page;
+                        // keep only new items by result id.
+                        for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : page) {
+                            if (r == null) continue;
+                            boolean seen = false;
+                            String rid = null;
+                            try { rid = r.getId(); } catch (Throwable ignored) {}
+                            if (rid != null) {
+                                for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
+                                    if (rid.equals(e0.getId())) { seen = true; break; }
+                                }
+                            }
+                            if (!seen) ext.add(r);
+                        }
                         pages++;
                     }
-                    com.haligali.messenger.util.DiagLog.i("MAM", "tail fetched=" + msgs.size()
+                    com.haligali.messenger.util.DiagLog.i("MAM", "tail fetched=" + ext.size()
                             + " pages=" + (pages + 1));
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MAM", "query failed: " + t);
@@ -462,28 +472,33 @@ public class XmppManager {
                         ? System.currentTimeMillis() - 5 * 60 * 1000L
                         : since;
                 long maxTs = since;
-                if (!msgs.isEmpty()) {
-                    final long[] stamps = new long[msgs.size()];
-                    for (int i = 0; i < stamps.length; i++) {
-                        long ts = 0L;
-                        if (i < ext.size() && ext.get(i) != null) ts = tsOf(ext.get(i));
-                        if (ts <= 0L) ts = tsOf(msgs.get(i));
-                        stamps[i] = ts;
-                    }
-                    Integer[] order = new Integer[msgs.size()];
-                    for (int i = 0; i < order.length; i++) order[i] = i;
-                    java.util.Arrays.sort(order, (a, b) -> Long.compare(stamps[a], stamps[b]));
-                    for (int idx : order) {
-                        org.jivesoftware.smack.packet.Message msg = msgs.get(idx);
-                        long ts = stamps[idx];
-                        if (ts > maxTs) maxTs = ts;
-                        // Do NOT hard-skip by timestamp: clock skew / missed live delivery
-                        // would permanently hide new messages. ChatStore dedupe prevents
-                        // duplicates when we re-read the archive tail.
+                if (!ext.isEmpty()) {
+                    // Build (message, archiveId, timestamp) tuples from the same extension
+                    // so timestamps never get desynced from messages.
+                    java.util.ArrayList<org.jivesoftware.smack.packet.Message> mm = new java.util.ArrayList<>();
+                    java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+                    java.util.ArrayList<Long> tss = new java.util.ArrayList<>();
+                    for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
+                        if (r == null || r.getForwarded() == null) continue;
+                        org.jivesoftware.smack.packet.Message msg = null;
+                        try { msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza(); } catch (Throwable ignored) {}
+                        if (msg == null) continue;
+                        long ts = tsOf(r);
+                        if (ts <= 0L) ts = tsOf(msg);
                         String sid = msg.getStanzaId();
                         if (sid == null || sid.isEmpty()) {
-                            if (idx < ext.size() && ext.get(idx) != null) sid = ext.get(idx).getId();
+                            try { sid = r.getId(); } catch (Throwable ignored) {}
                         }
+                        mm.add(msg); ids.add(sid); tss.add(ts);
+                    }
+                    Integer[] order = new Integer[mm.size()];
+                    for (int i = 0; i < order.length; i++) order[i] = i;
+                    java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
+                    for (int idx : order) {
+                        org.jivesoftware.smack.packet.Message msg = mm.get(idx);
+                        long ts = tss.get(idx);
+                        if (ts > maxTs) maxTs = ts;
+                        String sid = ids.get(idx);
                         try { handleIncoming(msg, sid, ts, ts > 0L && ts <= cutoff); } catch (Throwable ignored) {}
                     }
                 }
