@@ -1,0 +1,1 @@
+@/workspace/chats/c2b6cbaa58608ebc098f25fd/HakunaMaruna-haligali-f2d698a/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
