@@ -32,6 +32,8 @@ import com.haligali.messenger.ui.ChatsActivity;
  */
 public final class Notifier {
     private static final String CHANNEL = "hg_messages_v2";
+    /** Silent channel used by chats whose mute toggle is on. */
+    private static final String CHANNEL_SILENT = "hg_messages_silent";
     private static final String LEGACY_CHANNEL = "hg_messages";
     private static final String GROUP = "hg_messages_group";
     private static final int SUMMARY_ID = 1000;
@@ -69,6 +71,18 @@ public final class Notifier {
                     .build();
             ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), attrs);
             nm.createNotificationChannel(ch);
+
+            // Per-chat mute works through its own low-importance channel: Android 8+
+            // takes the sound from the channel, so setSilent() alone would not
+            // silence a chat. Badge and text still show, nothing rings.
+            NotificationChannel silent = new NotificationChannel(CHANNEL_SILENT,
+                    ctx.getString(R.string.notify_channel_messages_silent),
+                    NotificationManager.IMPORTANCE_LOW);
+            silent.setDescription(ctx.getString(R.string.notify_channel_desc_silent));
+            silent.setShowBadge(true);
+            silent.setSound(null, null);
+            silent.enableVibration(false);
+            nm.createNotificationChannel(silent);
         } catch (Throwable t) {
             DiagLog.w("NOTIFY", "channel init failed: " + t);
         }
@@ -106,6 +120,7 @@ public final class Notifier {
             if (!canNotify(ctx)) return;
             String active = ChatStore.getActivePeer();
             if (active != null && active.equalsIgnoreCase(peer)) return;
+            boolean muted = MuteStore.isMuted(ctx, peer);
 
             String title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));
@@ -122,7 +137,7 @@ public final class Notifier {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
 
-            Notification n = new NotificationCompat.Builder(ctx, CHANNEL)
+            Notification n = new NotificationCompat.Builder(ctx, muted ? CHANNEL_SILENT : CHANNEL)
                     .setSmallIcon(R.drawable.ic_notify)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
                     .setContentTitle(unread > 1 ? title + " · " + unread : title)
@@ -132,12 +147,14 @@ public final class Notifier {
                     .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
                     .setGroup(GROUP)
                     .setGroupSummary(false)
-                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setGroupAlertBehavior(muted ? NotificationCompat.GROUP_ALERT_SUMMARY
+                            : NotificationCompat.GROUP_ALERT_CHILDREN)
                     .setAutoCancel(true)
                     .setContentIntent(pi)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setPriority(muted ? NotificationCompat.PRIORITY_LOW : NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(muted ? 0 : NotificationCompat.DEFAULT_ALL)
+                    .setSilent(muted)
                     .setWhen(System.currentTimeMillis())
                     .setShowWhen(true)
                     .setOnlyAlertOnce(false)

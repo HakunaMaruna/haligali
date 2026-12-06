@@ -166,6 +166,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         // anchor under the tapped row
         anchor.post(() -> popup.showAsDropDown(anchor, dp(24), -anchor.getHeight() + dp(8)));
 
@@ -204,6 +205,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.folder_pick);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         for (int i = 0; i < folders.size(); i++) {
@@ -243,6 +245,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setFocusable(true);
         popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.dialogTitle)).setText(R.string.folder_new);
         final EditText input = menu.findViewById(R.id.inputName);
         input.setHint(R.string.folder_name_hint);
@@ -273,6 +276,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         ((TextView) menu.findViewById(R.id.confirmTitle)).setText(R.string.chat_delete);
         ((TextView) menu.findViewById(R.id.confirmText)).setText(c.title == null ? c.peer : c.title);
         ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.chat_delete);
@@ -295,6 +299,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .setView(v)
                     .create();
             if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            android.view.View dlClose = v.findViewById(R.id.menuClose);
+            if (dlClose != null) dlClose.setOnClickListener(x -> dlg.dismiss());
 
             v.findViewById(R.id.dlInternal).setOnClickListener(x -> {
                 dlg.dismiss();
@@ -400,6 +406,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             popup.setOutsideTouchable(true);
             popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
             menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
                 popup.dismiss();
                 showNewChatDialog();
@@ -440,6 +447,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setFocusable(true);
         popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
         final EditText input = menu.findViewById(R.id.inputJid);
         menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
         menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
