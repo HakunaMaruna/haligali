@@ -72,6 +72,31 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.manageFoldersRow).setOnClickListener(v -> showFoldersManager());
         updateFoldersInfo();
 
+        // Cache section
+        updateCacheInfo();
+        android.widget.EditText cacheSize = findViewById(R.id.cacheSizeGb);
+        if (cacheSize != null) cacheSize.setText(String.valueOf(com.haligali.messenger.util.HgCache.getCacheSizeGb(this)));
+        View apply = findViewById(R.id.cacheSizeApply);
+        if (apply != null) apply.setOnClickListener(v -> {
+            int gb = com.haligali.messenger.util.HgCache.MIN_GB;
+            try { gb = Integer.parseInt(((android.widget.EditText) findViewById(R.id.cacheSizeGb)).getText().toString().trim()); } catch (Throwable ignored) {}
+            gb = Math.max(com.haligali.messenger.util.HgCache.MIN_GB, gb);
+            com.haligali.messenger.util.HgCache.setCacheSizeGb(this, gb);
+            ((android.widget.EditText) findViewById(R.id.cacheSizeGb)).setText(String.valueOf(gb));
+            updateCacheInfo();
+            Toast.makeText(this, "Размер кэша: " + gb + " ГБ", Toast.LENGTH_SHORT).show();
+        });
+        View clearMedia = findViewById(R.id.clearMediaCache);
+        if (clearMedia != null) clearMedia.setOnClickListener(v -> {
+            com.haligali.messenger.util.HgCache.clearMediaCache(this); updateCacheInfo();
+            Toast.makeText(this, "Кэш медиа очищен", Toast.LENGTH_SHORT).show();
+        });
+        View clearLocal = findViewById(R.id.clearLocalCache);
+        if (clearLocal != null) clearLocal.setOnClickListener(v -> {
+            com.haligali.messenger.util.HgCache.clearLocalCache(this); updateCacheInfo();
+            Toast.makeText(this, "Локальный кэш очищен", Toast.LENGTH_SHORT).show();
+        });
+
         findViewById(R.id.pickPhoto).setOnClickListener(v -> pickImage.launch("image/*"));
         findViewById(R.id.back).setOnClickListener(v -> finish());
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
@@ -167,6 +192,30 @@ public class SettingsActivity extends AppCompatActivity {
                 .show();
     }
 
+    private void updateCacheInfo() {
+        com.haligali.messenger.ui.CacheDonutView donut = findViewById(R.id.cacheDonut);
+        TextView info = findViewById(R.id.cacheInfo);
+        com.haligali.messenger.util.HgCache.Usage u = com.haligali.messenger.util.HgCache.usage(this);
+        long cached = u.media + u.photos + u.other;
+        // segments: total-free used vs free on device + cached splits; simpler HG palette
+        long[] vals = new long[]{ u.photos, u.media, Math.max(0, u.other - u.media - u.photos), Math.max(0, u.used - cached), Math.max(0, u.total - u.used) };
+        int[] cols = new int[]{0xFFFF7AB6, 0xFF6C8CFF, 0xFFFFB454, 0xFFB083FF, 0xFF4FD1C5};
+        String center = fmtBytes(cached) + "\nкэш";
+        if (donut != null) donut.setData(vals, cols, center, Math.max(1, u.total));
+        if (info != null) {
+            info.setText("Всего " + fmtBytes(u.total) + " • Занято " + fmtBytes(u.used)
+                    + " • Кэш " + fmtBytes(cached) + "/" + com.haligali.messenger.util.HgCache.getCacheSizeGb(this) + " ГБ"
+                    + " • hg_download " + fmtBytes(u.downloads));
+        }
+    }
+
+    private static String fmtBytes(long b) {
+        if (b >= 1024L*1024L*1024L) return String.format(java.util.Locale.US, "%.1f ГБ", b / (1024.0*1024*1024));
+        if (b >= 1024L*1024L) return String.format(java.util.Locale.US, "%.1f МБ", b / (1024.0*1024));
+        if (b >= 1024L) return String.format(java.util.Locale.US, "%.0f КБ", b / 1024.0);
+        return b + " Б";
+    }
+
     private void updateLogsInfo() {
         if (logsInfo == null) return;
         long kb = Math.max(1L, DiagLog.size() / 1024L);
@@ -197,6 +246,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        updateCacheInfo();
         updateLogsInfo();
         BottomIsland.updateBadges(this);
     }

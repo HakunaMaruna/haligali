@@ -137,6 +137,14 @@ public final class ChatStore {
                 }
             }
         }
+        // Fingerprint dedupe across live/MAM/carbon/own-echo with different ids.
+        String fp = MessageKey.fingerprint(m);
+        for (Msg e : list) {
+            if (fp.equals(MessageKey.fingerprint(e))) {
+                com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate fp peer=" + m.peer + " id=" + m.id);
+                return false;
+            }
+        }
         // Extra guard for archived/live copies that carry no stable stanza id,
         // or when live delivery and MAM use different IDs/timestamps for the same message.
         for (Msg e : list) {
