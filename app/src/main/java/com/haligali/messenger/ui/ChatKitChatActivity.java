@@ -82,6 +82,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton recordLockBtn;
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
+    /** Fingerprint of the rendered thread: store ticks that change nothing skip the diff. */
+    private String lastRenderedSignature = null;
+    private String lastRenderedLastId = null;
     private final java.util.ArrayList<String> pinnedIds = new java.util.ArrayList<>();
     private String pinnedSignature = null;
     private final Runnable recordTick = new Runnable() {
@@ -1394,8 +1397,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         refresh();
         // Also purge after grace period while chat stays open.
         ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
-        // Request MAM sync so history appears quickly (dedupe prevents duplicates).
-        try { xmpp.requestMamSync(); } catch (Throwable ignored) {}
+        // Archive is already synced on connect/login. Re-reading it every time a
+        // chat opens re-inserted/re-timed history and made the thread visibly
+        // "re-sort" while it was open, so skip it here.
         // Mark last incoming as displayed when opening chat.
         new Thread(() -> {
             try {
@@ -1445,6 +1449,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void refresh() {
         if (list == null || adapter == null) return;
         List<Msg> msgs = ChatStore.messagesFor(peer);
+        // A store tick can be presence, typing, another chat or a like. Rebuilding
+        // and re-scrolling on every tick made the chat look like it was constantly
+        // "loading" or re-sorting, so compare a cheap fingerprint first.
+        StringBuilder fp = new StringBuilder(msgs.size() * 16 + 16);
+        for (Msg m : msgs) {
+            fp.append(m.id).append(':').append(m.status).append(':')
+                    .append(m.liked ? 1 : 0).append(':').append(m.uploadProgress).append(':')
+                    .append(m.mediaLocalPath).append(':').append(m.imageUri).append(':')
+                    .append(m.text == null ? 0 : m.text.hashCode())
+                    .append('\n');
+        }
+        String signature = fp.toString();
+        if (signature.equals(lastRenderedSignature) && adapter.getItemCount() == msgs.size()) {
+            updateTypingTitle();
+            updateUnreadJump();
+            updateJumpBottom();
+            return;
+        }
+        lastRenderedSignature = signature;
         LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
                 ? (LinearLayoutManager) list.getLayoutManager() : null;
         // Never fight the finger: while the user scrolls or a fling is settling, leave
@@ -1463,6 +1486,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
         }
         adapter.setItems(msgs);
+        final String newLastId = msgs.isEmpty() ? null : msgs.get(msgs.size() - 1).id;
+        final boolean firstLoad = lastRenderedLastId == null && !msgs.isEmpty();
+        final boolean appended = newLastId != null && !newLastId.equals(lastRenderedLastId);
+        lastRenderedLastId = newLastId;
         if (lm != null && adapter.getItemCount() > 0 && !userScrolling) {
             final boolean toBottom = followBottom;
             final String anchor = anchorId;
@@ -1476,7 +1503,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 // A finger may have landed between build time and layout time.
                 if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
                 if (toBottom) {
-                    list.scrollToPosition(adapter.getItemCount() - 1);
+                    // Only follow when a message was actually added: re-scrolling on
+                    // every edit/heartbeat is what made the screen jitter.
+                    if (firstLoad || appended) list.scrollToPosition(adapter.getItemCount() - 1);
                 } else if (anchor != null) {
                     int idx = adapter.indexOfId(anchor);
                     if (idx >= 0) layout.scrollToPositionWithOffset(idx, top);
@@ -1872,6 +1901,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
     @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
     @Override public void onError(String message) {
-        if (message != null && !message.isEmpty()) ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
+        // "MAM: загружено N" is routine background sync, not an error worth a toast
+        // in the open chat (it looked like the chat kept reloading).
+        if (message == null || message.isEmpty() || message.startsWith("MAM: загружено")) return;
+        ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
     }
 }

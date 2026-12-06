@@ -42,6 +42,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private String searchQuery = "";
     private String selectedFolder = com.haligali.messenger.util.ChatFolders.ALL; // ALL or folder name or "__archived__"
     private static final String FOLDER_ARCHIVED = "__archived__";
+    /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
+    private String renderedSignature = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -585,7 +587,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         renderFolderStrip();
         List<Conversation> convs = ChatStore.conversations();
         BottomIsland.updateBadges(this);
-        adapter.clear();
         java.util.ArrayList<Conversation> filtered = new java.util.ArrayList<>();
         String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.getDefault());
         boolean foldersOn = com.haligali.messenger.util.ChatFolders.isEnabled(this);
@@ -619,6 +620,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (pa != pb) return pa ? -1 : 1;
             return Long.compare(b.lastTimestamp, a.lastTimestamp);
         });
+        // Rebuilding the whole ListView on every store tick (presence, typing,
+        // MAM sync) made the chat list flicker and look like it was re-sorting.
+        StringBuilder sig = new StringBuilder(filtered.size() * 24 + 16);
+        for (Conversation c : filtered) {
+            sig.append(c.peer).append('|').append(c.lastTimestamp).append('|')
+                    .append(c.lastMessage).append('|').append(c.title).append('|')
+                    .append(ChatStore.unreadCount(c.peer)).append('|')
+                    .append(ChatStore.getStatus(c.peer)).append('|')
+                    .append(ChatStore.isTyping(c.peer)).append('|')
+                    .append(com.haligali.messenger.util.MuteStore.isMuted(this, c.peer)).append('|')
+                    .append(com.haligali.messenger.util.ChatPins.isPinned(this, c.peer)).append('|')
+                    .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
+        }
+        String signature = sig.toString();
+        if (signature.equals(renderedSignature) && adapter.getCount() == filtered.size()) {
+            empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+            return;
+        }
+        renderedSignature = signature;
+        adapter.clear();
         adapter.addAll(filtered);
         adapter.notifyDataSetChanged();
         empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);

@@ -46,6 +46,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private ActionListener actionListener;
     private SelectionListener selectionListener;
     private final java.util.LinkedHashSet<String> selectedIds = new java.util.LinkedHashSet<>();
+    // Decoded photos are cached: decoding the same file on every rebind made
+    // scrolling stutter and the list look like it kept reloading.
+    private static final android.util.LruCache<String, android.graphics.Bitmap> IMG_CACHE =
+            new android.util.LruCache<String, android.graphics.Bitmap>(24) {
+                @Override protected int sizeOf(String key, android.graphics.Bitmap value) { return 1; }
+            };
     private boolean selectionMode = false;
     private String pulseId = null;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
@@ -453,13 +459,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
         String src = mediaSource(m);
+        h.image.setTag(src);
         if (src != null) {
-            try {
-                android.graphics.Bitmap bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
-                if (bmp != null) h.image.setImageBitmap(bmp);
-                else h.image.setImageURI(Uri.parse(src));
-            } catch (Throwable t) {
-                try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+            android.graphics.Bitmap cached = IMG_CACHE.get(src);
+            if (cached != null && !cached.isRecycled()) {
+                h.image.setImageBitmap(cached);
+            } else {
+                try {
+                    android.graphics.Bitmap bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
+                    if (bmp != null) {
+                        IMG_CACHE.put(src, bmp);
+                        h.image.setImageBitmap(bmp);
+                    } else {
+                        h.image.setImageURI(Uri.parse(src));
+                    }
+                } catch (Throwable t) {
+                    try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+                }
             }
         }
         bindProgress(h, m);

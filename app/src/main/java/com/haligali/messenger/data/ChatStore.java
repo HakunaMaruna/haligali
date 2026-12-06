@@ -469,7 +469,13 @@ public final class ChatStore {
         }
         Collections.sort(out, new Comparator<Conversation>() {
             @Override public int compare(Conversation a, Conversation b) {
-                return Long.compare(b.lastTimestamp, a.lastTimestamp);
+                int byTime = Long.compare(b.lastTimestamp, a.lastTimestamp);
+                if (byTime != 0) return byTime;
+                // Deterministic tie-break: equal timestamps used to swap rows
+                // between calls, which rebuilt the chat list over and over.
+                String ap = a.peer == null ? "" : a.peer;
+                String bp = b.peer == null ? "" : b.peer;
+                return ap.compareTo(bp);
             }
         });
         return out;
