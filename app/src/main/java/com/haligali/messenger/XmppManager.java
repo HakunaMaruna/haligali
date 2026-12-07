@@ -239,9 +239,7 @@ public class XmppManager {
         }
     }
 
-    public String createChannel(String name) { return createChannel(name, false); }
-
-    public String createChannel(String name, boolean isPrivate) {
+    public String createChannel(String name) {
         if (conn == null || name == null || name.trim().isEmpty()) return null;
         ChatStore.init(ctx);
         try {
@@ -254,6 +252,7 @@ public class XmppManager {
             // Stage 1 read-only channel: XEP-0045 moderated room, voice only
             // owner/admins; public/private + membership are selected per channel.
             try {
+                boolean isPrivate = false;
                 boolean isPublic = !isPrivate;
                 org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
                 form.setModerated(true);
@@ -296,26 +295,6 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.w("MUC", "list failed: " + t);
         }
         return out;
-    }
-
-    /** XEP-0045 invitation. Best-effort; server enforces membership. */
-    public boolean sendChannelInvite(String roomJid, String inviteeBareJid, String reason) {
-        try {
-            if (conn == null || roomJid == null || inviteeBareJid == null) return false;
-            org.jxmpp.jid.EntityBareJid room = org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid);
-            org.jxmpp.jid.EntityBareJid to = org.jxmpp.jid.impl.JidCreate.entityBareFrom(inviteeBareJid);
-            org.jivesoftware.smack.packet.Message msg = conn.getStanzaFactory().buildMessageStanza().to(room).build();
-            org.jivesoftware.smackx.muc.packet.MUCUser user = new org.jivesoftware.smackx.muc.packet.MUCUser();
-            user.setInvite(new org.jivesoftware.smackx.muc.packet.MUCUser.Invite(reason == null ? "" : reason, to));
-            msg.addExtension(user);
-            conn.sendStanza(msg);
-            return true;
-        } catch (Throwable t) { return false; }
-    }
-
-    /** Stable share link for private invite. Revoke = remove member/affiliation server-side + rotate room. */
-    public String inviteLink(String roomJid) {
-        return roomJid == null ? "" : "xmpp:" + roomJid + "?join";
     }
 
     public boolean sendChannelMessage(String roomJid, String text) {
