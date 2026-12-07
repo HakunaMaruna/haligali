@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/channels-full ]
   pull_request:
   workflow_dispatch:
 
