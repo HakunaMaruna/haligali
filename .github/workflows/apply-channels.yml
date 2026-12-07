@@ -13,7 +13,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patch
         run: |
-          patch -p1 < values.patch
+          base64 -d values.patch | patch -p1
           rm values.patch
       - name: Commit
         run: |
