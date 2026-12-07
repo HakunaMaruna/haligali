@@ -2,7 +2,7 @@ name: apply-fix
 on:
   push:
     paths:
-      - 'fix.patch.b64'
+      - '.github/workflows/apply-fix.yml'
 permissions:
   contents: write
 jobs:
@@ -15,7 +15,10 @@ jobs:
       - name: Apply patch
         run: |
           set -e
-          base64 -d fix.patch.b64 > fix.patch
+          if [ ! -f fix.patch.b64 ]; then
+            echo "No patch to apply"; exit 0
+          fi
+          gzip -dc fix.patch.b64 > fix.patch
           git apply --check fix.patch
           git apply fix.patch
           git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
@@ -25,6 +28,7 @@ jobs:
       - name: Drop delivery files
         run: |
           set -e
+          if [ ! -f fix.patch.b64 ]; then exit 0; fi
           git rm -q fix.patch.b64 .github/workflows/apply-fix.yml
           git commit -m "chore: remove one-off patch delivery workflow"
       - name: Push
