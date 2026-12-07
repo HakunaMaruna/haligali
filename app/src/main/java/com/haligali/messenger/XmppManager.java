@@ -249,8 +249,22 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return null;
             if (!muc.isJoined()) muc.create(org.jxmpp.jid.parts.Resourcepart.from(username));
-            // Room configuration is best-effort and server-dependent; skip to avoid
-            // Smack API mismatches. The room is created with server defaults.
+            // Stage 1 read-only channel: XEP-0045 moderated room, voice only
+            // owner/admins; public/private + membership are selected per channel.
+            try {
+                boolean isPrivate = false;
+                boolean isPublic = !isPrivate;
+                org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
+                form.setModerated(true);
+                form.setPublic(isPublic);
+                form.setMembersOnly(isPrivate);
+                form.setRoomName(name.trim());
+                form.submitConfigurationForm();
+            } catch (Throwable t) {
+                // Keep server-default room if this ejabberd build exposes fewer
+                // room-config fields; server must still enforce permissions.
+                com.haligali.messenger.util.DiagLog.w("MUC", "configure read-only failed: " + t);
+            }
             mucRooms.put(roomJid, muc);
             joinChannel(roomJid);
             ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
