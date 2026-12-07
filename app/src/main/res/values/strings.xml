@@ -458,4 +458,15 @@
     <string name="settings_autoplay_hint">Воспроизводить видео сразу при открытии</string>
     <string name="settings_sound">Звук</string>
     <string name="settings_sound_hint">Звук голосовых сообщений и видео</string>
+    <string name="invite_channel_title">Приглашение в канал</string>
+    <string name="invite_channel_subtitle">Вас пригласили в канал «%1$s»</string>
+    <string name="invite_friend_title">Заявка в друзья</string>
+    <string name="invite_friend_subtitle">%1$s хочет добавить вас в друзья</string>
+    <string name="invite_accept">Принять</string>
+    <string name="invite_decline">Отклонить</string>
+    <string name="invite_declined">Приглашение отклонено</string>
+    <string name="invite_accept_failed">Не удалось принять приглашение</string>
+    <string name="channel_joined">Вы присоединились к каналу</string>
+    <string name="friend_accepted">Теперь вы друзья</string>
+    <string name="friend_request_pending">Заявка отправлена</string>
 </resources>

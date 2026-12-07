@@ -44,6 +44,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private static final String FOLDER_ARCHIVED = "__archived__";
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
+    /** Signature of the pending-invites strip. */
+    private String renderedInvites = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -675,6 +677,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private void refresh() {
         renderFolderStrip();
+        renderInvites();
         List<Conversation> convs = ChatStore.conversations();
         BottomIsland.updateBadges(this);
         java.util.ArrayList<Conversation> filtered = new java.util.ArrayList<>();
@@ -735,12 +738,110 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
+    // ---- pending friend requests / channel invitations ----
+
+    /**
+     * Invitations sit above the chats: a friend request or a channel invitation
+     * shows up here with Accept and a red Decline link.
+     */
+    private void renderInvites() {
+        android.widget.LinearLayout host = findViewById(R.id.invitesHost);
+        if (host == null) return;
+        java.util.List<com.haligali.messenger.util.ChannelInviteStore.Invite> invites =
+                com.haligali.messenger.util.ChannelInviteStore.list(this);
+        java.util.List<String> requests = com.haligali.messenger.util.FriendsStore.incoming(this);
+        StringBuilder sig = new StringBuilder();
+        for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites) sig.append(inv.room).append('|');
+        sig.append('#');
+        for (String jid : requests) sig.append(jid).append('|');
+        String signature = sig.toString();
+        boolean empty = invites.isEmpty() && requests.isEmpty();
+        if (signature.equals(renderedInvites)) {
+            host.setVisibility(empty ? View.GONE : View.VISIBLE);
+            return;
+        }
+        renderedInvites = signature;
+        host.removeAllViews();
+        for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites) {
+            host.addView(channelInviteCard(inv));
+        }
+        for (String jid : requests) host.addView(friendRequestCard(jid));
+        host.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    private View channelInviteCard(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
+        View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
+        String channelName = inv.name != null && !inv.name.isEmpty()
+                ? inv.name : XmppManager.displayName(inv.room);
+        ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_channel_title);
+        ((TextView) card.findViewById(R.id.invSubtitle))
+                .setText(getString(R.string.invite_channel_subtitle, channelName));
+        ((TextView) card.findViewById(R.id.invAvatar))
+                .setText(channelName.isEmpty() ? "?"
+                        : channelName.substring(0, 1).toUpperCase(Locale.getDefault()));
+        card.findViewById(R.id.invAccept).setOnClickListener(v -> acceptChannelInvite(inv));
+        card.findViewById(R.id.invDecline).setOnClickListener(v -> {
+            XmppManager.get(this).declineChannelInvite(inv.room);
+            Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+        return card;
+    }
+
+    private void acceptChannelInvite(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
+        new Thread(() -> {
+            boolean joined = false;
+            try {
+                joined = XmppManager.get(this).acceptChannelInvite(inv.room);
+            } catch (Throwable t) {
+                android.util.Log.e("HG", "acceptChannelInvite", t);
+            }
+            final boolean ok = joined;
+            ui.post(() -> {
+                if (!ok) {
+                    Toast.makeText(this, R.string.invite_accept_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                SuccessCheckView.show(this);
+                Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
+                refresh();
+            });
+        }, "accept-channel-invite").start();
+    }
+
+    private View friendRequestCard(final String jid) {
+        View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
+        String name = XmppManager.displayName(jid);
+        ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_friend_title);
+        ((TextView) card.findViewById(R.id.invSubtitle))
+                .setText(getString(R.string.invite_friend_subtitle, name));
+        ((TextView) card.findViewById(R.id.invAvatar))
+                .setText(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.getDefault()));
+        card.findViewById(R.id.invAccept).setOnClickListener(v -> {
+            boolean ok = XmppManager.get(this).acceptFriend(jid);
+            if (ok) {
+                SuccessCheckView.show(this);
+                Toast.makeText(this, R.string.friend_accepted, Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, R.string.invite_accept_failed, Toast.LENGTH_SHORT).show();
+            }
+            refresh();
+        });
+        card.findViewById(R.id.invDecline).setOnClickListener(v -> {
+            XmppManager.get(this).declineFriend(jid);
+            Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+        return card;
+    }
+
     // ---- XmppListener ----
     @Override public void onConnected(String ownBareJid) { ui.post(() -> { if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(ownBareJid))); }); }
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
     @Override public void onError(String message) { ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show()); }
+    @Override public void onSocialChanged() { ui.post(this::refresh); }
 
     private String formatListTime(long ts) {
         if (ts <= 0) return "";

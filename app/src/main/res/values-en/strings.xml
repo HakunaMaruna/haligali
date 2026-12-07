@@ -101,4 +101,15 @@
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
+    <string name="invite_channel_title">Channel invitation</string>
+    <string name="invite_channel_subtitle">You were invited to «%1$s»</string>
+    <string name="invite_friend_title">Friend request</string>
+    <string name="invite_friend_subtitle">%1$s wants to add you as a friend</string>
+    <string name="invite_accept">Accept</string>
+    <string name="invite_decline">Decline</string>
+    <string name="invite_declined">Invitation declined</string>
+    <string name="invite_accept_failed">Could not accept the invitation</string>
+    <string name="channel_joined">You joined the channel</string>
+    <string name="friend_accepted">You are friends now</string>
+    <string name="friend_request_pending">Request sent</string>
 </resources>

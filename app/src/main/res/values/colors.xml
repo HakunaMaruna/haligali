@@ -30,6 +30,7 @@
 
     <!-- Semantic accents -->
     <color name="hg_accent">#18C7A6</color>
+    <color name="hg_success">#2ECC71</color>
     <color name="hg_shop">#FF9F43</color>
     <color name="hg_shop_container">#FFF1E0</color>
     <color name="hg_danger">#FF4757</color>

@@ -44,6 +44,9 @@ public class XmppManager {
         void onMessage(Msg msg);
         void onKeyUpdate(String peer);
         void onError(String message);
+
+        /** A friend request or channel invitation was added, accepted or declined. */
+        default void onSocialChanged() {}
     }
 
     private static XmppManager instance;
@@ -118,6 +121,7 @@ public class XmppManager {
     private void emitMessage(Msg m) { for (XmppListener l : listeners) safe(() -> l.onMessage(m)); }
     private void emitKeyUpdate(String p) { for (XmppListener l : listeners) safe(() -> l.onKeyUpdate(p)); }
     private void emitError(String m) { for (XmppListener l : listeners) safe(() -> l.onError(m)); }
+    private void emitSocialChanged() { for (XmppListener l : listeners) safe(l::onSocialChanged); }
 
     private interface Run { void run(); }
     private void safe(Run r) { try { r.run(); } catch (Throwable ignored) {} }
@@ -383,6 +387,33 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
         }
         return out;
+    }
+
+    /** Join a channel the user was invited to and put it into the chat list. */
+    public boolean acceptChannelInvite(String roomJid) {
+        if (roomJid == null || roomJid.trim().isEmpty()) return false;
+        ChatStore.init(ctx);
+        String room = roomJid.trim();
+        joinChannel(room);
+        boolean joined = false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
+            joined = muc != null && muc.isJoined();
+        } catch (Throwable ignored) {}
+        if (!joined) return false;
+        ChatStore.ensureThread(room, XmppManager.displayName(room),
+                com.haligali.messenger.model.ChatType.CHANNEL);
+        ChatStore.setType(room, com.haligali.messenger.model.ChatType.CHANNEL);
+        com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
+        emitSocialChanged();
+        return true;
+    }
+
+    /** Forget an invitation without joining the channel. */
+    public void declineChannelInvite(String roomJid) {
+        if (roomJid == null) return;
+        com.haligali.messenger.util.ChannelInviteStore.remove(ctx, roomJid.trim());
+        emitSocialChanged();
     }
 
     /** Leave a MUC room and forget its cached chat object. */
@@ -1149,8 +1180,8 @@ public class XmppManager {
 
     /**
      * Send a friend request: an XMPP presence subscription to the bare JID.
-     * The other side auto-accepts (see the presence listener), so both apps
-     * end up subscribed without needing a roster UI.
+     * It stays pending until the other side answers it (see the presence
+     * listener and acceptFriend); only then does the contact become a friend.
      */
     public void requestFriend(String jid) {
         try {
@@ -1167,12 +1198,69 @@ public class XmppManager {
                     .to(to)
                     .build();
             c.sendStanza(sub);
-            com.haligali.messenger.util.FriendsStore.add(ctx, to.toString());
+            // Both sides may have asked at the same time: that already is a friendship.
+            if (com.haligali.messenger.util.FriendsStore.hasIncoming(ctx, to.toString())) {
+                acceptFriend(to.toString());
+                return;
+            }
+            // Pending until the other side approves; see acceptFriend/presence listener.
+            com.haligali.messenger.util.FriendsStore.addOutgoing(ctx, to.toString());
             com.haligali.messenger.util.DiagLog.i("FRIEND", "request sent to " + to);
+            emitSocialChanged();
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("FRIEND", "request failed: " + t);
             emitError("Не удалось отправить заявку: " + describe(t));
         }
+    }
+
+    /**
+     * Accept an incoming friend request: approve presence both ways, remember the
+     * contact and drop the pending entry. Safe to call when there was no request.
+     */
+    public boolean acceptFriend(String jid) {
+        String normalized = normalizeJid(jid);
+        if (normalized == null || normalized.isEmpty()) return false;
+        org.jxmpp.jid.Jid to;
+        try {
+            to = JidCreate.bareFrom(normalized);
+        } catch (Throwable t) {
+            return false;
+        }
+        sendPresenceSafely(conn, to, org.jivesoftware.smack.packet.Presence.Type.subscribed);
+        sendPresenceSafely(conn, to, org.jivesoftware.smack.packet.Presence.Type.subscribe);
+        com.haligali.messenger.util.FriendsStore.add(ctx, to.toString());
+        com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, to.toString());
+        com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, to.toString());
+        com.haligali.messenger.util.DiagLog.i("FRIEND", "accepted request from " + to);
+        emitSocialChanged();
+        return true;
+    }
+
+    /** Decline an incoming friend request; the sender is simply told "no". */
+    public boolean declineFriend(String jid) {
+        String normalized = normalizeJid(jid);
+        if (normalized == null || normalized.isEmpty()) return false;
+        org.jxmpp.jid.Jid to;
+        try {
+            to = JidCreate.bareFrom(normalized);
+        } catch (Throwable t) {
+            return false;
+        }
+        sendPresenceSafely(conn, to, org.jivesoftware.smack.packet.Presence.Type.unsubscribed);
+        com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, to.toString());
+        emitSocialChanged();
+        return true;
+    }
+
+    private void sendPresenceSafely(AbstractXMPPConnection c, org.jxmpp.jid.Jid to,
+                                    org.jivesoftware.smack.packet.Presence.Type type) {
+        try {
+            if (c == null || to == null || !c.isConnected() || !c.isAuthenticated()) return;
+            c.sendStanza(org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
+                    .ofType(type)
+                    .to(to)
+                    .build());
+        } catch (Throwable ignored) {}
     }
 
     // ---------------- messaging ----------------
@@ -1200,28 +1288,35 @@ public class XmppManager {
                     status = com.haligali.messenger.data.ChatStore.STATUS_ONLINE;
                 }
             } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribe) {
-                // Somebody wants to be friends: accept and subscribe back.
-                try {
-                    AbstractXMPPConnection c = conn;
-                    if (c != null && c.isConnected() && c.isAuthenticated()) {
-                        Presence ok = org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
-                                .ofType(org.jivesoftware.smack.packet.Presence.Type.subscribed)
-                                .to(p.getFrom())
-                                .build();
-                        c.sendStanza(ok);
-                        Presence back = org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
-                                .ofType(org.jivesoftware.smack.packet.Presence.Type.subscribe)
-                                .to(p.getFrom())
-                                .build();
-                        c.sendStanza(back);
-                    }
+                // A friend request (or the reciprocal subscribe that follows an
+                // approval). Nothing is accepted silently: the user answers it in
+                // the chat list, which then calls acceptFriend/declineFriend.
+                boolean alreadyFriends = com.haligali.messenger.util.FriendsStore.isFriend(ctx, fromBare);
+                boolean iAsked = com.haligali.messenger.util.FriendsStore.hasOutgoing(ctx, fromBare);
+                if (alreadyFriends || iAsked) {
+                    sendPresenceSafely(conn, p.getFrom(),
+                            org.jivesoftware.smack.packet.Presence.Type.subscribed);
                     com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
-                    com.haligali.messenger.util.DiagLog.i("FRIEND", "accepted request from " + fromBare);
-                } catch (Throwable ignored) {}
+                    com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
+                    com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, fromBare);
+                    com.haligali.messenger.util.DiagLog.i("FRIEND", "mutual subscription with " + fromBare);
+                } else {
+                    com.haligali.messenger.util.FriendsStore.addIncoming(ctx, fromBare);
+                    com.haligali.messenger.util.DiagLog.i("FRIEND", "request received from " + fromBare);
+                }
+                emitSocialChanged();
                 return;
             } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribed) {
+                // The other side approved the request we sent.
                 com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
-                return; // subscribe/unsubscribe/etc
+                com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
+                emitSocialChanged();
+                return;
+            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.unsubscribed) {
+                // The other side declined our request (or revoked the subscription).
+                com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
+                emitSocialChanged();
+                return;
             } else {
                 return; // subscribe/unsubscribe/etc
             }
@@ -1229,11 +1324,43 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     };
 
+    /** Fired for every MUC invitation (XEP-0045); stored so the invitee can answer it. */
+    private final org.jivesoftware.smackx.muc.InvitationListener invitationListener =
+            new org.jivesoftware.smackx.muc.InvitationListener() {
+                @Override public void invitationReceived(
+                        org.jivesoftware.smack.XMPPConnection connection,
+                        org.jivesoftware.smackx.muc.MultiUserChat room,
+                        org.jxmpp.jid.EntityJid inviter,
+                        String reason, String password,
+                        org.jivesoftware.smack.packet.Message message,
+                        org.jivesoftware.smackx.muc.packet.MUCUser.Invite invitation) {
+                    try {
+                        if (room == null || room.getRoom() == null) return;
+                        String roomJid = room.getRoom().toString();
+                        String from = inviter == null ? "" : inviter.asBareJid().toString();
+                        com.haligali.messenger.util.ChannelInviteStore.add(
+                                ctx, roomJid, from, XmppManager.displayName(roomJid));
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "invitation from " + from + " to " + roomJid);
+                        emitSocialChanged();
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "invitation failed: " + t);
+                    }
+                }
+            };
+
     private void attachMessageListener(AbstractXMPPConnection connection) {
         try { connection.removeAsyncStanzaListener(messageListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
         try { connection.removeAsyncStanzaListener(presenceListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(presenceListener, StanzaTypeFilter.PRESENCE);
+        // Channel invitations arrive as messages carrying a MUC user extension.
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(connection)
+                    .addInvitationListener(invitationListener);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "invitation listener: " + t);
+        }
     }
 
     private void ensureConnectedBlocking() {

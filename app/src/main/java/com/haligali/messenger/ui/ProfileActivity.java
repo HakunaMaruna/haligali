@@ -73,13 +73,30 @@ public class ProfileActivity extends AppCompatActivity {
         String finalTitle = title;
         View addFriend = findViewById(R.id.addFriend);
         if (addFriend != null) {
-            if (self || com.haligali.messenger.util.FriendsStore.isFriend(this, jid)) {
+            boolean friend = !self && com.haligali.messenger.util.FriendsStore.isFriend(this, jid);
+            boolean requested = !self && com.haligali.messenger.util.FriendsStore.hasOutgoing(this, jid);
+            if (self || friend) {
                 addFriend.setVisibility(View.GONE);
+            } else if (requested) {
+                // Already asked: keep the state visible instead of offering a duplicate.
+                addFriend.setVisibility(View.VISIBLE);
+                addFriend.setEnabled(false);
+                ((TextView) addFriend).setText(R.string.friend_request_pending);
             } else {
                 addFriend.setVisibility(View.VISIBLE);
+                addFriend.setEnabled(true);
+                ((TextView) addFriend).setText(R.string.add_friend);
                 addFriend.setOnClickListener(v -> {
+                    v.setEnabled(false);
+                    if (com.haligali.messenger.util.FriendsStore.hasIncoming(this, finalJid)) {
+                        // The other side already asked: adding back accepts the request.
+                        XmppManager.get(this).acceptFriend(finalJid);
+                        ((TextView) v).setText(R.string.friend_accepted);
+                        android.widget.Toast.makeText(this, R.string.friend_accepted, android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     XmppManager.get(this).requestFriend(finalJid);
-                    v.setVisibility(View.GONE);
+                    ((TextView) v).setText(R.string.friend_request_pending);
                     android.widget.Toast.makeText(this, R.string.friend_request_sent, android.widget.Toast.LENGTH_SHORT).show();
                 });
             }
