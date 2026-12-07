@@ -11,8 +11,10 @@ jobs:
         with:
           ref: feature/channels
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Apply patch
+      - name: Apply patches
         run: |
+          patch -p1 < mucfix.patch
+          rm mucfix.patch
           patch -p1 < ui.patch
           rm ui.patch
       - name: Commit
@@ -20,5 +22,5 @@ jobs:
           git config user.email ci@haligali.local
           git config user.name ci
           git add -A
-          git commit -m "feat(channels): stage 2 - channel creation UI"
+          git commit -m "feat(channels): stage 2 - MUC fixes + channel creation UI"
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:feature/channels
