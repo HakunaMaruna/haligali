@@ -22,8 +22,11 @@ import java.util.Set;
  * </ul>
  */
 public final class HistoryDedupe {
-    /** Messages with identical text closer than this are treated as one. */
-    public static final long TEXT_WINDOW_MS = 10 * 60 * 1000L;
+    /**
+     * Only collapse true duplicates that lost their stanza id. Real repeated messages
+     * (same text, different sends) must survive.
+     */
+    public static final long TEXT_WINDOW_MS = 90 * 1000L;
 
     private HistoryDedupe() {}
 
@@ -35,11 +38,14 @@ public final class HistoryDedupe {
         Map<String, List<Long>> textTimes = new HashMap<>();
         for (Msg m : sorted) {
             boolean dup = false;
-            if (m.id != null && !m.id.isEmpty() && !ids.add(m.id)) dup = true;
+            boolean hasId = m.id != null && !m.id.isEmpty();
+            if (hasId && !ids.add(m.id)) dup = true;
             if (!dup && m.mediaUrl != null && !m.mediaUrl.isEmpty()) {
                 if (!mediaKeys.add(directionKey(m) + m.mediaUrl)) dup = true;
             }
-            if (!dup && m.text != null && !m.text.isEmpty()) {
+            // Text fallback is ONLY for messages without stable stanza IDs.
+            // Messages with different IDs are distinct even if text repeats.
+            if (!dup && !hasId && m.text != null && !m.text.isEmpty()) {
                 String key = directionKey(m) + m.text;
                 List<Long> times = textTimes.get(key);
                 if (times == null) {

@@ -162,8 +162,8 @@ public final class ChatStore {
             // Media duplicates are caught by stanza id above or by the URL below.
             boolean mediaMessage = m.hasMedia() || e.hasMedia();
             // MAM archive stamp and live receive stamp can differ (clock skew / delayed sync).
-            // Same text+direction from MAM/live is almost certainly the same message.
-            if (!mediaMessage && sameText && !differentReply && dt < 24 * 60 * 60 * 1000L) {
+            // Keep the window tight so real repeated messages ("ok", "да", etc.) are not dropped.
+            if (!mediaMessage && sameText && !differentReply && dt < 5 * 60 * 1000L) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                         + " outgoing=" + m.outgoing + " dt=" + dt);
                 // Keep the richer/non-archived copy's metadata.
