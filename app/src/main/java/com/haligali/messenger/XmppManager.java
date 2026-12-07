@@ -3,6 +3,8 @@ package com.haligali.messenger;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.Crypto;
 
@@ -65,6 +67,8 @@ public class XmppManager {
     private final CopyOnWriteArrayList<XmppListener> listeners = new CopyOnWriteArrayList<>();
 
     private AbstractXMPPConnection conn;
+    private final java.util.concurrent.ConcurrentHashMap<String, org.jivesoftware.smackx.muc.MultiUserChat> mucRooms =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private Crypto crypto = new Crypto();
     private SharedPreferences prefs;      // account
     private SharedPreferences keyPrefs;   // contact keys + own key
@@ -186,6 +190,107 @@ public class XmppManager {
         if (pubB64.equals(old)) return false;
         keyPrefs.edit().putString("key:" + bareJid, pubB64).apply();
         return true;
+    }
+
+    // ---- MUC channels (XEP-0045) ----
+    private org.jivesoftware.smackx.muc.MultiUserChat mucFor(String roomJid) {
+        org.jivesoftware.smackx.muc.MultiUserChat muc = mucRooms.get(roomJid);
+        if (muc == null && conn != null) {
+            try {
+                org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
+                        org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
+                muc = mgr.getMultiUserChat(org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid));
+                mucRooms.put(roomJid, muc);
+            } catch (Throwable ignored) {}
+        }
+        return muc;
+    }
+
+    public void joinChannel(String roomJid) {
+        if (conn == null || roomJid == null) return;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return;
+            if (!muc.isJoined()) muc.join(username);
+            muc.addMessageListener(msg -> {
+                try {
+                    if (msg == null || msg.getBody() == null) return;
+                    com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
+                    m.peer = roomJid;
+                    m.outgoing = false;
+                    m.text = msg.getBody();
+                    m.timestamp = System.currentTimeMillis();
+                    m.id = msg.getStanzaId();
+                    m.archived = false;
+                    ChatStore.addMessage(m);
+                    emitMessage(m);
+                } catch (Throwable ignored) {}
+            });
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "join failed " + roomJid + ": " + t);
+        }
+    }
+
+    public void joinChannels() {
+        ChatStore.init(ctx);
+        for (String peer : ChatStore.channelPeers()) {
+            try { joinChannel(peer); } catch (Throwable ignored) {}
+        }
+    }
+
+    public String createChannel(String name) {
+        if (conn == null || name == null || name.trim().isEmpty()) return null;
+        ChatStore.init(ctx);
+        try {
+            String slug = name.toLowerCase().replaceAll("[^a-z0-9]", "");
+            if (slug.isEmpty()) slug = "ch" + System.currentTimeMillis();
+            String roomJid = slug + "@conference." + domain;
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return null;
+            if (!muc.isJoined()) muc.create(username);
+            try {
+                org.jivesoftware.smackx.xdata.Form form = muc.getConfigurationForm();
+                org.jivesoftware.smackx.xdata.Form submit = form.createAnswerForm();
+                try { submit.setAnswer("muc#roomconfig_roomname", name); } catch (Throwable ignored) {}
+                try { submit.setAnswer("muc#roomconfig_roomdesc", ""); } catch (Throwable ignored) {}
+                try { submit.setAnswer("muc#roomconfig_persistentroom", true); } catch (Throwable ignored) {}
+                try { submit.setAnswer("muc#roomconfig_moderatedroom", true); } catch (Throwable ignored) {}
+                try { submit.setAnswer("muc#roomconfig_publicroom", true); } catch (Throwable ignored) {}
+                muc.sendConfigurationForm(submit);
+            } catch (Throwable ignored) {}
+            mucRooms.put(roomJid, muc);
+            joinChannel(roomJid);
+            ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
+            ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+            return roomJid;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "create failed: " + t);
+            return null;
+        }
+    }
+
+    public boolean sendChannelMessage(String roomJid, String text) {
+        if (conn == null || roomJid == null || text == null) return false;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            muc.sendMessage(text);
+            com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
+            m.peer = roomJid;
+            m.outgoing = true;
+            m.text = text;
+            m.timestamp = System.currentTimeMillis();
+            m.status = 1;
+            ChatStore.addMessage(m);
+            emitMessage(m);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "send failed " + roomJid + ": " + t);
+            return false;
+        }
     }
 
     public String ownBareJid() {
@@ -381,6 +486,7 @@ public class XmppManager {
                 publishAvatar();
                 refreshContactAvatars();
                 try { syncMam(c); } catch (Throwable ignored) {}
+                try { joinChannels(); } catch (Throwable ignored) {}
                 try { resendFailedTextMessages(); } catch (Throwable ignored) {}
             }
         }
@@ -1005,6 +1111,10 @@ public class XmppManager {
     }
 
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview) {
+        ChatStore.init(ctx);
+        if (ChatStore.isChannel(toBareJid)) {
+            return sendChannelMessage(toBareJid, text);
+        }
         try {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {

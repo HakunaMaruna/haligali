@@ -515,6 +515,20 @@ public final class ChatStore {
         types.put(peer, type); upsertConversationFor(peer); notifyChanged();
     }
 
+    public static synchronized boolean isChannel(String peer) {
+        if (peer == null) return false;
+        com.haligali.messenger.model.ChatType t = types.get(peer);
+        return t == com.haligali.messenger.model.ChatType.CHANNEL;
+    }
+
+    public static synchronized java.util.List<String> channelPeers() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, com.haligali.messenger.model.ChatType> e : types.entrySet()) {
+            if (e.getValue() == com.haligali.messenger.model.ChatType.CHANNEL) out.add(e.getKey());
+        }
+        return out;
+    }
+
     // ---- edit/delete/status (Stage 1 groundwork) ----
     public static synchronized void updateMessageStatus(String peer, String msgId, int status) {
         List<Msg> list = threads.get(peer);
