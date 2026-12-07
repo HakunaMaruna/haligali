@@ -1,11 +1,77 @@
 (function(){
   const modal = document.getElementById('modal');
-  const open = () => { modal.hidden = false; };
-  const close = () => { modal.hidden = true; };
-  const btn = document.getElementById('createChannel');
-  if (btn) btn.addEventListener('click', open);
+  const open = () => { if (modal) modal.hidden = false; };
+  const close = () => { if (modal) modal.hidden = true; };
+  const btn = document.getElementById('createChannel'); if (btn) btn.addEventListener('click', open);
   const closeBtn = document.getElementById('closeModal'); if (closeBtn) closeBtn.addEventListener('click', close);
   const cancel = document.getElementById('cancelModal'); if (cancel) cancel.addEventListener('click', close);
   modal?.addEventListener('click', (e) => { if (e.target === modal) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+
+  const $content = document.querySelector('.content');
+  const esc = (s) => String(s ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+  const fmtBytes = (b) => { b=Number(b||0); if(b>=1073741824)return (b/1073741824).toFixed(1)+' ГБ'; if(b>=1048576)return (b/1048576).toFixed(1)+' МБ'; if(b>=1024)return (b/1024).toFixed(0)+' КБ'; return b+' Б'; };
+  const fmtUptime = (s) => { s=Number(s||0); const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return (d?d+'д ':'')+(h?h+'ч ':'')+m+'м'; };
+  const pill = (s,kind='') => `<span class="pill ${kind}">${esc(s)}</span>`;
+
+  function spark(data, valueKey, color='#7c5cff'){
+    const vals=(data||[]).map(x=>Number(x[valueKey]||0)); if(!vals.length) return '';
+    const max=Math.max(1,...vals); const min=Math.min(0,...vals); const w=240,h=48; 
+    const pts=vals.map((v,i)=>{ const x=vals.length===1?0:i*w/(vals.length-1); const y=h-((v-min)/(max-min||1))*(h-4)-2; return x.toFixed(1)+','+y.toFixed(1); }).join(' ');
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="48" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="2.5" points="${pts}"/></svg>`;
+  }
+
+  function donut(percent,color='#7c5cff'){
+    percent=Math.max(0,Math.min(100,Number(percent||0))); const r=36,c=2*Math.PI*r, dash=c*percent/100;
+    return `<svg viewBox="0 0 96 96" width="96" height="96"><circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="10"/><circle cx="48" cy="48" r="${r}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${dash} ${c-dash}" transform="rotate(-90 48 48)"/><text x="48" y="53" text-anchor="middle" fill="var(--fg)" font-size="18">${percent.toFixed(0)}%</text></svg>`;
+  }
+
+  function card(title,kpi,sub,extra=''){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div>${extra}</div>`; }
+
+  async function renderDashboard(){
+    if(!$content) return;
+    let d=null,h=[];
+    try { d=await (await fetch('/api/dashboard')).json(); h=await (await fetch('/api/dashboard/history')).json(); } catch(e){}
+    if(!d || d.error){
+      $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд ejabberd</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
+    }
+    const sys=d.system||{}; const mem=sys.memory||{}; const disk=sys.disk||{}; const cpu=sys.cpu||{}; const xmpp=d.xmpp||{};
+    const cards=d.cards||{}; 
+    const users=d.users||[]; const onlineSet=new Set((d.onlineSessions||[]).map(j=>j.split('/')[0]));
+    const channels=d.channels||[];
+    const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${title}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${value}</div><div class="sub">${sub||''}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Дашборд ejabberd</h1><p>Live ejabberd + XMPP + серверные метрики.</p></div><div class="rowActions"><button class="btn" id="refresh">Обновить</button><button class="btn btnPrimary">+ Канал</button></div></div>
+      <div class="cards">
+        ${card('Пользователи',cards.users||0,'registered')}
+        ${card('Активные сессии',cards.online||0,'online')}
+        ${card('Каналы / MUC',cards.muc||0,'online rooms')}
+        ${card('Сообщения',cards.messages||0,'MAM + offline')}
+      </div>
+      <div class="cards">
+        ${serverMetric('CPU',(cpu.percent||0)+'%',(cpu.load||[])[0]?.toFixed?.(2)+' load',cpu.percent,'#7c5cff','cpu')}
+        ${serverMetric('Память',fmtBytes(mem.used),fmtBytes(mem.total)+' total',mem.percent,'#4ad8ff','memoryPercent')}
+        ${serverMetric('Диск',fmtBytes(disk.used),fmtBytes(disk.total)+' total',disk.percent,'#ffb454','diskPercent')}
+        ${serverMetric('Uptime',fmtUptime(sys.uptimeSeconds),'server',Math.min(100,(sys.uptimeSeconds||0)/86400),'#8ff0b4','uptimeSeconds')}
+      </div>
+      <div class="cards">
+        ${card('Load 1 / 5 / 15',[(cpu.load||[])[0],(cpu.load||[])[1],(cpu.load||[])[2]].map(x=>Number(x||0).toFixed(2)).join(' / '),'CPU load') + ''}
+      </div>
+      <div class="grid2">
+        <div class="panel"><div class="panelHead"><h2>Метрики CPU / Memory / Disk</h2></div><div class="card">${spark(h,'cpu','#7c5cff')}${spark(h,'memoryPercent','#4ad8ff')}${spark(h,'diskPercent','#ffb454')}</div></div>
+        <div class="panel"><div class="panelHead"><h2>XMPP</h2></div><div class="card">MAM ${xmpp.mamCount||0} · Offline ${xmpp.offline||0} · Occupants ${xmpp.mucOccupants||0}${spark(h,'mamCount','#d4b7ff')}</div></div>
+      </div>
+      <div class="panel"><div class="panelHead"><h2>Каналы и MUC-комнаты</h2>${pill(channels.length+' total','pillPurple')}</div><div class="tableWrap"><table>
+        <thead><tr><th>Канал</th><th>JID</th><th class="right">Occupants</th></tr></thead><tbody>
+        ${channels.length?channels.map(r=>`<tr><td><div class="userCell"><span class="pill pillPurple">C</span>${esc(r.name)}</div></td><td class="mono muted">${esc(r.jid)}</td><td class="right">${esc(r.occupants ?? '—')}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">Нет онлайн-комнат</td></tr>'}
+      </tbody></table></div></div>
+      <div class="panel"><div class="panelHead"><h2>Пользователи</h2>${pill(users.length+' registered','pillBlue')}</div><div class="tableWrap"><table>
+        <thead><tr><th>Пользователь</th><th>JID</th><th>Presence</th></tr></thead><tbody>
+        ${users.length?users.map(u=>{const bare=(u.jid||'').split('/')[0]; return `<tr><td><div class="userCell"><div class="avatar">${esc((u.jid||'?').slice(0,1).toUpperCase())}</div><strong>${esc((u.jid||'').split('@')[0])}</strong></div></td><td class="mono muted">${esc(u.jid)}</td><td>${(u.online||onlineSet.has(bare))?pill('online','pillGreen'):pill('offline')}</td></tr>`;}).join(''):'<tr><td colspan="3" class="empty">Нет пользователей</td></tr>'}
+      </tbody></table></div></div>`;
+    document.getElementById('refresh')?.addEventListener('click', renderDashboard);
+  }
+
+  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); if(a.dataset.page==='dashboard') renderDashboard();}));
+  renderDashboard(); setInterval(renderDashboard, 5000);
 })();

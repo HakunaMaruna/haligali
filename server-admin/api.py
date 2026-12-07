@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""HaliGali ejabberd admin dashboard API. Run on server; admin-only."""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+import urllib.parse
+from collections import deque
+
+DOMAIN = os.environ.get("EJABBERD_DOMAIN", "localhost")
+MUC_SERVICE = os.environ.get("EJABBERD_MUC", "conference." + DOMAIN)
+CONTAINER = os.environ.get("EJABBERD_CONTAINER", "haligali-ejabberd")
+PORT = int(os.environ.get("PORT", "8787"))
+HOST = os.environ.get("HOST", "127.0.0.1")
+
+_history = deque(maxlen=120)
+_prev_cpu = None
+_lock = threading.Lock()
+
+def run(cmd, timeout=8):
+    try:
+        p = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, check=False)
+        return (p.stdout or "").strip(), (p.stderr or "").strip(), p.returncode
+    except Exception as e:
+        return "", str(e), 1
+
+def ej(args, timeout=8):
+    out, err, code = run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
+    return out if code == 0 else ""
+
+def lines(s):
+    return [x.strip() for x in (s or "").splitlines() if x.strip() and not x.startswith("Unhandled exception")]
+
+def read_cpu():
+    try:
+        with open("/proc/stat") as f: first = f.readline().split()
+        vals = [int(x) for x in first[1:]]
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+        total = sum(vals)
+        return total, idle
+    except Exception:
+        return 0, 0
+
+def cpu_percent():
+    global _prev_cpu
+    total, idle = read_cpu()
+    if total <= 0: return 0.0
+    if _prev_cpu is None:
+        _prev_cpu = (total, idle); return 0.0
+    pt, pi = _prev_cpu; _prev_cpu = (total, idle)
+    dt = total - pt; di = idle - pi
+    if dt <= 0: return 0.0
+    return round(max(0.0, min(100.0, (1.0 - di / dt) * 100.0)), 1)
+
+def mem():
+    info = {}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, rest = line.split(":", 1)
+                info[k] = int(rest.strip().split()[0]) * 1024
+    except Exception: pass
+    total = info.get("MemTotal", 0); avail = info.get("MemAvailable", info.get("MemFree", 0))
+    used = max(0, total - avail)
+    return {"total": total, "used": used, "free": avail, "percent": round(used / total * 100, 1) if total else 0}
+
+def disk():
+    try: u = shutil.disk_usage("/")
+    except Exception: return {"total":0,"used":0,"free":0,"percent":0}
+    return {"total": u.total, "used": u.used, "free": u.free, "percent": round(u.used / u.total * 100, 1) if u.total else 0}
+
+def uptime():
+    try:
+        with open("/proc/uptime") as f: sec = float(f.read().split()[0])
+    except Exception: sec = 0
+    return int(sec)
+
+def loadavg():
+    try: return list(os.getloadavg())
+    except Exception: return [0,0,0]
+
+def connected_users():
+    users = lines(ej(["connected_users"]))
+    return users
+
+def registered_users():
+    users = lines(ej(["registered_users", DOMAIN]))
+    return [u if "@" in u else u + "@" + DOMAIN for u in users]
+
+def connected_count():
+    s = ej(["connected_users_number"]); 
+    try: return int(lines(s)[-1])
+    except Exception: return len(connected_users())
+
+def rooms():
+    raw = ej(["muc_online_rooms", MUC_SERVICE])
+    out = []
+    for r in lines(raw):
+        jid = r.split("\t")[0].strip()
+        occupants = None
+        # count only if server command succeeds
+        cnt = ej(["get_room_occupants_number", jid.split("@")[0], MUC_SERVICE]) or ej(["get_room_occupants_number", jid, MUC_SERVICE])
+        try: occupants = int(lines(cnt)[-1])
+        except Exception: occupants = None
+        out.append({"jid": jid, "name": jid.split("@")[0], "occupants": occupants})
+    return out
+
+def mam_count():
+    total = 0
+    for u in registered_users():
+        user, host = u.split("@",1) if "@" in u else (u, DOMAIN)
+        s = ej(["get_mam_count", user, host])
+        try: total += int(lines(s)[-1])
+        except Exception: pass
+    return total
+
+def offline_count():
+    total = 0
+    for u in registered_users():
+        user, host = u.split("@",1) if "@" in u else (u, DOMAIN)
+        s = ej(["get_offline_count", user, host])
+        try: total += int(lines(s)[-1])
+        except Exception: pass
+    return total
+
+def snapshot():
+    online = connected_users(); registered = registered_users(); muc = rooms()
+    cpu = cpu_percent(); m = mem(); d = disk(); l = loadavg(); up = uptime()
+    metrics = {
+        "cpu": cpu, "memoryPercent": m["percent"], "diskPercent": d["percent"],
+        "load1": round(l[0],2), "load5": round(l[1],2), "load15": round(l[2],2),
+        "uptimeSeconds": up, "users": len(registered), "online": len(online),
+        "muc": len(muc), "mamCount": mam_count(), "offline": offline_count(),
+    }
+    sample = {"time": int(time.time() * 1000), **metrics}
+    with _lock: _history.append(sample)
+    return {
+        "server": {"domain": DOMAIN, "muc": MUC_SERVICE, "online": len(online) > 0},
+        "cards": {"users": len(registered), "online": len(online), "muc": len(muc), "messages": sample["mamCount"] + sample["offline"]},
+        "system": {"cpu": {"percent": cpu, "load": l}, "memory": m, "disk": d, "uptimeSeconds": up},
+        "xmpp": {"mamCount": sample["mamCount"], "offline": sample["offline"], "mucOccupants": sum(x.get("occupants") or 0 for x in muc)},
+        "channels": muc,
+        "users": [{"jid": u, "online": u.split("/")[0] in [x.split("/")[0] for x in online]} for u in registered],
+        "onlineSessions": online,
+    }
+
+def history():
+    with _lock: return list(_history)
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args): pass
+    def send_json(self, obj, status=200):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
+        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        try:
+            if path == "/api/dashboard": self.send_json(snapshot())
+            elif path == "/api/dashboard/history": self.send_json(history())
+            elif path == "/api/users": self.send_json(snapshot().get("users",[]))
+            elif path == "/api/rooms": self.send_json(rooms())
+            elif path == "/api/health": self.send_json({"ok": True})
+            else: self.send_json({"error":"not_found","path":path},404)
+        except Exception as e: self.send_json({"error": str(e)},500)
+
+if __name__ == "__main__":
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
