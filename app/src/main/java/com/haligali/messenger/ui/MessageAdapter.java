@@ -188,8 +188,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         return true;
                     }
                     @Override public void onLongPress(android.view.MotionEvent e) {
-                        android.view.View.OnLongClickListener l = h.bubble.getOnLongClickListener();
-                        if (l != null) l.onLongClick(h.bubble);
+                        // Same action a long press on the bubble performs.
+                        Msg msg = h.currentMsg;
+                        if (msg == null || actionListener == null) return;
+                        com.haligali.messenger.util.UiHaptics.longPress(h.bubble);
+                        if (selectionMode) { toggleSelection(msg); return; }
+                        pulseId = msg.id;
+                        int ap = h.getBindingAdapterPosition();
+                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+                        else actionListener.onMessageAction(msg);
                     }
                 });
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
