@@ -1,31 +1,24 @@
 diff --git a/app/src/main/java/com/haligali/messenger/data/ChatStore.java b/app/src/main/java/com/haligali/messenger/data/ChatStore.java
-index 020cfdb..7c4f3d1 100644
+index 020cfdb..1f5ffd7 100644
 --- a/app/src/main/java/com/haligali/messenger/data/ChatStore.java
 +++ b/app/src/main/java/com/haligali/messenger/data/ChatStore.java
-@@ -268,6 +268,9 @@ public final class ChatStore {
-         ownLocal = local == null ? null : local.toLowerCase();
-         // Purge any accidental "chat with myself" thread left from older builds.
-         if (ownLocal != null && !ownLocal.isEmpty()) {
-+            // MUC channels share the localpart with the user but must not
-+            // be purged as accidental self-chat threads.
+@@ -271,6 +271,9 @@ public final class ChatStore {
              java.util.ArrayList<String> toRemove = new java.util.ArrayList<>();
              for (String peer : threads.keySet()) {
                  if (peer == null) continue;
++                // MUC channels (room JIDs on the conference service) share the
++                // localpart with the user but must not be purged as self-chat.
 +                if (peer.toLowerCase().contains("conference")) continue;
                  String p = peer.toLowerCase();
                  int at = p.indexOf('@');
                  String pl = at >= 0 ? p.substring(0, at) : p;
-                 if (ownLocal.equals(pl)) toRemove.add(peer);
-             }
-@@ -843,6 +846,9 @@ public final class ChatStore {
-            if (ownLocal != null && !ownLocal.isEmpty()) {
-                java.util.ArrayList<String> rm = new java.util.ArrayList<>();
-                for (String peer : threads.keySet()) {
-                    if (peer == null) continue;
+@@ -880,6 +883,9 @@ public final class ChatStore {
+                 java.util.ArrayList<String> rm = new java.util.ArrayList<>();
+                 for (String peer : threads.keySet()) {
+                     if (peer == null) continue;
 +                    // MUC channels share the localpart with the user but must not
 +                    // be purged as accidental self-chat threads.
 +                    if (peer.toLowerCase().contains("conference")) continue;
-                    String p = peer.toLowerCase(); int at = p.indexOf('@');
-                    String pl = at >= 0 ? p.substring(0, at) : p;
-                    if (ownLocal.equals(pl)) rm.add(peer);
-                }
+                     String p = peer.toLowerCase(); int at = p.indexOf('@');
+                     String pl = at >= 0 ? p.substring(0, at) : p;
+                     if (ownLocal.equals(pl)) rm.add(peer);
