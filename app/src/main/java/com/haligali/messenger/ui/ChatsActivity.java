@@ -493,7 +493,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             });
             menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
                 popup.dismiss();
-                Toast.makeText(this, R.string.new_channel_soon, Toast.LENGTH_SHORT).show();
+                showNewChannelDialog();
             });
             // Show above the bottom FAB / island area.
             View root = findViewById(android.R.id.content);
@@ -547,6 +547,52 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         input.requestFocus();
       } catch (Throwable t) {
         android.util.Log.e("HG", "showNewChatDialog", t);
+        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+      }
+    }
+
+    private void showNewChannelDialog() {
+      try {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_new_chat, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setFocusable(true);
+        popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        final EditText input = menu.findViewById(R.id.inputJid);
+        input.setHint(R.string.channel_name_hint);
+        TextView titleTv = menu.findViewById(R.id.dialogTitle);
+        if (titleTv != null) titleTv.setText(R.string.new_channel);
+        menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
+        menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) return;
+            new Thread(() -> {
+                String roomJid = XmppManager.get(this).createChannel(name);
+                ui.post(() -> {
+                    if (roomJid == null || roomJid.isEmpty()) {
+                        Toast.makeText(this, "Не удалось создать канал", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
+                    ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+                    popup.dismiss();
+                    Toast.makeText(this, R.string.channel_created, Toast.LENGTH_SHORT).show();
+                    Intent i = new Intent(this, chatActivityClass());
+                    i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, name);
+                    startActivity(i);
+                });
+            }, "create-channel").start();
+        });
+        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
+        input.requestFocus();
+      } catch (Throwable t) {
+        android.util.Log.e("HG", "showNewChannelDialog", t);
         Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
       }
     }

@@ -58,6 +58,8 @@
     <string name="new_channel">Новый канал</string>
     <string name="new_group_soon">Группы — в следующих версиях</string>
     <string name="new_channel_soon">Каналы — в следующих версиях</string>
+    <string name="channel_name_hint">Название канала</string>
+    <string name="channel_created">Канал создан</string>
     <string name="chat_delete">Удалить чат</string>
     <string name="chat_archive">В архив</string>
     <string name="chat_unarchive">Из архива</string>
