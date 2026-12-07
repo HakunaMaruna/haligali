@@ -1,21 +1,31 @@
 name: apply-fix
-on: workflow_dispatch
+on:
+  push:
+    paths:
+      - 'fix.patch.b64'
+permissions:
+  contents: write
 jobs:
   apply:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feature/channels
-      - name: apply patch
+          ref: main
+      - name: Apply patch
         run: |
+          set -e
           base64 -d fix.patch.b64 > fix.patch
           git apply --check fix.patch
           git apply fix.patch
-          git config user.email "ci@haligali.local"
-          git config user.name "ci"
+          git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
+          git config user.name "Dmitry Slonim"
           git add -A
-          git commit -m "fix: swipe-to-reply snap-back and restore empty channel threads" || true
-          git push origin feature/channels
+          git commit -m "feat(channels): channel menu actions and invite picker rework"
+      - name: Drop delivery files
+        run: |
+          set -e
+          git rm -q fix.patch.b64 .github/workflows/apply-fix.yml
+          git commit -m "chore: remove one-off patch delivery workflow"
+      - name: Push
+        run: git push origin HEAD:main
