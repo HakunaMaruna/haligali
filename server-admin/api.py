@@ -91,6 +91,27 @@ def registered_users():
     users = lines(ej(["registered_users", DOMAIN]))
     return [u if "@" in u else u + "@" + DOMAIN for u in users]
 
+
+def user_rows():
+    online = connected_users(); onlineBare = {x.split("/")[0].lower() for x in online}; 
+    bannedOut = ej(["list_banned"]); banned = [x.strip().split("@")[0].lower() for x in lines(bannedOut)]
+    rows=[]
+    for u in registered_users():
+        bare = u.split("/")[0].lower(); user = bare.split("@")[0]; host = u.split("@",1)[1] if "@" in u else DOMAIN
+        sessionOut = ej(["user_sessions_info", user, host]); sessionLines=lines(sessionOut)
+        rows.append({
+            "jid": u.split("/")[0], "localpart": user, "host": host,
+            "online": bare in onlineBare, "sessions": len(sessionLines),
+            "resources": len(sessionLines), "banned": user.lower() in banned or u.lower() in banned,
+            "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else "user",
+        })
+    return rows
+
+def valid_localpart(name):
+    if not name or len(name) > 64: return False
+    import re
+    return bool(re.fullmatch(r"[a-zA-Z0-9._-]+", name))
+
 def connected_count():
     s = ej(["connected_users_number"]); 
     try: return int(lines(s)[-1])
@@ -163,11 +184,53 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/dashboard": self.send_json(snapshot())
             elif path == "/api/dashboard/history": self.send_json(history())
-            elif path == "/api/users": self.send_json(snapshot().get("users",[]))
+            elif path == "/api/users": self.send_json(user_rows())
             elif path == "/api/rooms": self.send_json(rooms())
             elif path == "/api/health": self.send_json({"ok": True})
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)
+
+    def read_json(self):
+        try:
+            n = int(self.headers.get("Content-Length", "0")); raw = self.rfile.read(n); return json.loads(raw.decode("utf-8") or "{}")
+        except Exception: return {}
+
+    def audit(self, action, target):
+        print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target}, ensure_ascii=False), flush=True)
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
+        body = self.read_json(); 
+        try:
+            if path == "/api/users":
+                user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
+                ej(["register", user, DOMAIN, password]); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
+            parts = [x for x in path.split("/") if x]
+            if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
+                user=(parts[2] or "").strip().lower(); 
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                if parts[3]=="ban": ej(["ban_account", user, DOMAIN, body.get("reason","admin panel")]); self.audit("user.ban", user)
+                else: ej(["unban_account", user, DOMAIN]); self.audit("user.unban", user)
+                return self.send_json({"ok": True})
+            if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="password":
+                user=(parts[2] or "").strip().lower(); password=body.get("password") or ""
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                if not password or len(password)>256: return self.send_json({"error":"bad_password"},400)
+                ej(["change_password", user, DOMAIN, password]); self.audit("user.password", user); return self.send_json({"ok": True})
+            return self.send_json({"error":"not_found","path":path},404)
+        except Exception as e: return self.send_json({"error":str(e)},500)
+
+    def do_DELETE(self):
+        parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
+        try:
+            if len(parts)==3 and parts[:2]==["api","users"]:
+                user=(parts[2] or "").strip().lower(); 
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                ej(["unregister", user, DOMAIN]); self.audit("user.delete", user); return self.send_json({"ok": True})
+            return self.send_json({"error":"not_found"},404)
+        except Exception as e: return self.send_json({"error":str(e)},500)
 
 if __name__ == "__main__":
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

@@ -72,6 +72,35 @@
     document.getElementById('refresh')?.addEventListener('click', renderDashboard);
   }
 
-  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); if(a.dataset.page==='dashboard') renderDashboard();}));
+  async function renderUsers(){
+    if(!$content) return;
+    let users=[];
+    try { users=await (await fetch('/api/users')).json(); } catch(e){ users=[]; }
+    if(users.error) users=[];
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Пользователи</h1><p>Аккаунты, presence, бан, роли, создание и удаление.</p></div><button class="btn btnPrimary" id="newUser">+ Пользователь</button></div>
+      <div class="panel">
+        <div class="toolbar"><input id="userFilter" placeholder="Фильтр по JID"/><button class="btn" id="applyFilter">Применить</button></div>
+        <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>JID</th><th>Presence</th><th>Сессии</th><th>Статус</th><th class="right">Действия</th></tr></thead><tbody id="userRows">
+        ${users.length?users.map(u=>`<tr data-jid="${esc(u.localpart)}">
+          <td><div class="userCell"><div class="avatar">${esc((u.localpart||'?').slice(0,1).toUpperCase())}</div><strong>${esc(u.localpart)}</strong></div></td>
+          <td class="mono muted">${esc(u.jid)}</td><td>${u.online?pill('online','pillGreen'):pill('offline')}</td><td class="right">${esc(u.sessions||0)}</td><td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')}</td>
+          <td class="actions"><button class="btn btnSm" data-act="password">Пароль</button> ${u.banned?`<button class="btn btnSm" data-act="unban">Разбан</button>`:`<button class="btn btnSm btnDanger" data-act="ban">Бан</button>`} <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет пользователей</td></tr>'}
+        </tbody></table></div></div>`;
+    document.getElementById('newUser')?.addEventListener('click', async()=>{
+      const user=prompt('Имя пользователя (localpart)'); if(!user) return; const password=prompt('Пароль'); if(!password) return;
+      await fetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user,password})}); renderUsers();
+    });
+    document.getElementById('applyFilter')?.addEventListener('click',()=>{ const q=(document.getElementById('userFilter')?.value||'').toLowerCase(); document.querySelectorAll('#userRows tr[data-jid]').forEach(r=>{ r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'; }); });
+    document.querySelectorAll('#userRows [data-act]').forEach(b=>b.addEventListener('click', async()=>{
+      const row=b.closest('tr'); const user=row?.dataset.jid; const act=b.dataset.act; if(!user||!act) return;
+      if(act==='password'){ const password=prompt('Новый пароль'); if(!password) return; await fetch('/api/users/'+encodeURIComponent(user)+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})}); return; }
+      if(act==='ban'){ const reason=prompt('Причина бана')||''; if(!confirm('Заблокировать '+user+'?')) return; await fetch('/api/users/'+encodeURIComponent(user)+'/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); renderUsers(); return; }
+      if(act==='unban'){ await fetch('/api/users/'+encodeURIComponent(user)+'/unban',{method:'POST'}); renderUsers(); return; }
+      if(act==='delete'){ if(!confirm('Удалить пользователя '+user+'?')) return; await fetch('/api/users/'+encodeURIComponent(user),{method:'DELETE'}); renderUsers(); }
+    }));
+  }
+
+  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); if(a.dataset.page==='dashboard') renderDashboard(); else if(a.dataset.page==='users') renderUsers();}));
   renderDashboard(); setInterval(renderDashboard, 5000);
 })();
