@@ -1,0 +1,40 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Per-channel optional settings kept in HG preferences; server enforces permissions. */
+public final class ChannelSettings {
+    private static final String PREFS = "hg_channels";
+    private ChannelSettings() {}
+
+    private static SharedPreferences sp(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    private static String k(String peer, String key) { return (peer == null ? "" : peer) + "|" + key; }
+
+    public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), true); }
+    public static void setCommentsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "comments"), on).apply(); }
+
+    public static boolean viewsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "views"), true); }
+    public static void setViewsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "views"), on).apply(); }
+
+    public static boolean encrypted(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "encrypted"), false); }
+    public static void setEncrypted(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "encrypted"), on).apply(); }
+
+    public static boolean inviteOnly(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "inviteOnly"), false); }
+    public static void setInviteOnly(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "inviteOnly"), on).apply(); }
+
+    public static boolean muted(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "muted"), false); }
+    public static void setMuted(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "muted"), on).apply(); }
+
+    public static String username(Context ctx, String peer) { return sp(ctx).getString(k(peer, "username"), ""); }
+    public static void setUsername(Context ctx, String peer, String username) { sp(ctx).edit().putString(k(peer, "username"), username == null ? "" : username).apply(); }
+
+    public static String description(Context ctx, String peer) { return sp(ctx).getString(k(peer, "description"), ""); }
+    public static void setDescription(Context ctx, String peer, String description) { sp(ctx).edit().putString(k(peer, "description"), description == null ? "" : description).apply(); }
+
+    public static String inviteLink(Context ctx, String peer) { return sp(ctx).getString(k(peer, "invite"), ""); }
+    public static void setInviteLink(Context ctx, String peer, String invite) { sp(ctx).edit().putString(k(peer, "invite"), invite == null ? "" : invite).apply(); }
+
+    public static String avatar(Context ctx, String peer) { return sp(ctx).getString(k(peer, "avatar"), ""); }
+    public static void setAvatar(Context ctx, String peer, String avatarUri) { sp(ctx).edit().putString(k(peer, "avatar"), avatarUri == null ? "" : avatarUri).apply(); }
+}

@@ -894,6 +894,10 @@ public final class ChatStore {
             }
             List<ConversationEntity> convs = db.conversations().all();
             for (ConversationEntity c : convs) {
+                if (c.peer == null || c.peer.isEmpty()) continue;
+                // Empty chats/channels persisted in conversations still need a thread
+                // after restart; otherwise conversations() drops them until a message arrives.
+                if (!threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
                 if (c.title != null) titles.put(c.peer, c.title);
                 try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
                 if (c.unread > 0) unread.put(c.peer, c.unread);
