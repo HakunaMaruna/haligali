@@ -1,0 +1,310 @@
+package com.haligali.messenger.ui;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelSettings;
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.FriendsStore;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Owner/admin screen for an XMPP MUC channel: photo, description, invitations
+ * and per-channel OMEMO. The room itself enforces permissions; this screen is
+ * the UI entry point and keeps a local copy of the metadata.
+ */
+public class ChannelSettingsActivity extends AppCompatActivity {
+    public static final String EXTRA_JID = "jid";
+    public static final String EXTRA_TITLE = "title";
+    public static final String EXTRA_INVITE = "invite";
+
+    private String roomJid;
+    private String title;
+    private XmppManager xmpp;
+
+    private ImageView avatarPhoto;
+    private TextView avatarLetter;
+    private EditText descriptionField;
+    private SwitchCompat omemoSwitch;
+    private TextView memberCount;
+    private LinearLayout memberList;
+
+    private final ActivityResultLauncher<String> pickPhoto =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null) savePhoto(uri);
+            });
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_channel_settings);
+        ChatStore.init(this);
+        xmpp = XmppManager.get(this);
+
+        roomJid = getIntent().getStringExtra(EXTRA_JID);
+        title = getIntent().getStringExtra(EXTRA_TITLE);
+        if (roomJid == null) roomJid = "";
+        if (title == null || title.isEmpty()) title = XmppManager.displayName(roomJid);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+
+        avatarPhoto = findViewById(R.id.avatarPhoto);
+        avatarLetter = findViewById(R.id.avatar);
+        descriptionField = findViewById(R.id.channelDescription);
+        omemoSwitch = findViewById(R.id.omemoSwitch);
+        memberCount = findViewById(R.id.memberCount);
+        memberList = findViewById(R.id.memberList);
+
+        ((TextView) findViewById(R.id.channelName)).setText(XmppManager.displayName(title));
+        ((TextView) findViewById(R.id.channelJid)).setText(roomJid);
+
+        findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
+
+        descriptionField.setText(ChannelSettings.description(this, roomJid));
+        findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
+
+        omemoSwitch.setChecked(ChannelSettings.encrypted(this, roomJid));
+        omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
+
+        findViewById(R.id.inviteButton).setOnClickListener(v -> showInviteDialog());
+
+        bindAvatar();
+        loadMembers();
+
+        if (getIntent().getBooleanExtra(EXTRA_INVITE, false)) {
+            findViewById(R.id.channelRoot).post(this::showInviteDialog);
+        }
+    }
+
+    private void bindAvatar() {
+        Bitmap bmp = AvatarStore.load(this, roomJid);
+        if (bmp != null) {
+            avatarPhoto.setImageBitmap(bmp);
+            avatarPhoto.setVisibility(View.VISIBLE);
+            avatarLetter.setVisibility(View.GONE);
+        } else {
+            avatarPhoto.setVisibility(View.GONE);
+            avatarLetter.setVisibility(View.VISIBLE);
+            String letter = XmppManager.displayName(title);
+            avatarLetter.setText(letter.isEmpty() ? "?" : letter.substring(0, 1).toUpperCase(Locale.getDefault()));
+        }
+    }
+
+    private void savePhoto(Uri uri) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                ok = storePhoto(uri);
+            } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "photo save failed: " + t);
+            }
+            final boolean saved = ok;
+            runOnUiThread(() -> {
+                if (saved) {
+                    bindAvatar();
+                    Toast.makeText(this, R.string.channel_photo_saved, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, R.string.channel_photo_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "channel-photo").start();
+    }
+
+    /** Copy the picked image into the local avatar cache used by the chat list. */
+    private boolean storePhoto(Uri uri) throws Exception {
+        byte[] raw;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return false;
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16 * 1024];
+            int n;
+            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+            raw = buf.toByteArray();
+        }
+        Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        if (bmp == null) return false;
+        try {
+            int rotation = 0;
+            try {
+                androidx.exifinterface.media.ExifInterface exif =
+                        new androidx.exifinterface.media.ExifInterface(new java.io.ByteArrayInputStream(raw));
+                int o = exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1);
+                if (o == 6) rotation = 90;
+                else if (o == 3) rotation = 180;
+                else if (o == 8) rotation = 270;
+            } catch (Throwable ignored) {}
+            if (rotation != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(rotation);
+                Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (rotated != bmp) bmp.recycle();
+                bmp = rotated;
+            }
+            int max = 512;
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            if (w > max || h > max) {
+                float k = Math.min((float) max / w, (float) max / h);
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp, Math.max(1, (int) (w * k)),
+                        Math.max(1, (int) (h * k)), true);
+                if (scaled != bmp) bmp.recycle();
+                bmp = scaled;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (!bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)) return false;
+            bmp.recycle();
+            AvatarStore.save(this, roomJid, out.toByteArray());
+            ChannelSettings.setAvatar(this, roomJid, roomJid);
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("CHANNEL", "photo encode failed: " + t);
+            return false;
+        }
+    }
+
+    private void saveDescription() {
+        String desc = descriptionField.getText().toString().trim();
+        ChannelSettings.setDescription(this, roomJid, desc);
+        Toast.makeText(this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
+        final String name = title;
+        new Thread(() -> {
+            try { xmpp.updateChannelInfo(roomJid, name, desc); } catch (Throwable ignored) {}
+        }, "channel-info").start();
+    }
+
+    private void setEncryption(boolean enabled) {
+        if (!enabled) {
+            ChannelSettings.setEncrypted(this, roomJid, false);
+            return;
+        }
+        omemoSwitch.setEnabled(false);
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.prepareChannelForOmemo(roomJid); } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "omemo enable failed: " + t);
+            }
+            final boolean ready = ok;
+            runOnUiThread(() -> {
+                omemoSwitch.setEnabled(true);
+                if (ready) {
+                    ChannelSettings.setEncrypted(this, roomJid, true);
+                    Toast.makeText(this, R.string.channel_encryption_enabled, Toast.LENGTH_SHORT).show();
+                } else {
+                    omemoSwitch.setChecked(false);
+                    Toast.makeText(this, R.string.channel_encryption_unavailable, Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "channel-omemo").start();
+    }
+
+    private void showInviteDialog() {
+        final List<String> friends = FriendsStore.list(this);
+        final List<String> picked = new ArrayList<>();
+        if (friends.isEmpty()) {
+            promptInviteJid();
+            return;
+        }
+        String[] labels = new String[friends.size()];
+        for (int i = 0; i < friends.size(); i++) labels[i] = XmppManager.displayName(friends.get(i));
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_invite)
+                .setMultiChoiceItems(labels, null, (d, which, checked) -> {
+                    String jid = friends.get(which);
+                    if (checked) {
+                        if (!picked.contains(jid)) picked.add(jid);
+                    } else {
+                        picked.remove(jid);
+                    }
+                })
+                .setPositiveButton(R.string.channel_invite_action, (d, w) -> {
+                    if (picked.isEmpty()) {
+                        promptInviteJid();
+                    } else {
+                        sendInvites(picked);
+                    }
+                })
+                .setNeutralButton(R.string.channel_invite_by_jid, (d, w) -> promptInviteJid())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void promptInviteJid() {
+        final EditText input = new EditText(this);
+        input.setHint(R.string.channel_invite_jid_hint);
+        input.setSingleLine(true);
+        int pad = (int) (getResources().getDisplayMetrics().density * 12);
+        input.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_invite_by_jid)
+                .setView(input)
+                .setPositiveButton(R.string.channel_invite_action, (d, w) -> {
+                    String raw = input.getText().toString().trim();
+                    if (TextUtils.isEmpty(raw)) return;
+                    List<String> one = new ArrayList<>();
+                    one.add(xmpp.normalizeJid(raw));
+                    sendInvites(one);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void sendInvites(List<String> jids) {
+        new Thread(() -> {
+            int sent = 0;
+            for (String jid : jids) {
+                try { if (xmpp.inviteToChannel(roomJid, jid)) sent++; }
+                catch (Throwable t) { DiagLog.w("CHANNEL", "invite failed " + jid + ": " + t); }
+            }
+            final int count = sent;
+            runOnUiThread(() -> {
+                Toast.makeText(this, getResources().getQuantityString(
+                        R.plurals.channel_invites_sent, count, count), Toast.LENGTH_SHORT).show();
+                loadMembers();
+            });
+        }, "channel-invite").start();
+    }
+
+    private void loadMembers() {
+        new Thread(() -> {
+            List<String> members = new ArrayList<>();
+            try { members = xmpp.channelMembers(roomJid); } catch (Throwable ignored) {}
+            final List<String> list = members;
+            runOnUiThread(() -> {
+                memberCount.setText(getResources().getQuantityString(
+                        R.plurals.channel_members_count, list.size(), list.size()));
+                memberList.removeAllViews();
+                for (String jid : list) {
+                    TextView row = new TextView(this);
+                    row.setText(XmppManager.displayName(jid));
+                    row.setTextColor(getColor(R.color.text_secondary));
+                    row.setTextSize(13);
+                    row.setPadding(0, 4, 0, 4);
+                    memberList.addView(row);
+                }
+            });
+        }, "channel-members").start();
+    }
+}

@@ -1350,6 +1350,29 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void bindHeaderStatus() {
         TextView sub = findViewById(R.id.subtitle);
         View statusDot = findViewById(R.id.statusDot);
+        ImageView headerAvatar = findViewById(R.id.headerAvatar);
+        boolean channel = ChatStore.isChannel(peer);
+        if (headerAvatar != null) {
+            android.graphics.Bitmap bmp = channel
+                    ? com.haligali.messenger.util.AvatarStore.load(this, peer) : null;
+            if (bmp != null) {
+                headerAvatar.setImageBitmap(bmp);
+                headerAvatar.setVisibility(View.VISIBLE);
+            } else {
+                headerAvatar.setVisibility(View.GONE);
+            }
+        }
+        if (channel) {
+            if (statusDot != null) statusDot.setVisibility(View.GONE);
+            if (sub != null) {
+                String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
+                sub.setText(desc != null && !desc.trim().isEmpty() ? desc
+                        : getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
+                        ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+            }
+            return;
+        }
+        if (statusDot != null) statusDot.setVisibility(View.VISIBLE);
         if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
             if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
             if (statusDot != null) statusDot.setBackgroundResource(R.drawable.status_online);
@@ -1373,9 +1396,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void openPeerProfile() {
         if (peer == null) return;
+        if (ChatStore.isChannel(peer)) {
+            openChannelSettings(false);
+            return;
+        }
         android.content.Intent i = new android.content.Intent(this, ProfileActivity.class);
         i.putExtra(ProfileActivity.EXTRA_JID, peer);
         i.putExtra(ProfileActivity.EXTRA_TITLE, titleBase);
+        startActivity(i);
+    }
+
+    /** Opens the owner/member channel screen, optionally straight into "invite friends". */
+    private void openChannelSettings(boolean invite) {
+        android.content.Intent i = new android.content.Intent(this, ChannelSettingsActivity.class);
+        i.putExtra(ChannelSettingsActivity.EXTRA_JID, peer);
+        i.putExtra(ChannelSettingsActivity.EXTRA_TITLE, titleBase);
+        i.putExtra(ChannelSettingsActivity.EXTRA_INVITE, invite);
         startActivity(i);
     }
 
@@ -1588,6 +1624,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private void showChatMenu(View anchor) {
+        if (ChatStore.isChannel(peer)) {
+            showChannelMenu(anchor);
+            return;
+        }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
                 dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
@@ -1614,6 +1654,29 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     v -> { popup.dismiss(); confirmClearHistory(); }));
             items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
                     v -> { popup.dismiss(); confirmDeleteChat(); }));
+        }
+        popup.showAtLocation(anchor != null ? anchor : list,
+                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+    }
+
+    /** Channels get their own menu: no chat-only actions, settings and invites instead. */
+    private void showChannelMenu(View anchor) {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        TextView title = menu.findViewById(R.id.menuTitle);
+        if (title != null) title.setText(R.string.channel_menu_title);
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        if (items != null) {
+            items.removeAllViews();
+            items.addView(menuRow(R.drawable.ic_settings, R.string.channel_settings, false,
+                    v -> { popup.dismiss(); openChannelSettings(false); }));
+            items.addView(menuRow(R.drawable.ic_group, R.string.channel_invite, false,
+                    v -> { popup.dismiss(); openChannelSettings(true); }));
         }
         popup.showAtLocation(anchor != null ? anchor : list,
                 android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));

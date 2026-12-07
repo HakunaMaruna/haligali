@@ -49,4 +49,33 @@
     <string name="pet_days">%1$d days</string>
     <string name="pet_a11y_state">%1$s, %2$s, %3$s. Fullness %4$d, mood %5$d, energy %6$d</string>
     <string name="pet_a11y_none">Pet on the island</string>
+    <string name="channel_settings_title">Channel settings</string>
+    <string name="channel_menu_title">Channel</string>
+    <string name="channel_status_plain">Channel · plain text</string>
+    <string name="channel_status_encrypted">Channel · OMEMO</string>
+    <string name="channel_photo_change">Change\nphoto</string>
+    <string name="channel_photo_saved">Channel photo updated</string>
+    <string name="channel_photo_failed">Could not change photo</string>
+    <string name="channel_description">Channel description</string>
+    <string name="channel_description_hint">What this channel is about</string>
+    <string name="channel_save">Save</string>
+    <string name="channel_saved">Saved</string>
+    <string name="channel_encryption_omemo">OMEMO encryption</string>
+    <string name="channel_encryption_hint">Makes the channel private: posts are encrypted for all members. Off — plain text.</string>
+    <string name="channel_encryption_enabled">OMEMO is on for this channel</string>
+    <string name="channel_encryption_unavailable">OMEMO is unavailable: the server or room does not support group encryption</string>
+    <string name="channel_invite">Invite friends</string>
+    <string name="channel_invite_hint">Friends from your contacts list receive a channel invitation.</string>
+    <string name="channel_invite_action">Invite</string>
+    <string name="channel_invite_by_jid">Enter JID</string>
+    <string name="channel_invite_jid_hint">jid@server</string>
+    <string name="channel_settings">Channel settings</string>
+    <plurals name="channel_invites_sent">
+        <item quantity="one">%1$d invitation sent</item>
+        <item quantity="other">%1$d invitations sent</item>
+    </plurals>
+    <plurals name="channel_members_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
 </resources>

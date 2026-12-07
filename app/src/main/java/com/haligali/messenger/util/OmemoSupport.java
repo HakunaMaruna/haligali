@@ -10,8 +10,10 @@ import org.jivesoftware.smackx.carbons.packet.CarbonExtension;
 import org.jivesoftware.smackx.omemo.OmemoManager;
 import org.jivesoftware.smackx.omemo.OmemoMessage;
 import org.jivesoftware.smackx.omemo.OmemoService;
+import org.jivesoftware.smackx.muc.MultiUserChat;
 import org.jivesoftware.smackx.omemo.internal.OmemoDevice;
 import org.jivesoftware.smackx.omemo.listener.OmemoMessageListener;
+import org.jivesoftware.smackx.omemo.listener.OmemoMucMessageListener;
 import org.jivesoftware.smackx.omemo.signal.SignalFileBasedOmemoStore;
 import org.jivesoftware.smackx.omemo.signal.SignalOmemoService;
 import org.jivesoftware.smackx.omemo.trust.OmemoFingerprint;
@@ -41,6 +43,15 @@ public final class OmemoSupport {
     public interface Receiver {
         void onOmemoReceived(Stanza stanza, String body);
     }
+
+    /** Decrypted posts from an OMEMO-enabled MUC channel. */
+    public interface MucReceiver {
+        void onOmemoMucReceived(MultiUserChat muc, Stanza stanza, String body);
+    }
+
+    private volatile MucReceiver mucReceiver;
+
+    public void setMucReceiver(MucReceiver receiver) { this.mucReceiver = receiver; }
 
     private OmemoManager omemoManager;
     public volatile boolean available;
@@ -86,6 +97,21 @@ public final class OmemoSupport {
                                                                 Message carbonCopy, Message wrapping,
                                                                 OmemoMessage.Received received) {
                     // carbon copies / MAM are out of scope for this demo
+                }
+            });
+
+            // OMEMO for MUC channels (XEP-0045 rooms that are members-only and
+            // non-anonymous, as required by XEP-0384 group encryption).
+            manager.addOmemoMucMessageListener(new OmemoMucMessageListener() {
+                @Override public void onOmemoMucMessageReceived(MultiUserChat muc, Stanza stanza,
+                                                                OmemoMessage.Received received) {
+                    try {
+                        if (muc == null || received == null || received.isKeyTransportMessage()) return;
+                        String body = received.getBody();
+                        if (body == null || body.isEmpty()) return;
+                        MucReceiver r = mucReceiver;
+                        if (r != null) r.onOmemoMucReceived(muc, stanza, body);
+                    } catch (Throwable ignored) {}
                 }
             });
 
@@ -159,6 +185,36 @@ public final class OmemoSupport {
             }
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
+            conn.sendStanza(msg);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** True if the room is members-only + non-anonymous, i.e. OMEMO group encryption is possible. */
+    public boolean mucSupportsOmemo(MultiUserChat muc) {
+        OmemoManager m = omemoManager;
+        if (!available || m == null || muc == null) return false;
+        try { return m.multiUserChatSupportsOmemo(muc); }
+        catch (Throwable t) { return false; }
+    }
+
+    /**
+     * Encrypt a post for every occupant of the room and send it as a groupchat
+     * stanza. Returns false when OMEMO is unavailable for this room, so the
+     * caller can fall back to plain text.
+     */
+    public boolean sendOmemoToMuc(AbstractXMPPConnection conn, MultiUserChat muc, String text, String stanzaId) {
+        OmemoManager m = omemoManager;
+        if (!available || m == null || conn == null || muc == null || text == null) return false;
+        try {
+            OmemoMessage.Sent sent = m.encrypt(muc, text);
+            MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
+                    .to(muc.getRoom()).ofType(Message.Type.groupchat);
+            Jid from = conn.getUser() != null ? conn.getUser().asBareJid() : muc.getRoom();
+            Message msg = sent.buildMessage(mb, from);
+            if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
             conn.sendStanza(msg);
             return true;
         } catch (Throwable t) {

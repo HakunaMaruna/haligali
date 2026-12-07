@@ -216,12 +216,15 @@ public class XmppManager {
             muc.addMessageListener(msg -> {
                 try {
                     if (msg == null || msg.getBody() == null) return;
+                    String sid = msg.getStanzaId();
+                    if (sid != null && !sid.isEmpty()
+                            && ChatStore.hasMessage(roomJid, sid)) return;
                     com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
                     m.peer = roomJid;
                     m.outgoing = false;
                     m.text = msg.getBody();
                     m.timestamp = System.currentTimeMillis();
-                    m.id = msg.getStanzaId();
+                    m.id = sid;
                     m.archived = false;
                     ChatStore.addMessage(m);
                     emitMessage(m);
@@ -304,11 +307,34 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             if (!muc.isJoined()) joinChannel(roomJid);
-            muc.sendMessage(text);
+            String stanzaId = java.util.UUID.randomUUID().toString();
+            boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, roomJid);
+            if (encrypted) {
+                // Per-channel OMEMO: encrypt the post for every room occupant.
+                // Falls back to plain text so the channel stays usable when the
+                // room/server cannot do OMEMO (see channel settings).
+                if (com.haligali.messenger.util.OmemoSupport.get()
+                        .sendOmemoToMuc(conn, muc, text, stanzaId)) {
+                    com.haligali.messenger.model.Msg m =
+                            new com.haligali.messenger.model.Msg(roomJid, true, text, true);
+                    m.id = stanzaId;
+                    m.timestamp = System.currentTimeMillis();
+                    m.status = 1;
+                    ChatStore.addMessage(m);
+                    emitMessage(m);
+                    return true;
+                }
+                com.haligali.messenger.util.DiagLog.w("MUC",
+                        "OMEMO unavailable for " + roomJid + ", sending plain text");
+            }
+            org.jivesoftware.smack.packet.MessageBuilder mb =
+                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId);
+            muc.sendMessage(mb);
             com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
             m.peer = roomJid;
             m.outgoing = true;
             m.text = text;
+            m.id = stanzaId;
             m.timestamp = System.currentTimeMillis();
             m.status = 1;
             ChatStore.addMessage(m);
@@ -316,6 +342,99 @@ public class XmppManager {
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "send failed " + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Invite a friend to a channel and grant membership (needed for members-only rooms). */
+    public boolean inviteToChannel(String roomJid, String inviteeBareJid) {
+        if (conn == null || roomJid == null) return false;
+        String invitee = bare(inviteeBareJid);
+        if (invitee.isEmpty()) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jxmpp.jid.EntityBareJid jid =
+                    org.jxmpp.jid.impl.JidCreate.entityBareFrom(invitee);
+            try { muc.grantMembership(jid.asBareJid()); } catch (Throwable ignored) {}
+            muc.invite(jid, "");
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "invite failed " + invitee + ": " + t);
+            return false;
+        }
+    }
+
+    /** Bare JIDs of channel members (owner/admin list may be unavailable to subscribers). */
+    public java.util.List<String> channelMembers(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null || roomJid == null) return out;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return out;
+            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getMembers()) {
+                try {
+                    org.jxmpp.jid.Jid j = a.getJid();
+                    if (j != null) out.add(j.asBareJid().toString());
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
+        }
+        return out;
+    }
+
+    /**
+     * Make the room ready for OMEMO group chat (XEP-0384): members-only and
+     * non-anonymous, so every occupant's real JID and device list is visible.
+     */
+    public boolean prepareChannelForOmemo(String roomJid) {
+        if (conn == null || roomJid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jivesoftware.smackx.muc.MucConfigFormManager cfg = muc.getConfigFormManager();
+            if (cfg.supportsMembersOnly()) cfg.setMembersOnly(true);
+            if (cfg.supportsModeration()) cfg.setModerated(true);
+            if (cfg.supportsPublicRoom()) cfg.setPublic(false);
+            cfg.submitConfigurationForm();
+            // Second pass: reveal occupants' real JIDs ("anyone"), required by OMEMO in MUC.
+            org.jivesoftware.smackx.xdata.form.FillableForm form =
+                    muc.getConfigurationForm().getFillableForm();
+            form.setAnswer("muc#roomconfig_whois", "anyone");
+            muc.sendConfigurationForm(form);
+            return com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO room config failed " + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Publish name/description to the room config (best effort; local copy is the source of truth). */
+    public boolean updateChannelInfo(String roomJid, String name, String description) {
+        if (conn == null || roomJid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jivesoftware.smackx.muc.MucConfigFormManager cfg = muc.getConfigFormManager();
+            if (name != null && !name.trim().isEmpty() && cfg.supportsRoomname()) {
+                cfg.setRoomName(name.trim());
+            }
+            cfg.submitConfigurationForm();
+            if (description != null) {
+                try {
+                    org.jivesoftware.smackx.xdata.form.FillableForm form =
+                            muc.getConfigurationForm().getFillableForm();
+                    form.setAnswer("muc#roomconfig_roomdesc", description);
+                    muc.sendConfigurationForm(form);
+                } catch (Throwable ignored) {}
+            }
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "info update failed " + roomJid + ": " + t);
             return false;
         }
     }
@@ -741,6 +860,7 @@ public class XmppManager {
                         handleOmemoReceived(stanza, body);
                     }
                 });
+            com.haligali.messenger.util.OmemoSupport.get().setMucReceiver(this::handleChannelOmemoReceived);
         } catch (Throwable ignored) {}
     }
 
@@ -825,6 +945,30 @@ public class XmppManager {
                 }, "media-dl-omemo-repair").start();
             }
         } catch (Throwable ignored) {}
+    }
+
+    /** Decrypted OMEMO post arriving through a channel (MUC) room. */
+    private void handleChannelOmemoReceived(org.jivesoftware.smackx.muc.MultiUserChat muc,
+                                            org.jivesoftware.smack.packet.Stanza stanza, String body) {
+        try {
+            if (muc == null || body == null || body.isEmpty()) return;
+            String room = muc.getRoom().toString();
+            ChatStore.init(ctx);
+            ChatStore.ensureThread(room, null, ChatType.CHANNEL);
+            String sid = null;
+            if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
+            if (sid != null && !sid.isEmpty() && ChatStore.hasMessage(room, sid)) return;
+            Msg m = new Msg(room, false, body, true);
+            m.id = sid;
+            m.timestamp = System.currentTimeMillis();
+            boolean added = ChatStore.addMessage(m);
+            if (added) {
+                emitMessage(m);
+                com.haligali.messenger.util.Notifier.show(ctx, room, body);
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("OMEMO", "muc receive failed: " + t);
+        }
     }
 
     /** True if OMEMO is active AND the contact is OMEMO-capable. */
