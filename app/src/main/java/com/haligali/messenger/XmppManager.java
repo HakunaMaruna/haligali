@@ -385,6 +385,56 @@ public class XmppManager {
         return out;
     }
 
+    /** Leave a MUC room and forget its cached chat object. */
+    public boolean leaveChannel(String roomJid) {
+        if (roomJid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc != null && muc.isJoined()) {
+                try { muc.leave(); } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
+                    return false;
+                }
+            }
+            mucRooms.remove(roomJid);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /**
+     * Send a channel complaint to the room owners, or to the server's abuse address
+     * when the affiliation list is unavailable. Never posted inside the channel.
+     */
+    public boolean reportChannel(String roomJid, String reason) {
+        if (roomJid == null || reason == null) return false;
+        java.util.List<String> targets = new java.util.ArrayList<>();
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc != null) {
+                for (org.jivesoftware.smackx.muc.Affiliate a : muc.getOwners()) {
+                    try {
+                        org.jxmpp.jid.Jid j = a.getJid();
+                        if (j != null) targets.add(j.asBareJid().toString());
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
+        }
+        if (targets.isEmpty() && domain != null && !domain.isEmpty()) {
+            targets.add("abuse@" + domain);
+        }
+        String body = "Жалоба на канал " + roomJid + ": " + reason;
+        boolean sent = false;
+        for (String target : targets) {
+            try { if (sendRawBody(target, body)) sent = true; } catch (Throwable ignored) {}
+        }
+        return sent;
+    }
+
     /**
      * Make the room ready for OMEMO group chat (XEP-0384): members-only and
      * non-anonymous, so every occupant's real JID and device list is visible.

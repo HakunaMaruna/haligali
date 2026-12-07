@@ -1701,9 +1701,77 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     v -> { popup.dismiss(); openChannelSettings(false); }));
             items.addView(menuRow(R.drawable.ic_group, R.string.channel_invite, false,
                     v -> { popup.dismiss(); openChannelSettings(true); }));
+            items.addView(menuDivider());
+            items.addView(menuRow(R.drawable.ic_search, R.string.menu_channel_search, false,
+                    v -> { popup.dismiss(); showSearchInChat(); }));
+            items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_channel_jump_first, false,
+                    v -> { popup.dismiss(); jumpToFirstMessage(); }));
+            items.addView(menuDivider());
+            items.addView(menuRow(R.drawable.ic_flag, R.string.menu_channel_report, false,
+                    v -> { popup.dismiss(); showChannelReport(); }));
+            items.addView(menuRow(R.drawable.ic_logout, R.string.menu_channel_leave, true,
+                    v -> { popup.dismiss(); confirmLeaveChannel(); }));
         }
         popup.showAtLocation(anchor != null ? anchor : list,
                 android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+    }
+
+    /** Channel complaint reasons; the report itself goes to the owners, not to the room. */
+    private void showChannelReport() {
+        final int[] reasons = {
+                R.string.channel_report_spam, R.string.channel_report_abuse,
+                R.string.channel_report_scam, R.string.channel_report_other
+        };
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        TextView title = menu.findViewById(R.id.menuTitle);
+        if (title != null) title.setText(R.string.channel_report_title);
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        if (items != null) {
+            items.removeAllViews();
+            for (final int reason : reasons) {
+                items.addView(menuRow(0, reason, false, v -> {
+                    popup.dismiss();
+                    sendChannelReport(getString(reason));
+                }));
+            }
+        }
+        popup.showAtLocation(list != null ? list : menu,
+                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+    }
+
+    private void sendChannelReport(final String reason) {
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.reportChannel(peer, reason); } catch (Throwable ignored) {}
+            final boolean sent = ok;
+            runOnUiThread(() -> Toast.makeText(this,
+                    sent ? R.string.channel_report_sent : R.string.channel_report_failed,
+                    Toast.LENGTH_SHORT).show());
+        }, "channel-report").start();
+    }
+
+    private void confirmLeaveChannel() {
+        showConfirm(R.string.menu_channel_leave, R.string.channel_leave_confirm,
+                R.string.menu_channel_leave, () -> new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.leaveChannel(peer); } catch (Throwable ignored) {}
+                    final boolean left = ok;
+                    runOnUiThread(() -> {
+                        if (!left) {
+                            Toast.makeText(this, R.string.channel_leave_failed, Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        ChatStore.deleteConversation(peer);
+                        Toast.makeText(this, R.string.channel_left, Toast.LENGTH_SHORT).show();
+                        finish();
+                    });
+                }, "channel-leave").start());
     }
 
     /** One icon + label row of the chat menu. */
@@ -1890,7 +1958,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void jumpToFirstMessage() {
         java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-        if (msgs.isEmpty()) { Toast.makeText(this, "Сообщений пока нет", Toast.LENGTH_SHORT).show(); return; }
+        if (msgs.isEmpty()) { Toast.makeText(this, R.string.channel_no_messages, Toast.LENGTH_SHORT).show(); return; }
         if (list == null || adapter == null) return;
         String firstId = msgs.get(0).id;
         int pos = firstId != null ? adapter.indexOfId(firstId) : 0;

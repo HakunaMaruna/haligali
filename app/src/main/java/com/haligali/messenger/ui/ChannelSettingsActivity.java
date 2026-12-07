@@ -220,6 +220,11 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }, "channel-omemo").start();
     }
 
+    /**
+     * Invite sheet: search field, friend list with round multi-select checkboxes, a
+     * per-friend Invite button that turns into "Invited" + Cancel, and one
+     * "Invite selected" action at the bottom.
+     */
     private void showInviteDialog() {
         final List<String> friends = new ArrayList<>();
         for (String jid : FriendsStore.list(this)) {
@@ -243,9 +248,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         final LinearLayout list = menu.findViewById(R.id.inviteList);
         final TextView empty = menu.findViewById(R.id.inviteEmpty);
         final android.widget.ScrollView scroller = menu.findViewById(R.id.inviteScroll);
+        final TextView inviteSelected = menu.findViewById(R.id.btnInvite);
         final java.util.Set<String> picked = new java.util.LinkedHashSet<>();
+        final java.util.Set<String> invited = new java.util.LinkedHashSet<>();
+        final java.util.Set<String> pending = new java.util.HashSet<>();
 
-        final Runnable render = () -> {
+        final Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
             list.removeAllViews();
             String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
             int shown = 0;
@@ -259,13 +268,69 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 avatar.setText(name.substring(0, 1).toUpperCase(Locale.getDefault()));
                 ((TextView) row.findViewById(R.id.friendName)).setText(name);
                 ((TextView) row.findViewById(R.id.friendJid)).setText(jid);
-                final android.widget.CheckBox check = row.findViewById(R.id.friendCheck);
-                check.setChecked(picked.contains(jid));
+
                 final String friend = jid;
+                final ImageView check = row.findViewById(R.id.friendCheck);
+                final TextView inviteButton = row.findViewById(R.id.friendInvite);
+                final TextView invitedLabel = row.findViewById(R.id.friendInvited);
+                final TextView cancelInvite = row.findViewById(R.id.friendInviteCancel);
+
+                final boolean isInvited = invited.contains(friend);
+                final boolean isPending = pending.contains(friend);
+                check.setVisibility(isInvited ? View.GONE : View.VISIBLE);
+                check.setImageResource(picked.contains(friend)
+                        ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
+                inviteButton.setVisibility(isInvited ? View.GONE : View.VISIBLE);
+                inviteButton.setText(isPending ? R.string.channel_invite_sending : R.string.channel_invite_action);
+                inviteButton.setEnabled(!isPending);
+                inviteButton.setAlpha(isPending ? 0.55f : 1f);
+                invitedLabel.setVisibility(isInvited ? View.VISIBLE : View.GONE);
+                cancelInvite.setVisibility(isInvited ? View.VISIBLE : View.GONE);
+
+                // Tapping the row toggles the round multi-select checkbox.
                 row.setOnClickListener(v -> {
+                    if (invited.contains(friend)) return;
                     if (picked.contains(friend)) picked.remove(friend);
                     else picked.add(friend);
-                    check.setChecked(picked.contains(friend));
+                    check.setImageResource(picked.contains(friend)
+                            ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
+                    updateInviteFooter(inviteSelected, picked.size());
+                });
+                inviteButton.setOnClickListener(v -> {
+                    if (pending.contains(friend) || invited.contains(friend)) return;
+                    pending.add(friend);
+                    inviteButton.setText(R.string.channel_invite_sending);
+                    inviteButton.setEnabled(false);
+                    inviteButton.setAlpha(0.55f);
+                    inviteOne(friend, ok -> {
+                        pending.remove(friend);
+                        if (ok) {
+                            invited.add(friend);
+                            picked.remove(friend);
+                            inviteButton.setVisibility(View.GONE);
+                            check.setVisibility(View.GONE);
+                            check.setImageResource(R.drawable.ic_check_circle_off);
+                            invitedLabel.setVisibility(View.VISIBLE);
+                            cancelInvite.setVisibility(View.VISIBLE);
+                            updateInviteFooter(inviteSelected, picked.size());
+                            loadMembers();
+                        } else {
+                            inviteButton.setText(R.string.channel_invite_action);
+                            inviteButton.setEnabled(true);
+                            inviteButton.setAlpha(1f);
+                            Toast.makeText(this, R.string.channel_invite_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
+                cancelInvite.setOnClickListener(v -> {
+                    invited.remove(friend);
+                    invitedLabel.setVisibility(View.GONE);
+                    cancelInvite.setVisibility(View.GONE);
+                    check.setVisibility(View.VISIBLE);
+                    inviteButton.setText(R.string.channel_invite_action);
+                    inviteButton.setEnabled(true);
+                    inviteButton.setAlpha(1f);
+                    inviteButton.setVisibility(View.VISIBLE);
                 });
                 list.addView(row);
                 shown++;
@@ -274,45 +339,71 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             // Cap the list so a long friend list scrolls inside the sheet instead of
             // pushing the buttons off screen.
             android.view.ViewGroup.LayoutParams lp = scroller.getLayoutParams();
-            lp.height = Math.min((int) (shown * 56 * density), (int) (300 * density));
+            lp.height = Math.min((int) (shown * 60 * density), (int) (300 * density));
             scroller.setLayoutParams(lp);
             scroller.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
+            updateInviteFooter(inviteSelected, picked.size());
         };
 
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(android.text.Editable s) { render.run(); }
+            @Override public void afterTextChanged(android.text.Editable s) { renderRef[0].run(); }
         });
         menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
-        menu.findViewById(R.id.btnInvite).setOnClickListener(v -> {
+        inviteSelected.setOnClickListener(v -> {
             if (picked.isEmpty()) {
-                Toast.makeText(this, R.string.channel_invite_empty, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.channel_invite_pick, Toast.LENGTH_SHORT).show();
                 return;
             }
-            popup.dismiss();
-            sendInvites(new ArrayList<>(picked));
+            final List<String> batch = new ArrayList<>(picked);
+            inviteSelected.setEnabled(false);
+            inviteSelected.setText(R.string.channel_invite_sending);
+            new Thread(() -> {
+                final List<String> sent = new ArrayList<>();
+                for (String jid : batch) {
+                    try { if (xmpp.inviteToChannel(roomJid, jid)) sent.add(jid); }
+                    catch (Throwable t) { DiagLog.w("CHANNEL", "invite failed " + jid + ": " + t); }
+                }
+                runOnUiThread(() -> {
+                    invited.addAll(sent);
+                    picked.removeAll(sent);
+                    renderRef[0].run();
+                    Toast.makeText(this, getResources().getQuantityString(
+                            R.plurals.channel_invites_sent, sent.size(), sent.size()), Toast.LENGTH_SHORT).show();
+                    loadMembers();
+                });
+            }, "channel-invite").start();
         });
 
-        render.run();
+        renderRef[0].run();
         popup.showAtLocation(findViewById(R.id.channelRoot),
                 android.view.Gravity.CENTER, 0, 0);
     }
 
-    private void sendInvites(List<String> jids) {
+    private void updateInviteFooter(TextView button, int selected) {
+        if (button == null) return;
+        if (selected > 0) {
+            button.setText(getString(R.string.channel_invite_selected, selected));
+            button.setEnabled(true);
+            button.setAlpha(1f);
+        } else {
+            button.setText(R.string.channel_invite_action);
+            button.setEnabled(false);
+            button.setAlpha(0.5f);
+        }
+    }
+
+    private interface InviteResult { void onResult(boolean ok); }
+
+    private void inviteOne(String jid, InviteResult callback) {
         new Thread(() -> {
-            int sent = 0;
-            for (String jid : jids) {
-                try { if (xmpp.inviteToChannel(roomJid, jid)) sent++; }
-                catch (Throwable t) { DiagLog.w("CHANNEL", "invite failed " + jid + ": " + t); }
-            }
-            final int count = sent;
-            runOnUiThread(() -> {
-                Toast.makeText(this, getResources().getQuantityString(
-                        R.plurals.channel_invites_sent, count, count), Toast.LENGTH_SHORT).show();
-                loadMembers();
-            });
-        }, "channel-invite").start();
+            boolean ok = false;
+            try { ok = xmpp.inviteToChannel(roomJid, jid); }
+            catch (Throwable t) { DiagLog.w("CHANNEL", "invite failed " + jid + ": " + t); }
+            final boolean sent = ok;
+            runOnUiThread(() -> callback.onResult(sent));
+        }, "channel-invite-one").start();
     }
 
     private void loadMembers() {
