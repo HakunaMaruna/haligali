@@ -17,13 +17,5 @@ jobs:
           git config user.email ci@haligali.local
           git config user.name ci
           git add -A
-          git commit -m "feat(channels): stage 1 - MUC backend support" || echo "nothing to commit"
+          git commit -m "feat(channels): stage 1 - MUC backend support"
           git push origin feature/channels
-      - name: Self delete workflow
-        run: |
-          git checkout main
-          git pull origin main
-          rm -f .github/workflows/apply-channels.yml
-          git add -A
-          git commit -m "chore: remove apply workflow" || echo "nothing"
-          git push origin main
