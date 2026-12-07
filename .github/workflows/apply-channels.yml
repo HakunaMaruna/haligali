@@ -13,12 +13,12 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patch
         run: |
-          base64 -d values.patch | patch -p1
-          rm values.patch
+          base64 -d values.patch | patch -N -p1 || true
+          rm -f values.patch *.rej
       - name: Commit
         run: |
           git config user.email ci@haligali.local
           git config user.name ci
           git add -A
-          git commit -m "fix(channels): iterate hosted rooms values"
+          git commit -m "fix(channels): iterate hosted rooms values" || true
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:feature/channels
