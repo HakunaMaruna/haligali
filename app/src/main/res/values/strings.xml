@@ -81,7 +81,9 @@
     <string name="channel_invite">Пригласить друзей</string>
     <string name="channel_invite_hint">Друзья из списка контактов получат приглашение в канал.</string>
     <string name="channel_invite_action">Пригласить</string>
-    <string name="channel_invite_by_jid">Ввести JID</string>
+    <string name="channel_invite_by_jid">Поиск пользователя</string>
+    <string name="channel_invite_search_hint">Поиск пользователя</string>
+    <string name="channel_invite_empty">Друзья не найдены</string>
     <string name="channel_invite_jid_hint">jid@server</string>
     <string name="channel_settings">Настройки канала</string>
     <plurals name="channel_invites_sent">

@@ -67,7 +67,9 @@
     <string name="channel_invite">Invite friends</string>
     <string name="channel_invite_hint">Friends from your contacts list receive a channel invitation.</string>
     <string name="channel_invite_action">Invite</string>
-    <string name="channel_invite_by_jid">Enter JID</string>
+    <string name="channel_invite_by_jid">Search user</string>
+    <string name="channel_invite_search_hint">Search user</string>
+    <string name="channel_invite_empty">No friends found</string>
     <string name="channel_invite_jid_hint">jid@server</string>
     <string name="channel_settings">Channel settings</string>
     <plurals name="channel_invites_sent">

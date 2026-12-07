@@ -221,54 +221,72 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void showInviteDialog() {
-        final List<String> friends = FriendsStore.list(this);
-        final List<String> picked = new ArrayList<>();
-        if (friends.isEmpty()) {
-            promptInviteJid();
-            return;
+        final List<String> friends = new ArrayList<>();
+        for (String jid : FriendsStore.list(this)) {
+            if (jid != null && !jid.trim().isEmpty() && !friends.contains(jid)) friends.add(jid);
         }
-        String[] labels = new String[friends.size()];
-        for (int i = 0; i < friends.size(); i++) labels[i] = XmppManager.displayName(friends.get(i));
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.channel_invite)
-                .setMultiChoiceItems(labels, null, (d, which, checked) -> {
-                    String jid = friends.get(which);
-                    if (checked) {
-                        if (!picked.contains(jid)) picked.add(jid);
-                    } else {
-                        picked.remove(jid);
-                    }
-                })
-                .setPositiveButton(R.string.channel_invite_action, (d, w) -> {
-                    if (picked.isEmpty()) {
-                        promptInviteJid();
-                    } else {
-                        sendInvites(picked);
-                    }
-                })
-                .setNeutralButton(R.string.channel_invite_by_jid, (d, w) -> promptInviteJid())
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
 
-    private void promptInviteJid() {
-        final EditText input = new EditText(this);
-        input.setHint(R.string.channel_invite_jid_hint);
-        input.setSingleLine(true);
-        int pad = (int) (getResources().getDisplayMetrics().density * 12);
-        input.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.channel_invite_by_jid)
-                .setView(input)
-                .setPositiveButton(R.string.channel_invite_action, (d, w) -> {
-                    String raw = input.getText().toString().trim();
-                    if (TextUtils.isEmpty(raw)) return;
-                    List<String> one = new ArrayList<>();
-                    one.add(xmpp.normalizeJid(raw));
-                    sendInvites(one);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        View menu = getLayoutInflater().inflate(R.layout.dialog_channel_invite, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setFocusable(true);
+        popup.setElevation((int) (getResources().getDisplayMetrics().density * 8));
+        PopupKit.close(menu, popup::dismiss);
+
+        final EditText search = menu.findViewById(R.id.inviteSearch);
+        final LinearLayout list = menu.findViewById(R.id.inviteList);
+        final TextView empty = menu.findViewById(R.id.inviteEmpty);
+        final java.util.Set<String> picked = new java.util.LinkedHashSet<>();
+
+        final Runnable render = () -> {
+            list.removeAllViews();
+            String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
+            int shown = 0;
+            for (String jid : friends) {
+                String name = XmppManager.displayName(jid);
+                if (name == null || name.trim().isEmpty()) name = jid;
+                if (!q.isEmpty() && !name.toLowerCase(Locale.getDefault()).contains(q)
+                        && !jid.toLowerCase(Locale.getDefault()).contains(q)) continue;
+                View row = getLayoutInflater().inflate(R.layout.item_invite_friend, list, false);
+                TextView avatar = row.findViewById(R.id.friendAvatar);
+                avatar.setText(name.substring(0, 1).toUpperCase(Locale.getDefault()));
+                ((TextView) row.findViewById(R.id.friendName)).setText(name);
+                ((TextView) row.findViewById(R.id.friendJid)).setText(jid);
+                final android.widget.CheckBox check = row.findViewById(R.id.friendCheck);
+                check.setChecked(picked.contains(jid));
+                final String friend = jid;
+                row.setOnClickListener(v -> {
+                    if (picked.contains(friend)) picked.remove(friend);
+                    else picked.add(friend);
+                    check.setChecked(picked.contains(friend));
+                });
+                list.addView(row);
+                shown++;
+            }
+            empty.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
+        };
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) { render.run(); }
+        });
+        menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
+        menu.findViewById(R.id.btnInvite).setOnClickListener(v -> {
+            if (picked.isEmpty()) {
+                Toast.makeText(this, R.string.channel_invite_empty, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            popup.dismiss();
+            sendInvites(new ArrayList<>(picked));
+        });
+
+        render.run();
+        popup.showAtLocation(findViewById(R.id.channelRoot),
+                android.view.Gravity.CENTER, 0, 0);
     }
 
     private void sendInvites(List<String> jids) {

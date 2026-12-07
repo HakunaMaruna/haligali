@@ -678,6 +678,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
+    /** Width for the three-dot/list menus: roomy enough for 17sp labels, never edge-to-edge. */
+    private int menuWidth() {
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        return Math.max(dp(240), Math.min(dp(280), screenW - dp(48)));
+    }
+
     private void confirmDeleteMessage(Msg msg) {
         View menu = getLayoutInflater().inflate(R.layout.delete_msg_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
@@ -716,7 +722,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, dp(240),
+                menu, menuWidth(),
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -1648,7 +1654,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
@@ -1681,7 +1687,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void showChannelMenu(View anchor) {
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
@@ -1729,7 +1735,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void showNotificationsSubmenu(View anchor) {
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true); popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);

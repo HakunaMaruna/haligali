@@ -211,7 +211,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         folders.add(getString(R.string.folder_new));
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, dp(240),
+                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -327,7 +327,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, dp(240),
+                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
