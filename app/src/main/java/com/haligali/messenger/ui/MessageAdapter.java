@@ -174,10 +174,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         return true;
                     }
                 });
+        // A photo opened its viewer on the very first tap, so the second tap of a
+        // fast double tap never reached the like gesture. On photos the detector now
+        // owns every tap: single tap opens, double tap likes, long press shows menu.
+        final android.view.GestureDetector photoGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
+                        return true;
+                    }
+                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (h.currentMsg != null) open(h, h.currentMsg);
+                        return true;
+                    }
+                    @Override public void onLongPress(android.view.MotionEvent e) {
+                        android.view.View.OnLongClickListener l = h.bubble.getOnLongClickListener();
+                        if (l != null) l.onLongClick(h.bubble);
+                    }
+                });
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
+        android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
-        if (h.image != null) h.image.setOnTouchListener(likeTouch);
+        if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(likeTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
         return h;
