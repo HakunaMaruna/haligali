@@ -1,0 +1,23 @@
+diff --git a/app/src/main/java/com/haligali/messenger/XmppManager.java b/app/src/main/java/com/haligali/messenger/XmppManager.java
+index 1c457d4..085d03d 100644
+--- a/app/src/main/java/com/haligali/messenger/XmppManager.java
++++ b/app/src/main/java/com/haligali/messenger/XmppManager.java
+@@ -249,16 +249,8 @@ public class XmppManager {
+             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+             if (muc == null) return null;
+             if (!muc.isJoined()) muc.create(org.jxmpp.jid.parts.Resourcepart.from(username));
+-            try {
+-                org.jivesoftware.smackx.xdata.form.Form form = muc.getConfigurationForm();
+-                org.jivesoftware.smackx.xdata.form.Form submit = form.createAnswerForm();
+-                try { submit.setAnswer("muc#roomconfig_roomname", name); } catch (Throwable ignored) {}
+-                try { submit.setAnswer("muc#roomconfig_roomdesc", ""); } catch (Throwable ignored) {}
+-                try { submit.setAnswer("muc#roomconfig_persistentroom", true); } catch (Throwable ignored) {}
+-                try { submit.setAnswer("muc#roomconfig_moderatedroom", true); } catch (Throwable ignored) {}
+-                try { submit.setAnswer("muc#roomconfig_publicroom", true); } catch (Throwable ignored) {}
+-                muc.sendConfigurationForm(submit);
+-            } catch (Throwable ignored) {}
++            // Room configuration is best-effort and server-dependent; skip to avoid
++            // Smack API mismatches. The room is created with server defaults.
+             mucRooms.put(roomJid, muc);
+             joinChannel(roomJid);
+             ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
