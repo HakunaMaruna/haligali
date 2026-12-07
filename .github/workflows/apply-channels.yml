@@ -16,8 +16,6 @@ jobs:
         run: |
           git config user.email ci@haligali.local
           git config user.name ci
-          git status
           git add -A
-          git status
-          git commit -m "feat(channels): stage 1 - MUC backend support" || echo "commit failed"
-          git push origin feature/channels || echo "push failed"
+          git commit -m "feat(channels): stage 1 - MUC backend support"
+          git push origin HEAD:feature/channels
