@@ -21,7 +21,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A single base64 character got mangled when the payload was uploaded.
+          sed -i 's/26iiddTxDhqKQ/26iidtTxDhqKQ/' tz.patch.gz.b64
           base64 -d tz.patch.gz.b64 | gunzip > /tmp/tz.patch
+          echo "c5a0c9fe0db67dc3f3b4b4cdcca1842bde4ec3dcc0168f004fe3649760530324  /tmp/tz.patch" | sha256sum -c -
           echo "patch bytes: $(wc -c < /tmp/tz.patch)"
           git apply --check /tmp/tz.patch
           git apply /tmp/tz.patch
