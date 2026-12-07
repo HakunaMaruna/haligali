@@ -122,6 +122,87 @@
     }));
   }
 
-  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); if(a.dataset.page==='dashboard') renderDashboard(); else if(a.dataset.page==='users') renderUsers(); else if(a.dataset.page==='rooms' || a.dataset.page==='channels' || a.dataset.page==='groups') renderRooms();}));
-  renderDashboard(); setInterval(renderDashboard, 5000);
+  async function renderSessions(){
+    if(!$content) return;
+    let sessions=[]; let loadError='';
+    try {
+      const resp=await fetch('/api/sessions');
+      const data=await resp.json().catch(()=>({}));
+      if(!resp.ok || data.error) throw new Error(data.error || 'HTTP '+resp.status);
+      sessions=Array.isArray(data) ? data : [];
+    } catch(e){ loadError=e?.message || String(e); }
+    if(loadError){
+      $content.innerHTML=`<div class="pageHead"><div><h1>Сессии</h1><p>Активные XMPP-сессии ejabberd.</p></div></div><div class="empty">Не удалось загрузить сессии: ${esc(loadError)}</div>`;
+      return;
+    }
+    const rows=sessions.map(s=>{
+      const jid=s.jid || (s.fullJid||'').split('/')[0] || '';
+      const resource=s.resource || (s.fullJid||'').split('/').slice(1).join('/') || '';
+      const fullJid=s.fullJid || (jid + (resource?'/'+resource:''));
+      return {s,jid,resource,fullJid,user:s.user||jid.split('@')[0]||'',host:s.host||(jid.split('@')[1]||'')||''};
+    });
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Сессии</h1><p>Активные подключения: JID, resource, IP, presence, uptime, node. Содержимое сообщений не показывается.</p></div><button class="btn" id="refreshSessions">Обновить</button></div>
+      <div class="panel">
+        <div class="toolbar"><input id="sessionFilter" placeholder="Фильтр по JID, resource, IP, node"/><button class="btn" id="applySessionFilter">Применить</button>${pill(sessions.length+' session(s)','pillGreen')}</div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>JID</th><th>Resource</th><th>IP</th><th class="right">Port</th><th class="right">Priority</th><th>Show</th><th>Status</th><th>Uptime</th><th>Node</th><th>Connection</th><th class="right">Действия</th></tr></thead>
+          <tbody id="sessionRows">
+          ${rows.length?rows.map(({s,jid,resource,fullJid,user,host})=>`<tr data-jid="${esc(jid)}" data-user="${esc(user)}" data-host="${esc(host)}" data-resource="${esc(resource)}" data-full-jid="${esc(fullJid)}">
+            <td class="mono"><strong>${esc(jid||'—')}</strong><div class="sub">${esc(fullJid)}</div></td>
+            <td>${esc(resource||'—')}</td>
+            <td class="mono">${esc(s.ip||'—')}</td>
+            <td class="right mono">${esc(s.port ?? '—')}</td>
+            <td class="right mono">${esc(s.priority ?? '—')}</td>
+            <td>${s.show?pill(s.show,'pillBlue'):'—'}</td>
+            <td>${esc(s.status||'')}</td>
+            <td>${s.uptime == null ? '—' : fmtUptime(s.uptime)}</td>
+            <td class="mono muted">${esc(s.node||'—')}</td>
+            <td>${esc(s.connection||'—')}</td>
+            <td class="actions"><button class="btn btnSm" data-act="kick_session">Отключить сессию</button> <button class="btn btnSm btnDanger" data-act="kick_user">Отключить пользователя</button></td>
+          </tr>`).join(''):'<tr><td colspan="11" class="empty">Нет активных сессий</td></tr>'}
+          </tbody></table></div></div>`;
+    document.getElementById('refreshSessions')?.addEventListener('click', renderSessions);
+    document.getElementById('applySessionFilter')?.addEventListener('click',()=>{
+      const q=(document.getElementById('sessionFilter')?.value||'').toLowerCase();
+      document.querySelectorAll('#sessionRows tr[data-jid]').forEach(r=>{ r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'; });
+    });
+    document.querySelectorAll('#sessionRows [data-act]').forEach(b=>b.addEventListener('click',async()=>{
+      const row=b.closest('tr'); if(!row) return; const act=b.dataset.act;
+      const jid=row.dataset.jid||''; const user=row.dataset.user||jid.split('@')[0]||''; const host=row.dataset.host||(jid.split('@')[1]||'')||''; const resource=row.dataset.resource||'';
+      const fullJid=row.dataset.fullJid||(jid + (resource?'/'+resource:''));
+      async function postSession(action,payload){
+        try {
+          const resp=await fetch('/api/sessions/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+          const result=await resp.json().catch(()=>({}));
+          if(!resp.ok || !result.ok){ alert('Не удалось выполнить '+action+': '+(result.error||resp.status)); return false; }
+          return true;
+        } catch(e){ alert('Не удалось выполнить '+action+': '+(e?.message||e)); return false; }
+      }
+      if(act==='kick_user'){
+        if(!jid || !user) return; if(!confirm('Отключить пользователя '+jid+'? Будут закрыты все сессии.')) return;
+        if(await postSession('kick_user',{jid,user,host})) renderSessions(); return;
+      }
+      if(act==='kick_session'){
+        if(!jid || !user || !resource) return; if(!confirm('Отключить сессию '+fullJid+'?')) return;
+        const reason=prompt('Причина отключения')||'admin panel';
+        if(await postSession('kick_session',{jid,user,host,resource,reason})) renderSessions();
+      }
+    }));
+  }
+
+  let currentPage='dashboard';
+  function renderPage(page){
+    currentPage=page || 'dashboard';
+    if(currentPage==='dashboard') renderDashboard();
+    else if(currentPage==='users') renderUsers();
+    else if(currentPage==='rooms' || currentPage==='channels' || currentPage==='groups') renderRooms();
+    else if(currentPage==='sessions') renderSessions();
+  }
+
+  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{
+    e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active');
+    renderPage(a.dataset.page || 'dashboard');
+  }));
+  renderDashboard(); setInterval(()=>{ if(currentPage==='dashboard') renderDashboard(); },5000);
 })();

@@ -32,8 +32,134 @@ def ej(args, timeout=8):
     out, err, code = run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
     return out if code == 0 else ""
 
+def ej_result(args, timeout=8):
+    return run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
+
 def lines(s):
     return [x.strip() for x in (s or "").splitlines() if x.strip() and not x.startswith("Unhandled exception")]
+
+def raw_lines(s):
+    return [x for x in (s or "").splitlines() if x.strip() and not x.startswith("Unhandled exception")]
+
+def int_or_none(value):
+    try:
+        return int(str(value).strip())
+    except Exception:
+        return None
+
+def tab_field(parts, index, strip=True):
+    if index >= len(parts): return ""
+    value = parts[index] or ""
+    return value.strip() if strip else value
+
+def session_lines(raw):
+    out = []
+    for line in raw_lines(raw):
+        parts = line.split("\t")
+        while len(parts) < 10: parts.append("")
+        full_jid = tab_field(parts, 0)
+        bare = full_jid.partition("/")[0]
+        user, at, parsed_host = bare.partition("@")
+        host = parsed_host if at else DOMAIN
+        resource = tab_field(parts, 8, strip=False) or full_jid.partition("/")[2]
+        full_with_resource = full_jid if full_jid.partition("/")[2] else (full_jid + "/" + resource if resource else full_jid)
+        status_text = tab_field(parts, 9, strip=False)
+        out.append({
+            "jid": bare,
+            "fullJid": full_with_resource,
+            "user": user,
+            "host": host,
+            "resource": resource,
+            "connection": tab_field(parts, 1),
+            "ip": tab_field(parts, 2),
+            "port": int_or_none(tab_field(parts, 3)),
+            "priority": int_or_none(tab_field(parts, 4)),
+            "node": tab_field(parts, 5),
+            "uptime": int_or_none(tab_field(parts, 6)),
+            "show": tab_field(parts, 7),
+            "status": status_text,
+            "statustext": status_text,
+        })
+    return out
+
+def connected_sessions():
+    out, err, code = ej_result(["connected_users_info"])
+    if code != 0:
+        raise RuntimeError("ejabberdctl_connected_users_info_failed")
+    return session_lines(out)
+
+def valid_localpart(name):
+    if not name or len(name) > 64: return False
+    import re
+    return bool(re.fullmatch(r"[a-zA-Z0-9._-]+", name))
+
+def valid_host(value):
+    if not isinstance(value, str): return False
+    host = value.strip().lower()
+    if not host or len(host) > 255 or host != value.lower(): return False
+    if any(ch.isspace() or ord(ch) < 32 or ch in ("@", "/") for ch in host): return False
+    if host == "localhost": return True
+    try:
+        import ipaddress
+        ipaddress.ip_address(host); return True
+    except Exception:
+        pass
+    if host.startswith("[") and host.endswith("]"):
+        try:
+            import ipaddress
+            ipaddress.ip_address(host[1:-1]); return True
+        except Exception:
+            return False
+    import re
+    labels = host.split(".")
+    return all(bool(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)) for label in labels)
+
+def valid_resource(value):
+    if not isinstance(value, str): return False
+    if not value or len(value) > 1024 or value != value.strip(): return False
+    if any(ord(ch) < 32 or ch in ("\x00", "\r", "\n") for ch in value): return False
+    return True
+
+def valid_reason(value):
+    if not isinstance(value, str): return False
+    if len(value) > 256 or any(ch in value for ch in ("\x00", "\r", "\n")): return False
+    return True
+
+def session_target(body):
+    if not isinstance(body, dict): raise ValueError("bad_json")
+    raw_jid = body.get("jid") or body.get("fullJid") or ""
+    if not isinstance(raw_jid, str): raw_jid = ""
+    raw_jid = raw_jid.strip()
+    bare, _, jid_resource = raw_jid.partition("/")
+    parsed_user, at, parsed_host = bare.partition("@")
+    user_value = body.get("user") or body.get("localpart") or parsed_user
+    if "host" in body:
+        provided_host = body.get("host")
+        if provided_host == "" or provided_host is None:
+            if at and parsed_host: host_value = parsed_host
+            else: raise ValueError("bad_host")
+        else:
+            host_value = provided_host
+    else:
+        host_value = parsed_host if at else DOMAIN
+    if not isinstance(user_value, str) or not isinstance(host_value, str): raise ValueError("bad_user_host")
+    user = user_value.strip().lower(); host = host_value.strip().lower()
+    if not valid_localpart(user): raise ValueError("bad_user")
+    if not valid_host(host): raise ValueError("bad_host")
+    return user, host, jid_resource
+
+def kick_user(user, host):
+    out, err, code = ej_result(["kick_user", user, host])
+    if code != 0: return None, False
+    kicked_sessions = None
+    import re
+    match = re.search(r"Kicked sessions:\s*(\d+)", out or "")
+    if match: kicked_sessions = int(match.group(1))
+    return kicked_sessions, True
+
+def kick_session(user, host, resource, reason):
+    out, err, code = ej_result(["kick_session", user, host, resource, reason])
+    return code == 0
 
 def read_cpu():
     try:
@@ -106,11 +232,6 @@ def user_rows():
             "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else "user",
         })
     return rows
-
-def valid_localpart(name):
-    if not name or len(name) > 64: return False
-    import re
-    return bool(re.fullmatch(r"[a-zA-Z0-9._-]+", name))
 
 def connected_count():
     s = ej(["connected_users_number"]); 
@@ -204,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/dashboard/history": self.send_json(history())
             elif path == "/api/users": self.send_json(user_rows())
             elif path == "/api/rooms": self.send_json(rooms())
+            elif path == "/api/sessions": self.send_json(connected_sessions())
             elif path == "/api/health": self.send_json({"ok": True})
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)
@@ -220,6 +342,34 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
         body = self.read_json(); 
         try:
+            if path == "/api/sessions/kick_user":
+                try:
+                    user, host, _ = session_target(body)
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                kicked_sessions, ok = kick_user(user, host)
+                if not ok: return self.send_json({"error":"kick_user_failed"}, 502)
+                target = user + "@" + host
+                self.audit("session.kick_user", target)
+                return self.send_json({"ok": True, "kickedSessions": kicked_sessions})
+            if path == "/api/sessions/kick_session":
+                try:
+                    user, host, jid_resource = session_target(body)
+                    if "resource" in body:
+                        resource = body.get("resource")
+                    else:
+                        resource = jid_resource
+                    if not valid_resource(resource): raise ValueError("bad_resource")
+                    reason = body.get("reason", "admin panel")
+                    if reason is None: reason = "admin panel"
+                    if not valid_reason(reason): raise ValueError("bad_reason")
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                if not kick_session(user, host, resource, reason):
+                    return self.send_json({"error":"kick_session_failed"}, 502)
+                target = user + "@" + host + "/" + resource
+                self.audit("session.kick_session", target)
+                return self.send_json({"ok": True})
             if path == "/api/rooms":
                 name=(body.get("name") or "").strip().lower(); title=(body.get("title") or name).strip(); desc=(body.get("description") or "").strip()
                 if not safe_name(name): return self.send_json({"error":"bad_room_name"},400)
