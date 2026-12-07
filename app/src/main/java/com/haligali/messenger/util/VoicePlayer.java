@@ -19,6 +19,7 @@ public final class VoicePlayer {
     private MediaPlayer mp;
     private String currentId;
     private float speed = 1f;
+    private boolean muted = false;
     private Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -40,13 +41,18 @@ public final class VoicePlayer {
     public synchronized String currentId() { return currentId; }
     public synchronized boolean isPlaying(String id) { return id != null && id.equals(currentId) && mp != null && mp.isPlaying(); }
     public synchronized float speed() { return speed; }
+    public synchronized void setMuted(boolean m) { muted = m; applyVolume(); }
+
+    private void applyVolume() {
+        try { if (mp != null) mp.setVolume(muted ? 0f : 1f, muted ? 0f : 1f); } catch (Throwable ignored) {}
+    }
 
     public synchronized void toggle(String id, String path, Listener l) {
         this.listener = l;
         if (id != null && id.equals(currentId) && mp != null) {
             try {
                 if (mp.isPlaying()) { mp.pause(); if (listener != null) listener.onProgress(id, mp.getCurrentPosition(), mp.getDuration(), false); }
-                else { applySpeed(); mp.start(); ui.post(tick); }
+                else { applySpeed(); applyVolume(); mp.start(); ui.post(tick); }
             } catch (Throwable ignored) {}
             return;
         }
@@ -70,6 +76,7 @@ public final class VoicePlayer {
             currentId = id;
             mp = p;
             applySpeed();
+            applyVolume();
             p.start();
             ui.post(tick);
         } catch (Throwable t) {

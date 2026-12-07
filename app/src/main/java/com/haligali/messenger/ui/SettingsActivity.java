@@ -53,6 +53,21 @@ public class SettingsActivity extends AppCompatActivity {
         noir.setChecked(ThemePrefs.isNoir(this));
         noir.setOnCheckedChangeListener((b, checked) -> { ThemePrefs.setNoir(this, checked); recreate(); });
 
+        SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
+        if (autoplay != null) {
+            autoplay.setChecked(com.haligali.messenger.util.MediaPrefs.isAutoplay(this));
+            autoplay.setOnCheckedChangeListener((b, checked) ->
+                    com.haligali.messenger.util.MediaPrefs.setAutoplay(this, checked));
+        }
+        SwitchCompat sound = findViewById(R.id.soundSwitch);
+        if (sound != null) {
+            sound.setChecked(com.haligali.messenger.util.MediaPrefs.isSoundOn(this));
+            sound.setOnCheckedChangeListener((b, checked) -> {
+                com.haligali.messenger.util.MediaPrefs.setSoundOn(this, checked);
+                com.haligali.messenger.util.VoicePlayer.get().setMuted(!checked);
+            });
+        }
+
         View petRow = findViewById(R.id.petRow);
         if (PetStore.featureOn()) {
             petRow.setVisibility(View.VISIBLE);

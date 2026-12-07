@@ -1839,15 +1839,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             t.setTextSize(13);
             t.setPadding(dp(8), dp(6), dp(8), dp(6));
             t.setTextColor(ContextCompat.getColor(this, idx == 0 ? R.color.hg_primary : R.color.text_secondary));
-            t.setOnClickListener(v -> { tab[0] = idx; renderHistory(items, tabRow, msgs, tab); });
+            t.setOnClickListener(v -> { tab[0] = idx; renderHistory(items, tabRow, msgs, tab, popup); });
             tabRow.addView(t);
         }
-        renderHistory(items, tabRow, msgs, tab);
+        renderHistory(items, tabRow, msgs, tab, popup);
         popup.showAtLocation(list != null ? list : root, android.view.Gravity.CENTER, 0, 0);
     }
 
     private void renderHistory(android.widget.LinearLayout items, android.widget.LinearLayout tabRow,
-                               java.util.List<Msg> msgs, int[] tab) {
+                               java.util.List<Msg> msgs, int[] tab, android.widget.PopupWindow popup) {
         if (items == null) return;
         // re-style tabs
         for (int i = 0; i < tabRow.getChildCount(); i++) {
@@ -1856,31 +1856,154 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         // remove rows after tabs
         while (items.getChildCount() > 1) items.removeViewAt(items.getChildCount() - 1);
-        java.util.List<String> rows = historyRows(msgs, tab[0]);
-        if (rows.isEmpty()) { items.addView(chatMenuItem("Пусто", v -> {})); return; }
-        for (String r : rows) {
-            android.view.View row = chatMenuItem(r, v -> {});
-            row.setClickable(false);
-            items.addView(row);
-        }
+        if (tab[0] == 0) renderMediaGallery(items, msgs, popup);
+        else if (tab[0] == 1) renderLinkSection(items, msgs);
+        else renderAttachmentSection(items, msgs, popup);
     }
 
-    private java.util.List<String> historyRows(java.util.List<Msg> msgs, int tab) {
-        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+    /** Grid of photo and video thumbnails inside the history modal. */
+    private void renderMediaGallery(android.widget.LinearLayout items, java.util.List<Msg> msgs,
+                                    android.widget.PopupWindow popup) {
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(3);
+        grid.setPadding(dp(8), dp(6), dp(8), dp(8));
+        int cell = dp(84);
+        int shown = 0;
         for (Msg m : msgs) {
-            boolean media = m.hasMedia();
             String kind = m.mediaKind == null ? "" : m.mediaKind;
             boolean photo = "image".equals(kind);
             boolean video = "video".equals(kind);
-            if (tab == 0) { // Медиа: photos + video
-                if (photo || video) out.add((photo ? "🖼 " : "🎬 ") + (m.fileName != null ? m.fileName : MediaStore.displayLabel(m)));
-            } else if (tab == 1) { // Ссылки
-                for (String link : extractLinks(m.text)) out.add("🔗 " + link);
-            } else { // Вложения
-                if (media && !photo && !video) out.add("📎 " + (m.fileName != null ? m.fileName : MediaStore.displayLabel(m)));
+            if (!photo && !video) continue;
+            if (shown++ >= 30) break;
+            grid.addView(galleryTile(m, video, cell, popup));
+        }
+        if (shown == 0) { items.addView(historyHint(R.string.media_gallery_empty)); return; }
+        items.addView(grid);
+    }
+
+    private android.view.View galleryTile(Msg m, boolean video, int cell, android.widget.PopupWindow popup) {
+        android.widget.FrameLayout tile = new android.widget.FrameLayout(this);
+        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+        lp.width = cell;
+        lp.height = cell;
+        int gap = dp(3);
+        lp.setMargins(gap, gap, gap, gap);
+        tile.setLayoutParams(lp);
+        tile.setBackgroundResource(R.drawable.bg_photo_stroke);
+        android.widget.ImageView img = new android.widget.ImageView(this);
+        img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        img.setImageResource(video ? R.drawable.ic_video : R.drawable.ic_image);
+        tile.addView(img, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        if (video) {
+            android.widget.ImageView play = new android.widget.ImageView(this);
+            play.setImageResource(R.drawable.ic_play);
+            play.setColorFilter(0xFFFFFFFF);
+            tile.addView(play, new android.widget.FrameLayout.LayoutParams(dp(26), dp(26),
+                    android.view.Gravity.CENTER));
+        }
+        final String src = MessageAdapter.sourceFor(m);
+        if (src != null) {
+            new Thread(() -> {
+                android.graphics.Bitmap bmp = MessageAdapter.loadThumb(
+                        getApplicationContext(), src, cell * 2);
+                if (bmp != null) img.post(() -> img.setImageBitmap(bmp));
+            }, "hg-thumb").start();
+        }
+        tile.setOnClickListener(v -> {
+            popup.dismiss();
+            if (m.id != null) jumpToMessage(m.id);
+        });
+        return tile;
+    }
+
+    private void renderLinkSection(android.widget.LinearLayout items, java.util.List<Msg> msgs) {
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        int shown = 0;
+        for (Msg m : msgs) {
+            for (String link : extractLinks(m.text)) {
+                if (!seen.add(link)) continue;
+                shown++;
+                final String url = link;
+                items.addView(historyCard(linkHost(link), link, v -> {
+                    try {
+                        android.content.Intent i = new android.content.Intent(
+                                android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    } catch (Throwable ignored) {}
+                }));
             }
         }
-        return out;
+        if (shown == 0) items.addView(historyHint(R.string.media_links_empty));
+    }
+
+    private void renderAttachmentSection(android.widget.LinearLayout items, java.util.List<Msg> msgs,
+                                        android.widget.PopupWindow popup) {
+        int shown = 0;
+        for (Msg m : msgs) {
+            if (!m.hasMedia()) continue;
+            String kind = m.mediaKind == null ? "" : m.mediaKind;
+            if ("image".equals(kind) || "video".equals(kind) || "voice".equals(kind) || "audio".equals(kind)) continue;
+            shown++;
+            String name = m.fileName != null ? m.fileName : MediaStore.displayLabel(m);
+            items.addView(historyCard(name, m.mime != null ? m.mime : getString(R.string.attach), v -> {
+                popup.dismiss();
+                if (m.id != null) jumpToMessage(m.id);
+            }));
+        }
+        if (shown == 0) items.addView(historyHint(R.string.media_files_empty));
+    }
+
+    /** One rounded card row used by the links and attachments sections. */
+    private android.view.View historyCard(String title, String subtitle,
+                                         android.view.View.OnClickListener l) {
+        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+        card.setOrientation(android.widget.LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.bg_card);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(dp(10), dp(3), dp(10), dp(3));
+        card.setLayoutParams(clp);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        t.setTextSize(14);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(t);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView sub = new TextView(this);
+            sub.setText(subtitle);
+            sub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            sub.setTextSize(12);
+            sub.setMaxLines(1);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            card.addView(sub);
+        }
+        card.setOnClickListener(l);
+        return card;
+    }
+
+    private TextView historyHint(int stringRes) {
+        TextView tv = new TextView(this);
+        tv.setText(stringRes);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        tv.setTextSize(13);
+        tv.setPadding(dp(14), dp(16), dp(14), dp(16));
+        return tv;
+    }
+
+    private String linkHost(String link) {
+        try {
+            String host = new java.net.URL(link).getHost();
+            if (host != null && host.startsWith("www.")) host = host.substring(4);
+            if (host != null && !host.isEmpty()) return host;
+        } catch (Throwable ignored) {}
+        return link;
     }
 
     private java.util.List<String> extractLinks(String text) {

@@ -54,6 +54,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             };
     private boolean selectionMode = false;
     private String pulseId = null;
+    private String playingId = null;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
     public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
 
@@ -281,6 +282,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceRow.setVisibility(View.GONE);
         h.voiceSpeed.setVisibility(View.GONE);
         h.fileRow.setVisibility(View.GONE);
+        h.imageAction.setVisibility(View.GONE);
+        h.fileAction.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
@@ -503,6 +506,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         }
         bindProgress(h, m);
+        bindPhotoAction(h, m);
         String time = fmt.format(new Date(m.timestamp));
         boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");
         int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
@@ -544,11 +548,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindProgress(H h, Msg m) {
-        boolean show = m.outgoing && m.uploading && m.uploadProgress >= 0 && m.uploadProgress < 100;
+        // Keep the ring visible for the whole upload. It used to disappear at the
+        // 95% ceiling, which read as a freeze while the server finished the request.
+        boolean show = m.outgoing && m.uploading;
         h.progressWrap.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
-            h.progressBar.setProgress(Math.max(0, Math.min(100, m.uploadProgress)));
-            h.progressText.setText(m.uploadProgress + "%");
+            int pct = m.uploadProgress < 0 ? 0 : Math.min(99, m.uploadProgress);
+            h.progressBar.setProgress(pct);
+            h.progressText.setText(pct + "%");
         }
     }
 
@@ -635,6 +642,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(m.text);
         }
+        bindFileAction(h, m);
         View.OnClickListener open = v -> open(h, m);
         h.fileRow.setOnClickListener(open);
         h.bubble.setOnClickListener(open);
@@ -652,6 +660,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voicePlay.setColorFilter(Color.WHITE);
 
         VoicePlayer vp = VoicePlayer.get();
+        vp.setMuted(!com.haligali.messenger.util.MediaPrefs.isSoundOn(ctx));
+        setActiveRing(h, m.id != null && m.id.equals(playingId));
         boolean playing = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
         if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
@@ -663,28 +673,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         h.voicePlay.setOnClickListener(v -> {
             String path = resolvePath(m);
-            if (path == null) return;
-            vp.toggle(m.id, path, new VoicePlayer.Listener() {
-                @Override public void onProgress(String id, int ms, int dur, boolean isPlaying) {
-                    if (!id.equals(m.id)) return;
-                    h.voicePlay.post(() -> {
-                        h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
-                        h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
-                        h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
-                        h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
-                    });
-                }
-                @Override public void onDone(String id) {
-                    if (!id.equals(m.id)) return;
-                    h.voicePlay.post(() -> {
-                        h.voicePlay.setImageResource(R.drawable.ic_play);
-                        h.voiceWave.setProgress(0f);
-                        h.voiceDuration.setText(formatMs(m.durationMs));
-                    });
-                }
-            });
-            boolean now = vp.isPlaying(m.id);
-            h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
+            if (path != null) {
+                startVoice(h, m, path);
+            } else if (m.mediaUrl != null && m.mediaKey != null) {
+                // A voice note that is not cached locally used to make the tap do
+                // nothing. Fetch the blob first, then start playback.
+                playVoiceAfterDownload(h, m);
+            } else {
+                android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+            }
         });
 
         h.voiceWave.setOnSeekListener(fraction -> {
@@ -724,6 +721,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void open(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
+        if ("video".equals(m.mediaKind) && !com.haligali.messenger.util.MediaPrefs.isAutoplay(ctx)) {
+            new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    .setTitle(R.string.media_play)
+                    .setMessage(R.string.media_autoplay_off)
+                    .setPositiveButton(R.string.media_play, (d, w) -> openNow(h, m))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        openNow(h, m);
+    }
+
+    private void openNow(H h, Msg m) {
         try {
             String path = resolvePath(m);
             if (path == null && m.mediaUrl != null && m.mediaKey != null) {
@@ -757,7 +768,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
-    private void downloadAndOpen(H h, Msg m) {
+    private void downloadAndOpen(H h, Msg m) { downloadFile(h, m, true); }
+
+    private void downloadFile(H h, Msg m, boolean openAfter) {
         final Context ctx = h.itemView.getContext();
         final View v = LayoutInflater.from(ctx).inflate(R.layout.dialog_download_progress, null, false);
         final TextView nameTv = v.findViewById(R.id.dlName);
@@ -825,7 +838,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         dlg.dismiss();
                     }
                     android.widget.Toast.makeText(ctx, ctx.getString(R.string.download_saved_to, out.getName()), android.widget.Toast.LENGTH_LONG).show();
-                    if (!backgrounded[0]) {
+                    if (openAfter && !backgrounded[0]) {
                         try {
                             Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
                             Intent i = new Intent(Intent.ACTION_VIEW);
@@ -846,6 +859,136 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 });
             }
         }, "hg-download").start();
+    }
+
+    /** Photo/video/filed media: "Скачать" (photo, file) or "Play" (video), left of the time. */
+    private void bindPhotoAction(H h, Msg m) {
+        h.imageAction.setVisibility(View.VISIBLE);
+        h.imageAction.setText(R.string.media_save);
+        h.imageAction.setOnClickListener(v -> {
+            if (m.mediaUrl != null && m.mediaKey != null) downloadFile(h, m, false);
+            else copyLocalToDownloads(h, m);
+        });
+    }
+
+    private void bindFileAction(H h, Msg m) {
+        boolean video = "video".equals(m.mediaKind);
+        boolean remote = m.mediaUrl != null && m.mediaKey != null;
+        boolean local = resolvePath(m) != null;
+        if (!remote && !local) { h.fileAction.setVisibility(View.GONE); return; }
+        h.fileAction.setVisibility(View.VISIBLE);
+        h.fileAction.setText(video ? R.string.media_play : R.string.media_save);
+        h.fileAction.setOnClickListener(v -> {
+            if (video) open(h, m);
+            else if (remote) downloadFile(h, m, false);
+            else copyLocalToDownloads(h, m);
+        });
+    }
+
+    /** Copy an already cached attachment into the user-visible downloads folder. */
+    private void copyLocalToDownloads(H h, Msg m) {
+        final Context ctx = h.itemView.getContext();
+        try {
+            String p = resolvePath(m);
+            if (p == null) {
+                android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            File src = new File(p);
+            File dir = com.haligali.messenger.util.DownloadStore.dir(ctx);
+            File out = new File(dir, src.getName());
+            if (!out.equals(src) && (!out.exists() || out.length() != src.length())) {
+                try (java.io.InputStream in = new java.io.FileInputStream(src);
+                     java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
+                }
+            }
+            com.haligali.messenger.util.DownloadStore.add(ctx, out.getName(), out.getAbsolutePath(), m.mime);
+            android.widget.Toast.makeText(ctx, ctx.getString(R.string.download_saved_to, out.getName()),
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void startVoice(H h, Msg m, String path) {
+        VoicePlayer vp = VoicePlayer.get();
+        vp.toggle(m.id, path, new VoicePlayer.Listener() {
+            @Override public void onProgress(String id, int ms, int dur, boolean isPlaying) {
+                if (!id.equals(m.id)) return;
+                h.voicePlay.post(() -> {
+                    h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                    h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
+                    h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
+                    h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
+                });
+            }
+            @Override public void onDone(String id) {
+                if (!id.equals(m.id)) return;
+                h.voicePlay.post(() -> {
+                    h.voicePlay.setImageResource(R.drawable.ic_play);
+                    h.voiceWave.setProgress(0f);
+                    h.voiceDuration.setText(formatMs(m.durationMs));
+                });
+            }
+        });
+        boolean now = vp.isPlaying(m.id);
+        h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
+        markPlaying(now ? m.id : null);
+    }
+
+    /** Download a voice note that has no local file yet, then play it. */
+    private void playVoiceAfterDownload(H h, Msg m) {
+        final Context ctx = h.itemView.getContext();
+        android.widget.Toast.makeText(ctx, R.string.download_in_progress, android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                File dir = new File(ctx.getCacheDir(), "voice");
+                String name = m.fileName != null && !m.fileName.isEmpty()
+                        ? m.fileName : "voice_" + m.id + ".m4a";
+                File out = com.haligali.messenger.util.MediaStore.downloadDecryptedTo(
+                        ctx, m.mediaUrl, m.mediaKey, name, dir, null);
+                m.mediaLocalPath = out.getAbsolutePath();
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(m.id, m.mediaLocalPath, m.imageUri);
+                h.itemView.post(() -> startVoice(h, m, out.getAbsolutePath()));
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("VOICE", "download failed: " + t);
+                h.itemView.post(() -> android.widget.Toast.makeText(ctx,
+                        R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show());
+            }
+        }, "hg-voice").start();
+    }
+
+    /** Outline the bubble that is currently playing. */
+    private void setActiveRing(H h, boolean active) {
+        h.bubble.setForeground(active
+                ? ContextCompat.getDrawable(h.itemView.getContext(), R.drawable.bg_active_stroke) : null);
+    }
+
+    /** Rebind only the rows whose playing state changed. */
+    private void markPlaying(String id) {
+        if (eq(playingId, id)) return;
+        String old = playingId;
+        playingId = id;
+        int a = indexOfId(old);
+        if (a >= 0) notifyItemChanged(a);
+        int b = indexOfId(id);
+        if (b >= 0 && b != a) notifyItemChanged(b);
+    }
+
+    /** Public wrapper so the media gallery resolves the same source as a bubble. */
+    public static String sourceFor(Msg m) { return mediaSource(m); }
+
+    /** Decode a small bitmap for gallery tiles (shares the bubble image cache). */
+    public static android.graphics.Bitmap loadThumb(Context ctx, String src, int maxPx) {
+        if (src == null) return null;
+        android.graphics.Bitmap cached = IMG_CACHE.get(src);
+        if (cached != null && !cached.isRecycled()) return cached;
+        android.graphics.Bitmap b = decodeBitmapRespectExif(ctx, src, maxPx);
+        if (b != null) IMG_CACHE.put(src, b);
+        return b;
     }
 
     private static String resolvePath(Msg m) {
@@ -921,7 +1064,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction;
         final View likeHeart;
         final android.widget.LinearLayout linkPreview;
         final ImageView linkImage;
@@ -947,6 +1090,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             body = v.findViewById(R.id.body);
             meta = v.findViewById(R.id.meta);
             imageMeta = v.findViewById(R.id.imageMeta);
+            imageAction = v.findViewById(R.id.imageAction);
+            fileAction = v.findViewById(R.id.fileAction);
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             replyPreview = v.findViewById(R.id.replyPreview);

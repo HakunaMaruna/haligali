@@ -309,8 +309,10 @@ public final class MediaStore {
                 os.write(data, off, n);
                 off += n;
                 if (progress != null) {
-                    int pct = 25 + (int) (70L * off / Math.max(1, data.length));
-                    progress.onProgress(Math.min(95, pct));
+                    // Report the real percentage (capped just below completion so the
+                    // 100% tick stays with the server acknowledgement).
+                    int pct = 25 + (int) (74L * off / Math.max(1, data.length));
+                    progress.onProgress(Math.min(99, pct));
                 }
             }
             os.flush();

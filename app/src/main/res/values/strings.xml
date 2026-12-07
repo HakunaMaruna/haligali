@@ -386,4 +386,15 @@
     <string name="pack_added">Набор добавлен</string>
     <string name="pack_failed">Не удалось загрузить набор</string>
     <string name="pack_delete">Удалить набор</string>
+    <string name="media_save">Скачать</string>
+    <string name="media_play">Play</string>
+    <string name="media_autoplay_off">Автовоспроизведение выключено. Воспроизвести видео?</string>
+    <string name="media_gallery_empty">Пока нет фото и видео</string>
+    <string name="media_links_empty">Ссылок нет</string>
+    <string name="media_files_empty">Вложений нет</string>
+    <string name="settings_media">Медиа</string>
+    <string name="settings_autoplay">Автовоспроизведение видео</string>
+    <string name="settings_autoplay_hint">Воспроизводить видео сразу при открытии</string>
+    <string name="settings_sound">Звук</string>
+    <string name="settings_sound_hint">Звук голосовых сообщений и видео</string>
 </resources>

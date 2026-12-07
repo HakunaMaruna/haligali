@@ -78,15 +78,30 @@
                 android:background="@drawable/bg_photo_stroke"
                 android:padding="2dp"
                 android:contentDescription="@string/attach_photo" />
-            <TextView
-                android:id="@+id/imageMeta"
+            <LinearLayout
+                android:id="@+id/imageMetaBar"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="bottom|end"
                 android:layout_margin="6dp"
-                android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-                android:background="@color/hg_image_scrim"
-                android:textColor="@color/hg_on_primary" android:textSize="11sp"
-                android:fontFeatureSettings="tnum"/>
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView
+                    android:id="@+id/imageAction"
+                    android:layout_width="wrap_content" android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:gravity="center"
+                    android:paddingStart="10dp" android:paddingEnd="10dp"
+                    android:background="@drawable/bg_chip_stroke"
+                    android:textColor="@color/hg_on_primary" android:textSize="11sp"
+                    android:textStyle="bold" android:visibility="gone"
+                    android:text="@string/media_save"/>
+                <TextView
+                    android:id="@+id/imageMeta"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+                    android:background="@color/hg_image_scrim"
+                    android:textColor="@color/hg_on_primary" android:textSize="11sp"
+                    android:fontFeatureSettings="tnum"/>
+            </LinearLayout>
 
             <FrameLayout
                 android:id="@+id/progressWrap"
@@ -176,6 +191,16 @@
                 android:maxWidth="252dp"
                 android:textColor="@color/text_primary" android:textSize="14sp"
                 android:maxLines="2" android:ellipsize="end"/>
+            <TextView
+                android:id="@+id/fileAction"
+                android:layout_width="wrap_content" android:layout_height="28dp"
+                android:layout_marginStart="10dp"
+                android:gravity="center"
+                android:paddingStart="10dp" android:paddingEnd="10dp"
+                android:background="@drawable/bg_chip_stroke"
+                android:textColor="@color/hg_on_primary" android:textSize="11sp"
+                android:textStyle="bold" android:visibility="gone"
+                android:text="@string/media_save"/>
         </LinearLayout>
 
         <TextView
