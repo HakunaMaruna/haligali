@@ -698,7 +698,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, dp(240),
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -1590,7 +1590,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void showChatMenu(View anchor) {
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
@@ -1651,7 +1651,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void showNotificationsSubmenu(View anchor) {
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true); popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);

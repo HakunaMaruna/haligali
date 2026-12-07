@@ -494,7 +494,11 @@ public final class ChatStore {
         init(appCtx);
         // Never create a "chat with myself" — it happens when normalizeJid() resolves
         // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
-        if (peer != null && ownLocal != null && !ownLocal.isEmpty()) {
+        // Self-chat guard must not swallow MUC channels: a channel room JID
+        // (alice@conference.localhost) has the same localpart as the user, but it
+        // is a real conversation and must be stored.
+        boolean isChannelPeer = peer != null && peer.toLowerCase().contains("conference");
+        if (!isChannelPeer && peer != null && ownLocal != null && !ownLocal.isEmpty()) {
             String p = peer.toLowerCase();
             int at = p.indexOf('@');
             String local = at >= 0 ? p.substring(0, at) : p;
