@@ -292,10 +292,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
             @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 1f; }
             @Override public float getSwipeEscapeVelocity(float defaultValue) { return dp(120); }
-            @Override public long getAnimationDuration(android.content.Context context, int animationType, float dX, float dY) {
-                if (animationType == androidx.recyclerview.widget.ItemTouchHelper.ANIMATION_TYPE_SWIPE_CANCEL) return 120L;
-                return super.getAnimationDuration(context, animationType, dX, dY);
-            }
         }).attachToRecyclerView(list);
 
         input = findViewById(R.id.input);
