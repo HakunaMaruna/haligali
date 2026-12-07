@@ -1600,19 +1600,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         if (items != null) {
             items.removeAllViews();
-            items.addView(menuSection(R.string.menu_section_navigation));
             items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_jump_first, false,
                     v -> { popup.dismiss(); jumpToFirstMessage(); }));
             items.addView(menuRow(R.drawable.ic_history, R.string.menu_history, false,
                     v -> { popup.dismiss(); showChatHistory(); }));
             items.addView(menuDivider());
-            items.addView(menuSection(R.string.menu_section_actions));
             items.addView(menuRow(R.drawable.ic_search, R.string.menu_search, false,
                     v -> { popup.dismiss(); showSearchInChat(); }));
             items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
                     v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
             items.addView(menuDivider());
-            items.addView(menuSection(R.string.menu_section_danger));
             items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
                     v -> { popup.dismiss(); confirmClearHistory(); }));
             items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
