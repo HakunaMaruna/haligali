@@ -86,7 +86,7 @@ jobs:
 
       # Direct download links (no zip extraction): Releases -> apk-latest.
       - name: Publish direct APK download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
