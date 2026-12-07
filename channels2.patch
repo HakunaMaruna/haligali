@@ -1,0 +1,88 @@
+diff --git a/app/src/main/java/com/haligali/messenger/XmppManager.java b/app/src/main/java/com/haligali/messenger/XmppManager.java
+index 085d03d..5e278fb 100644
+--- a/app/src/main/java/com/haligali/messenger/XmppManager.java
++++ b/app/src/main/java/com/haligali/messenger/XmppManager.java
+@@ -262,6 +262,27 @@ public class XmppManager {
+         }
+     }
+ 
++    /** Best-effort list of public MUC rooms on the conference service. */
++    public java.util.List<String> listChannels() {
++        java.util.List<String> out = new java.util.ArrayList<>();
++        if (conn == null) return out;
++        ChatStore.init(ctx);
++        try {
++            org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
++                    org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
++            org.jxmpp.jid.DomainBareJid service =
++                    org.jxmpp.jid.impl.JidCreate.domainBareFrom("conference." + domain);
++            for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getRooms(service)) {
++                try {
++                    if (r != null && r.getJid() != null) out.add(r.getJid().toString());
++                } catch (Throwable ignored) {}
++            }
++        } catch (Throwable t) {
++            com.haligali.messenger.util.DiagLog.w("MUC", "list failed: " + t);
++        }
++        return out;
++    }
++
+     public boolean sendChannelMessage(String roomJid, String text) {
+         if (conn == null || roomJid == null || text == null) return false;
+         ChatStore.init(ctx);
+diff --git a/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java b/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java
+index be6fe9a..cb85512 100644
+--- a/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java
++++ b/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java
+@@ -495,6 +495,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
+                 popup.dismiss();
+                 showNewChannelDialog();
+             });
++            View browse = menu.findViewById(R.id.actionBrowseChannels);
++            if (browse != null) browse.setOnClickListener(v -> {
++                popup.dismiss();
++                showChannelCatalog();
++            });
+             // Show above the bottom FAB / island area.
+             View root = findViewById(android.R.id.content);
+             if (root == null) root = anchor;
+@@ -597,6 +602,39 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
+       }
+     }
+ 
++    private void showChannelCatalog() {
++      new Thread(() -> {
++        java.util.List<String> rooms = new java.util.ArrayList<>();
++        try { rooms = XmppManager.get(this).listChannels(); } catch (Throwable ignored) {}
++        final java.util.List<String> r = rooms;
++        ui.post(() -> {
++          if (r == null || r.isEmpty()) {
++            Toast.makeText(this, R.string.channel_catalog_empty, Toast.LENGTH_SHORT).show();
++            return;
++          }
++          String[] items = r.toArray(new String[0]);
++          new android.app.AlertDialog.Builder(this)
++            .setTitle(R.string.channel_catalog)
++            .setItems(items, (d, which) -> {
++              String roomJid = items[which];
++              new Thread(() -> {
++                XmppManager.get(this).joinChannel(roomJid);
++                ChatStore.ensureThread(roomJid, roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
++                ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
++                ui.post(() -> {
++                  Intent i = new Intent(this, chatActivityClass());
++                  i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
++                  i.putExtra(ChatActivity.EXTRA_TITLE, roomJid);
++                  startActivity(i);
++                });
++              }, "join-channel").start();
++            })
++            .setNegativeButton(android.R.string.cancel, null)
++            .show();
++        });
++      }, "channel-catalog").start();
++    }
++
+     @Override protected void onResume() {
+         super.onResume();
+         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
