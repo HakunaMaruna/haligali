@@ -897,7 +897,15 @@ public final class ChatStore {
                 if (c.peer == null || c.peer.isEmpty()) continue;
                 // Empty chats/channels persisted in conversations still need a thread
                 // after restart; otherwise conversations() drops them until a message arrives.
-                if (!threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
+                // Skip accidental self-chat threads, which are purged above.
+                boolean self = false;
+                if (ownLocal != null && !ownLocal.isEmpty() && !c.peer.toLowerCase().contains("conference")) {
+                    String p = c.peer.toLowerCase();
+                    int at = p.indexOf('@');
+                    String pl = at >= 0 ? p.substring(0, at) : p;
+                    if (ownLocal.equals(pl)) self = true;
+                }
+                if (!self && !threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
                 if (c.title != null) titles.put(c.peer, c.title);
                 try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
                 if (c.unread > 0) unread.put(c.peer, c.unread);

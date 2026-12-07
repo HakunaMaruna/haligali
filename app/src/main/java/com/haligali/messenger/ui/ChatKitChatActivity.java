@@ -224,6 +224,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         final android.graphics.drawable.Drawable swipeIcon = ContextCompat.getDrawable(this, R.drawable.ic_reply);
         new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
             private Msg pendingReply = null;
+            private boolean armed = false;
+
+            @Override public void onSelectedChanged(RecyclerView.ViewHolder vh, int actionState) {
+                super.onSelectedChanged(vh, actionState);
+                if (actionState == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE) {
+                    armed = false;
+                    pendingReply = null;
+                }
+            }
 
             @Override public int getMovementFlags(RecyclerView rv, RecyclerView.ViewHolder vh) {
                 if (adapter.isSelectionMode() || recording) return makeMovementFlags(0, 0);
@@ -233,11 +242,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public boolean onMove(RecyclerView rv, RecyclerView.ViewHolder vh, RecyclerView.ViewHolder target) { return false; }
 
             @Override public void onSwiped(RecyclerView.ViewHolder vh, int direction) {
-                int pos = vh.getBindingAdapterPosition();
-                pendingReply = adapter.getItem(pos);
-                if (pendingReply != null) {
-                    try { vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
-                }
+                // Swipe-to-reply must never remove the row. Let the cancel path
+                // snap it back (see getSwipeThreshold() == 1f).
             }
 
             @Override public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
@@ -247,6 +253,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 vh.itemView.setAlpha(1f);
                 final Msg m = pendingReply;
                 pendingReply = null;
+                armed = false;
                 if (m != null) rv.post(() -> setReply(m));
             }
 
@@ -268,11 +275,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         swipeIcon.setAlpha((int) (255 * progress));
                         swipeIcon.draw(c);
                     }
+                    // Arm the reply as soon as the user has dragged far enough,
+                    // so releasing triggers it without waiting for any animation.
+                    if (!armed && dX >= dp(74)) {
+                        int pos = vh.getBindingAdapterPosition();
+                        Msg m = (pos >= 0 && adapter != null) ? adapter.getItem(pos) : null;
+                        if (m != null) {
+                            pendingReply = m;
+                            armed = true;
+                            try { vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
+                        }
+                    }
                 }
                 super.onChildDraw(c, rv, vh, dX, dY, actionState, isCurrentlyActive);
             }
 
-            @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 0.22f; }
+            @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 1f; }
             @Override public float getSwipeEscapeVelocity(float defaultValue) { return dp(120); }
         }).attachToRecyclerView(list);
 
