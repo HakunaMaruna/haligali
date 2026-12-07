@@ -1,0 +1,21 @@
+name: apply-fix
+on: workflow_dispatch
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/channels
+      - name: apply patch
+        run: |
+          base64 -d fix.patch.b64 > fix.patch
+          git apply --check fix.patch
+          git apply fix.patch
+          git config user.email "ci@haligali.local"
+          git config user.name "ci"
+          git add -A
+          git commit -m "fix: swipe-to-reply snap-back and restore empty channel threads" || true
+          git push origin feature/channels
