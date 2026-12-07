@@ -1,0 +1,39 @@
+name: apply-like2
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-like2.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply patch and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -vx ' ' like2.patch > /tmp/like2.patch
+          echo "patch bytes: $(wc -c < /tmp/like2.patch)"
+          git apply --check /tmp/like2.patch
+          git apply /tmp/like2.patch
+          grep -q "UiHaptics.longPress(h.bubble)" app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java
+          if grep -q "getOnLongClickListener" app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java; then
+            echo "hidden API call still present"; exit 1
+          fi
+          git diff --stat
+          rm -f like2.patch
+          rm -f .github/workflows/apply-like2.yml
+          git config user.name "CI"
+          git config user.email "ci@haligali.local"
+          git add -A
+          git commit -m "fix(chat): keep the photo long-press menu working"
+          git push origin HEAD:main
