@@ -1,0 +1,35 @@
+name: server-admin
+
+on:
+  push:
+    branches: [ main, feature/ejabberd-admin ]
+    paths:
+      - 'server-admin/**'
+      - '.github/workflows/server-admin.yml'
+  pull_request:
+    paths:
+      - 'server-admin/**'
+      - '.github/workflows/server-admin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate HTML + JS
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          HTMLParser().feed(open('server-admin/index.html').read())
+          PY
+          node -c server-admin/app.js
+      - name: Upload static admin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hg-ejabberd-admin
+          path: server-admin/
