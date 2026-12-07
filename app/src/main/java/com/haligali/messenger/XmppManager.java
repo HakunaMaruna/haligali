@@ -272,7 +272,7 @@ public class XmppManager {
                     org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
             org.jxmpp.jid.DomainBareJid service =
                     org.jxmpp.jid.impl.JidCreate.domainBareFrom("conference." + domain);
-            for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getRooms(service)) {
+            for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getHostedRooms(service)) {
                 try {
                     if (r != null && r.getJid() != null) out.add(r.getJid().toString());
                 } catch (Throwable ignored) {}
