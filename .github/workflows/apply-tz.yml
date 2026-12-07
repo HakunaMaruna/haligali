@@ -1,0 +1,35 @@
+name: apply-tz
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-tz.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply TZ patch and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d tz.patch.gz.b64 | gunzip > /tmp/tz.patch
+          echo "patch bytes: $(wc -c < /tmp/tz.patch)"
+          git apply --check /tmp/tz.patch
+          git apply /tmp/tz.patch
+          git diff --stat
+          rm -f tz.patch.gz.b64
+          rm -f .github/workflows/apply-tz.yml
+          git config user.name "CI"
+          git config user.email "ci@haligali.local"
+          git add -A
+          git commit -m "fix(chat): voice playback, real upload progress, media actions, history gallery"
+          git push origin HEAD:main
