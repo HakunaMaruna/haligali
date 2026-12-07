@@ -13,12 +13,12 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patch
         run: |
-          patch -p1 < mucfix.patch
-          rm mucfix.patch
+          patch -p1 < mucfix2.patch
+          rm mucfix2.patch
       - name: Commit
         run: |
           git config user.email ci@haligali.local
           git config user.name ci
           git add -A
-          git commit -m "feat(channels): stage 3 - fix MUC Smack API calls"
+          git commit -m "feat(channels): stage 4 - remove broken Form config"
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:feature/channels
