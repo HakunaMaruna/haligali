@@ -10,7 +10,7 @@ jobs:
           ref: feature/channels
       - name: Apply patch
         run: |
-          git apply --whitespace=nowarn channels.patch
+          patch -p1 < channels.patch
           rm channels.patch
       - name: Commit
         run: |
