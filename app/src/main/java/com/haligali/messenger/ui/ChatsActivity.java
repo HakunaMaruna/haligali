@@ -282,7 +282,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void confirmDeleteChat(View anchor, Conversation c) {
         View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -855,17 +855,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
             if (tag == null) return;
             com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
-            if (t == com.haligali.messenger.model.ChatType.DIRECT) {
-                tag.setVisibility(View.GONE);
-                return;
-            }
             String label;
             int bg;
             switch (t) {
                 case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
                 case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
                 case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
-                default:      tag.setVisibility(View.GONE); return;
+                case DIRECT:
+                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
             }
             tag.setText(label);
             tag.setTextColor(getResources().getColor(R.color.white, null));
