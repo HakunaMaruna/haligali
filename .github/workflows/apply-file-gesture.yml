@@ -28,8 +28,6 @@ jobs:
           git diff --stat
           rm -f file-gesture.patch
           rm -f .github/workflows/apply-file-gesture.yml
-          git config user.name "CI"
-          git config user.email "ci@haligali.local"
           git add -A
           git commit -m "fix(chat): double tap on video/file rows likes instead of opening player"
           git push origin HEAD:main
