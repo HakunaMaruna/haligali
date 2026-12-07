@@ -1,0 +1,91 @@
+diff --git a/app/src/main/java/com/haligali/messenger/data/ChatStore.java b/app/src/main/java/com/haligali/messenger/data/ChatStore.java
+index 1f5ffd7..20416bc 100644
+--- a/app/src/main/java/com/haligali/messenger/data/ChatStore.java
++++ b/app/src/main/java/com/haligali/messenger/data/ChatStore.java
+@@ -894,6 +894,15 @@ public final class ChatStore {
+             }
+             List<ConversationEntity> convs = db.conversations().all();
+             for (ConversationEntity c : convs) {
++                if (c.peer == null) continue;
++                boolean self = false;
++                if (ownLocal != null && !ownLocal.isEmpty() && !c.peer.toLowerCase().contains("conference")) {
++                    String p = c.peer.toLowerCase();
++                    int at = p.indexOf('@');
++                    String pl = at >= 0 ? p.substring(0, at) : p;
++                    if (ownLocal.equals(pl)) self = true;
++                }
++                if (!self && !threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
+                 if (c.title != null) titles.put(c.peer, c.title);
+                 try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
+                 if (c.unread > 0) unread.put(c.peer, c.unread);
+diff --git a/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java b/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+index a6516f7..021b0bd 100644
+--- a/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
++++ b/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+@@ -224,6 +224,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
+         final android.graphics.drawable.Drawable swipeIcon = ContextCompat.getDrawable(this, R.drawable.ic_reply);
+         new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
+             private Msg pendingReply = null;
++            private boolean armed = false;
++
++            @Override public void onSelectedChanged(RecyclerView.ViewHolder vh, int actionState) {
++                super.onSelectedChanged(vh, actionState);
++                if (actionState == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE) {
++                    armed = false;
++                    pendingReply = null;
++                }
++            }
+ 
+             @Override public int getMovementFlags(RecyclerView rv, RecyclerView.ViewHolder vh) {
+                 if (adapter.isSelectionMode() || recording) return makeMovementFlags(0, 0);
+@@ -233,11 +242,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
+             @Override public boolean onMove(RecyclerView rv, RecyclerView.ViewHolder vh, RecyclerView.ViewHolder target) { return false; }
+ 
+             @Override public void onSwiped(RecyclerView.ViewHolder vh, int direction) {
+-                int pos = vh.getBindingAdapterPosition();
+-                pendingReply = adapter.getItem(pos);
+-                if (pendingReply != null) {
+-                    try { vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
+-                }
++                // Swipe-to-reply must never remove the row. Let the cancel path
++                // snap it back (see getSwipeThreshold() == 1f).
+             }
+ 
+             @Override public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
+@@ -247,6 +253,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
+                 vh.itemView.setAlpha(1f);
+                 final Msg m = pendingReply;
+                 pendingReply = null;
++                armed = false;
+                 if (m != null) rv.post(() -> setReply(m));
+             }
+ 
+@@ -268,12 +275,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
+                         swipeIcon.setAlpha((int) (255 * progress));
+                         swipeIcon.draw(c);
+                     }
++                    // Arm the reply as soon as the user has dragged far enough,
++                    // so releasing triggers it without waiting for any animation.
++                    if (!armed && dX >= dp(74)) {
++                        int pos = vh.getBindingAdapterPosition();
++                        Msg m = (pos >= 0 && adapter != null) ? adapter.getItem(pos) : null;
++                        if (m != null) {
++                            pendingReply = m;
++                            armed = true;
++                            try { vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
++                        }
++                    }
+                 }
+                 super.onChildDraw(c, rv, vh, dX, dY, actionState, isCurrentlyActive);
+             }
+ 
+-            @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 0.22f; }
++            @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 1f; }
+             @Override public float getSwipeEscapeVelocity(float defaultValue) { return dp(120); }
++            @Override public long getAnimationDuration(android.content.Context context, int animationType, float dX, float dY) {
++                if (animationType == androidx.recyclerview.widget.ItemTouchHelper.ANIMATION_TYPE_SWIPE_CANCEL) return 120L;
++                return super.getAnimationDuration(context, animationType, dX, dY);
++            }
+         }).attachToRecyclerView(list);
+ 
+         input = findViewById(R.id.input);
