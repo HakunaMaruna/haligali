@@ -1,0 +1,10 @@
+--- a/app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java
++++ b/app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java
+@@ -203,7 +203,7 @@         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
+         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
+         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
+         h.bubble.setOnTouchListener(likeTouch);
+         if (h.image != null) h.image.setOnTouchListener(photoTouch);
+-        if (h.fileRow != null) h.fileRow.setOnTouchListener(likeTouch);
++        if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
+         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);

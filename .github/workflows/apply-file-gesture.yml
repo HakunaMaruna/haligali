@@ -1,0 +1,35 @@
+name: apply-file-gesture
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-file-gesture.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply patch and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -vx ' ' file-gesture.patch > /tmp/file-gesture.patch
+          echo "patch bytes: $(wc -c < /tmp/file-gesture.patch)"
+          git apply --check /tmp/file-gesture.patch
+          git apply /tmp/file-gesture.patch
+          git diff --stat
+          rm -f file-gesture.patch
+          rm -f .github/workflows/apply-file-gesture.yml
+          git config user.name "CI"
+          git config user.email "ci@haligali.local"
+          git add -A
+          git commit -m "fix(chat): double tap on video/file rows likes instead of opening player"
+          git push origin HEAD:main
