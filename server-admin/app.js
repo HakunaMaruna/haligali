@@ -101,6 +101,27 @@
     }));
   }
 
-  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); if(a.dataset.page==='dashboard') renderDashboard(); else if(a.dataset.page==='users') renderUsers();}));
+  async function renderRooms(){
+    if(!$content) return; let rooms=[];
+    try { rooms=await (await fetch('/api/rooms')).json(); } catch(e){ rooms=[]; } if(rooms.error) rooms=[];
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>MUC-комнаты / Каналы</h1><p>MUC ` + '`XEP-0045`' + `, persistent/moderated/members-only/public, MAM, roles.</p></div><button class="btn btnPrimary" id="newRoom">+ Канал</button></div>
+      <div class="panel"><div class="tableWrap"><table><thead><tr><th>Название</th><th>JID</th><th>Тип</th><th class="right">Occupants</th><th>Флаги</th><th class="right">Действия</th></tr></thead><tbody>
+      ${rooms.length?rooms.map(r=>`<tr data-room="${esc(r.name)}"><td><strong>${esc(r.title||r.name)}</strong><div class="sub">${esc(r.description||'')}</div></td><td class="mono muted">${esc(r.jid)}</td><td>${r.membersOnly?pill('private','pillAmber'):pill('public','pillGreen')}</td><td class="right">${esc(r.occupants??'—')}</td><td>${r.moderated?pill('moderated','pillBlue'):''} ${r.persistent?pill('persistent','pillPurple'):''} ${r.mam?pill('MAM','pillGreen'):''}</td><td class="actions"><button class="btn btnSm" data-act="member">+ member</button> <button class="btn btnSm" data-act="admin">+ admin</button> <button class="btn btnSm btnDanger" data-act="destroy">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет онлайн-комнат</td></tr>'}
+      </tbody></table></div></div>`;
+    document.getElementById('newRoom')?.addEventListener('click', async()=>{
+      const name=prompt('Имя комнаты'); if(!name) return; const title=prompt('Название')||name; const description=prompt('Описание')||'';
+      const membersOnly=confirm('Приватный канал / members-only?'); const owner=prompt('Owner JID или localpart')||'';
+      await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,title,description,membersOnly,public:!membersOnly,persistent:true,moderated:true,mam:true,owner})}); renderRooms();
+    });
+    document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',async()=>{
+      const room=b.closest('tr')?.dataset.room; const act=b.dataset.act; if(!room||!act) return;
+      if(act==='destroy'){ if(!confirm('Удалить комнату '+room+'?')) return; await fetch('/api/rooms/'+encodeURIComponent(room),{method:'DELETE'}); renderRooms(); return; }
+      const jid=prompt('JID или localpart'); if(!jid) return; const affiliation=act==='admin'?'admin':'member';
+      await fetch('/api/rooms/'+encodeURIComponent(room)+'/affiliation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jid,affiliation})}); renderRooms();
+    }));
+  }
+
+  document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); if(a.dataset.page==='dashboard') renderDashboard(); else if(a.dataset.page==='users') renderUsers(); else if(a.dataset.page==='rooms' || a.dataset.page==='channels' || a.dataset.page==='groups') renderRooms();}));
   renderDashboard(); setInterval(renderDashboard, 5000);
 })();

@@ -117,18 +117,36 @@ def connected_count():
     try: return int(lines(s)[-1])
     except Exception: return len(connected_users())
 
+def parse_opts(raw):
+    opts={}
+    for line in lines(raw):
+        parts=line.split("\t")
+        if len(parts)>=2: opts[parts[0].strip()] = parts[1].strip()
+    return opts
+
+
 def rooms():
     raw = ej(["muc_online_rooms", MUC_SERVICE])
     out = []
     for r in lines(raw):
-        jid = r.split("\t")[0].strip()
-        occupants = None
+        jid = r.split("\t")[0].strip(); name=jid.split("@")[0]
+        occupants = None; title=name; description=""; public=False; membersOnly=False; persistent=False; moderated=False; mam=False
         # count only if server command succeeds
-        cnt = ej(["get_room_occupants_number", jid.split("@")[0], MUC_SERVICE]) or ej(["get_room_occupants_number", jid, MUC_SERVICE])
+        cnt = ej(["get_room_occupants_number", name, MUC_SERVICE])
         try: occupants = int(lines(cnt)[-1])
         except Exception: occupants = None
-        out.append({"jid": jid, "name": jid.split("@")[0], "occupants": occupants})
+        opts=parse_opts(ej(["get_room_options", name, MUC_SERVICE]))
+        title=opts.get("title") or name; description=opts.get("description") or ""
+        public=opts.get("public")=="true"; membersOnly=opts.get("members_only")=="true"; persistent=opts.get("persistent")=="true"
+        moderated=opts.get("moderated")=="true"; mam=opts.get("mam")=="true"
+        out.append({"jid": jid, "name": name, "title": title, "description": description, "occupants": occupants,
+                    "public": public, "membersOnly": membersOnly, "persistent": persistent, "moderated": moderated, "mam": mam})
     return out
+
+def safe_name(name):
+    if not name or len(name)>64: return False
+    import re
+    return bool(re.fullmatch(r"[a-zA-Z0-9._-]+", name))
 
 def mam_count():
     total = 0
@@ -202,12 +220,34 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
         body = self.read_json(); 
         try:
+            if path == "/api/rooms":
+                name=(body.get("name") or "").strip().lower(); title=(body.get("title") or name).strip(); desc=(body.get("description") or "").strip()
+                if not safe_name(name): return self.send_json({"error":"bad_room_name"},400)
+                ej(["create_room", name, MUC_SERVICE, DOMAIN])
+                for k,v in [("title",title[:255]),("description",desc[:2000]),("public","true" if body.get("public",True) else "false"),("members_only","true" if body.get("membersOnly") else "false"),("persistent","true" if body.get("persistent",True) else "false"),("moderated","true" if body.get("moderated",True) else "false"),("mam","true" if body.get("mam",True) else "false")]:
+                    ej(["change_room_option", name, MUC_SERVICE, k, v])
+                owner=(body.get("owner") or "").strip().lower()
+                if owner:
+                    user, host = (owner.split("@",1)+[DOMAIN])[:2] if "@" in owner else (owner,DOMAIN)
+                    ej(["set_room_affiliation", name, MUC_SERVICE, user, host, "owner"])
+                self.audit("room.create", name); return self.send_json({"ok":True,"jid":name+"@"+MUC_SERVICE})
             if path == "/api/users":
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
                 if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
                 ej(["register", user, DOMAIN, password]); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
             parts = [x for x in path.split("/") if x]
+            if len(parts)==4 and parts[:2]==["api","rooms"]:
+                room=(parts[2] or "").strip().lower(); 
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                if parts[3]=="destroy": ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
+            if len(parts)==4 and parts[:2]==["api","rooms"] and parts[3]=="affiliation":
+                room=(parts[2] or "").strip().lower(); jid=(body.get("jid") or "").strip().lower(); aff=(body.get("affiliation") or "").strip().lower()
+                if aff=="subscriber": aff="member"
+                if aff not in ("owner","admin","member","none","outcast"): return self.send_json({"error":"bad_affiliation"},400)
+                user, host=(jid.split("@",1)+[DOMAIN])[:2] if "@" in jid else (jid,DOMAIN)
+                if not valid_localpart(user): return self.send_json({"error":"bad_user"},400)
+                ej(["set_room_affiliation",room,MUC_SERVICE,user,host,aff]); self.audit("room.affiliation",room+":"+jid+":"+aff); return self.send_json({"ok":True})
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
@@ -225,6 +265,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
         try:
+            if len(parts)==3 and parts[:2]==["api","rooms"]:
+                room=(parts[2] or "").strip().lower(); 
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
             if len(parts)==3 and parts[:2]==["api","users"]:
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
