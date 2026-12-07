@@ -226,19 +226,23 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             if (jid != null && !jid.trim().isEmpty() && !friends.contains(jid)) friends.add(jid);
         }
 
+        final float density = getResources().getDisplayMetrics().density;
+        final int popupWidth = Math.min((int) (340 * density),
+                getResources().getDisplayMetrics().widthPixels - (int) (32 * density));
         View menu = getLayoutInflater().inflate(R.layout.dialog_channel_invite, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menu, popupWidth, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);
-        popup.setElevation((int) (getResources().getDisplayMetrics().density * 8));
+        popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        popup.setElevation((int) (density * 8));
         PopupKit.close(menu, popup::dismiss);
 
         final EditText search = menu.findViewById(R.id.inviteSearch);
         final LinearLayout list = menu.findViewById(R.id.inviteList);
         final TextView empty = menu.findViewById(R.id.inviteEmpty);
+        final android.widget.ScrollView scroller = menu.findViewById(R.id.inviteScroll);
         final java.util.Set<String> picked = new java.util.LinkedHashSet<>();
 
         final Runnable render = () -> {
@@ -267,6 +271,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 shown++;
             }
             empty.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
+            // Cap the list so a long friend list scrolls inside the sheet instead of
+            // pushing the buttons off screen.
+            android.view.ViewGroup.LayoutParams lp = scroller.getLayoutParams();
+            lp.height = Math.min((int) (shown * 56 * density), (int) (300 * density));
+            scroller.setLayoutParams(lp);
+            scroller.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
         };
 
         search.addTextChangedListener(new android.text.TextWatcher() {
