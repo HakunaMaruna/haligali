@@ -86,3 +86,38 @@ index be6fe9a..cb85512 100644
      @Override protected void onResume() {
          super.onResume();
          try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
+diff --git a/app/src/main/res/layout/new_chat_menu.xml b/app/src/main/res/layout/new_chat_menu.xml
+index 0d7b2f4..1cced4d 100644
+--- a/app/src/main/res/layout/new_chat_menu.xml
++++ b/app/src/main/res/layout/new_chat_menu.xml
+@@ -57,4 +57,16 @@
+             android:layout_marginStart="14dp" android:text="@string/new_channel"
+             android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+     </LinearLayout>
++
++    <LinearLayout android:id="@+id/actionBrowseChannels"
++        android:layout_width="match_parent" android:layout_height="52dp"
++        android:orientation="horizontal" android:gravity="center_vertical"
++        android:background="@drawable/tab_ripple" android:clickable="true" android:focusable="true"
++        android:paddingStart="12dp" android:paddingEnd="12dp">
++        <ImageView android:layout_width="24dp" android:layout_height="24dp"
++            android:src="@drawable/ic_chats" android:importantForAccessibility="no"/>
++        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
++            android:layout_marginStart="14dp" android:text="@string/channel_catalog"
++            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
++    </LinearLayout>
+ </LinearLayout>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 49fc03a..f6c5ebf 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -60,6 +60,9 @@
+     <string name="new_channel_soon">Каналы — в следующих версиях</string>
+     <string name="channel_name_hint">Название канала</string>
+     <string name="channel_created">Канал создан</string>
++    <string name="channel_catalog">Каталог каналов</string>
++    <string name="channel_catalog_empty">Каналы не найдены</string>
++    <string name="channel_join">Подписаться</string>
+     <string name="chat_delete">Удалить чат</string>
+     <string name="chat_archive">В архив</string>
+     <string name="chat_unarchive">Из архива</string>
