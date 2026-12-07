@@ -4,10 +4,13 @@ on:
 jobs:
   apply:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/channels
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patch
         run: |
           patch -p1 < channels.patch
@@ -17,7 +20,5 @@ jobs:
           git config user.email ci@haligali.local
           git config user.name ci
           git add -A
-          git commit -m "feat(channels): stage 1 - MUC backend support" || echo "commit failed"
-          echo "--- pushing ---"
-          git push origin HEAD:feature/channels 2>&1 || echo "push failed"
-          echo "--- done ---"
+          git commit -m "feat(channels): stage 1 - MUC backend support"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:feature/channels
