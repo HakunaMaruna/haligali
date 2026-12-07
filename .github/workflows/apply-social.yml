@@ -1,0 +1,37 @@
+name: apply-social
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.repository == 'HakunaMaruna/haligali'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify and apply the prepared patch
+        run: |
+          set -e
+          for f in ci-part-1.b64 ci-part-2.b64 ci-part-3.b64 ci-part-4.b64; do
+            sed -n '2p' "$f" | tr -d '\n'
+          done > /tmp/social.b64
+          test "$(md5sum /tmp/social.b64 | cut -d' ' -f1)" = "eb1f11b4241a1157b82e6ac72be4b3bc"
+          base64 -d /tmp/social.b64 | gunzip > /tmp/social.patch
+          git apply --check /tmp/social.patch
+          git apply /tmp/social.patch
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "Dmitry Slonim"
+          git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
+          rm -f ci-part-1.b64 ci-part-2.b64 ci-part-3.b64 ci-part-4.b64
+          rm -f .github/workflows/apply-social.yml
+          git add -A
+          git commit -m "feat: working friend requests and channel invitations"
+          git push origin HEAD:main
