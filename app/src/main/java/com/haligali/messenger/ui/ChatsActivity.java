@@ -572,12 +572,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         input.setHint(R.string.channel_name_hint);
         TextView titleTv = menu.findViewById(R.id.dialogTitle);
         if (titleTv != null) titleTv.setText(R.string.new_channel);
+        android.widget.CheckBox privateBox = menu.findViewById(R.id.channelPrivate);
+        if (privateBox != null) privateBox.setVisibility(View.VISIBLE);
         menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
         menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
             String name = input.getText().toString().trim();
             if (name.isEmpty()) return;
             new Thread(() -> {
-                String roomJid = XmppManager.get(this).createChannel(name);
+                boolean isPrivate = false;
+                android.widget.CheckBox privateBox = menu.findViewById(R.id.channelPrivate);
+                if (privateBox != null) isPrivate = privateBox.isChecked();
+                String roomJid = XmppManager.get(this).createChannel(name, isPrivate);
                 ui.post(() -> {
                     if (roomJid == null || roomJid.isEmpty()) {
                         Toast.makeText(this, "Не удалось создать канал", Toast.LENGTH_SHORT).show();
