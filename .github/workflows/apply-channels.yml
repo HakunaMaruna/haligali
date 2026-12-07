@@ -13,12 +13,12 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Apply patch
         run: |
-          patch -p1 < hostedrooms.patch
-          rm hostedrooms.patch
+          patch -p1 < roomsHostedBy.patch
+          rm roomsHostedBy.patch
       - name: Commit
         run: |
           git config user.email ci@haligali.local
           git config user.name ci
           git add -A
-          git commit -m "fix(channels): use getHostedRooms"
+          git commit -m "fix(channels): use getRoomsHostedBy"
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:feature/channels
