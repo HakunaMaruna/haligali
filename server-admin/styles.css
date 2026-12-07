@@ -78,6 +78,7 @@ td.actions { text-align:right; white-space:nowrap; }
 .formGrid input,.formGrid select,.formGrid textarea { background:var(--surface-2); border:1px solid var(--line); color:var(--fg); border-radius:var(--radius-md); padding:8px 10px; }
 .formGrid textarea { min-height:90px; resize:vertical; }
 .formGrid .wide { grid-column:1 / -1; }
+.modalBackdrop[hidden] { display:none; }
 .modalBackdrop { position:fixed; inset:0; background:rgba(0,0,0,.55); display:grid; place-items:center; z-index:var(--z-modal); }
 .modal { width:min(560px,calc(100vw - 32px)); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-xl); box-shadow:var(--shadow-modal); overflow:hidden; }
 .modalHead { display:flex; align-items:center; justify-content:space-between; padding:14px; border-bottom:1px solid var(--line); }
