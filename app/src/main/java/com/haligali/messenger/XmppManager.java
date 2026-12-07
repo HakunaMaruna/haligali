@@ -262,6 +262,27 @@ public class XmppManager {
         }
     }
 
+    /** Best-effort list of public MUC rooms on the conference service. */
+    public java.util.List<String> listChannels() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null) return out;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
+                    org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
+            org.jxmpp.jid.DomainBareJid service =
+                    org.jxmpp.jid.impl.JidCreate.domainBareFrom("conference." + domain);
+            for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getRooms(service)) {
+                try {
+                    if (r != null && r.getJid() != null) out.add(r.getJid().toString());
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "list failed: " + t);
+        }
+        return out;
+    }
+
     public boolean sendChannelMessage(String roomJid, String text) {
         if (conn == null || roomJid == null || text == null) return false;
         ChatStore.init(ctx);
