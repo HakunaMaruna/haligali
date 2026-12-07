@@ -205,7 +205,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
-        if (h.fileRow != null) h.fileRow.setOnTouchListener(likeTouch);
+        if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
         return h;
     }
