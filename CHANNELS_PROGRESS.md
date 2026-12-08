@@ -43,7 +43,7 @@
 | D31 | Реакции (включая выбор разрешённых) | НЕ НАЧАТО | частично: локальный «лайк» `Msg.liked`; `ChannelPost.reactions` — пустой список, не используется | 2026-12-07 |
 | D32 | Комментарии через привязанное обсуждение | НЕ НАЧАТО | частично: флаг `ChannelSettings.commentsEnabled()` есть, не используется | 2026-12-07 |
 | D33 | Модерация комментариев, медленный режим | НЕ НАЧАТО | нет | 2026-12-07 |
-| D34 | Пересылка постов и ссылка на конкретный пост | НЕ НАЧАТО | частично: пересылка `forwardMessageTo()`; ссылки/диплинка на пост нет | 2026-12-07 |
+| D34 | Пересылка постов и ссылка на конкретный пост | НЕ НАЧАТО | частично: пересылка `forwardMessageTo()`; ссылок/диплинка на пост нет | 2026-12-07 |
 | D35 | Избранные и сохранённые посты | ЕСТЬ (пропущено) | избранное `ChatFolders.favoriteIds()`, экран `ChatsActivity.showFavorites()` | 2026-12-07 |
 | E36 | Push-уведомления о новых постах | ЕСТЬ (пропущено) | `Notifier` + `XmppForegroundService` (входящие MUC-сообщения) | 2026-12-07 |
 | E37 | Отключение звука на время или навсегда | НЕ НАЧАТО | частично: только «навсегда» — `MuteStore`, переключатель в шапке чата; таймера нет | 2026-12-07 |
@@ -104,7 +104,6 @@
 | `ChatKitChatActivity.java` | вызов `applyChannelPermissions()` в `onResume` + сам метод: скрыть композер у подписчиков |
 | `ChannelSettingsActivity.java` | секции роли, приватности и админов |
 | `res/layout/activity_channel_settings.xml` | блоки роли, приватности, админов; блоки адреса канала и инвайт-ссылок |
-| `res/layout/chatkit_activity_chat.xml` | обёртка `composerHost` + плашка `channelReadOnly` |
 | `res/values/strings.xml`, `res/values-en/strings.xml` | новые строки канала (роли/приватность/админы/адрес/ссылки) |
 | `ChannelSettingsActivity.java` | секции адреса канала и инвайт-ссылок (этап 2) |
 
@@ -172,6 +171,7 @@
 - Прямые ссылки APK (run 358):
   - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-358.apk
   - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-358.apk
+- Изменённые файлы (ch13/ch14/ch15): `ChannelSettingsActivity.java`, `ChatKitChatActivity.java`, `activity_channel_settings.xml`, `strings.xml`.
 
 ## Обновление 2026-12-08 — исправление повторной загрузки истории чата
 
@@ -186,20 +186,10 @@
 ## Обновление 2026-12-08 — подпись к фото/видео и зелёный замок записи
 
 - Подпись: усилены проверки в `MessageAdapter` (trim, сравнение с меткой) и превью в `ChatsActivity`, чтобы подпись отображалась в пузыре и в списке чатов.
-- Зелёный замок: в `composer_bar.xml` добавлены `clipChildren=false`/`clipToPadding=false` for FrameLayout and recordingBar, `minWidth=0` для подсказки и `paddingEnd` для recordingBar — замок больше не обрезается.
+- Зелёный замок: в `composer_bar.xml` добавлены `clipChildren=false`/`clipToPadding=false` для FrameLayout и recordingBar, `minWidth=0` для подсказки и `paddingEnd` для recordingBar — замок больше не обрезается.
 - Сборка APK через GitHub Actions (run будет после пуша).
 
 ## Обновление 2026-12-08 — подпись для фото из галереи
 
 - При выборе одного фото из галереи (множественный пикер) теперь открывается тот же путь, что и для фото с камеры: выбор сжатия/файла и диалог подписи (caption), чтобы описание можно было написать под фото из галереи.
 - Изменённый файл: `ChatKitChatActivity.java` (pickImages callback: одиночное фото → `onMediaPicked` → popup + caption; множественный выбор отправляется как раньше).
-
-## Обновление 2026-12-08 — исправление повторной загрузки истории чата
-
-- Причина: `AppDatabase` использовал `fallbackToDestructiveMigration()` при неполной цепочке миграций (была только `MIGRATION_2_3`), поэтому при обновлении с v1/v2 Room уничтожал БД — история терялась и MAM грузил её заново.
-- Решение: добавлены `MIGRATION_1_2` (медиа-колонки) и зарегистрированы обе миграции `MIGRATION_1_2`, `MIGRATION_2_3`; `fallbackToDestructiveMigration()` сохранён как запасной вариант.
-- Исправлены импорты `androidx.room.*` в `AppDatabase.java` (были искалечены при пуше).
-- Сборка APK успешна: GitHub Actions run 421 (status success).
-- Прямые ссылки APK (run 421):
-  - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-421.apk
-  - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-421.apk
