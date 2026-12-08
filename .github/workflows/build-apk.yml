@@ -64,11 +64,15 @@ jobs:
           # fmtLink compile fix in ChatKitChatActivity.java
           cp2 = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
           s2 = open(cp2).read()
-          s2 = s2.replace('"<a href=\\"\\"\\">"', '"<a href=\\"">"')
+          lines = s2.splitlines(keepends=True)
+          for i, ln in enumerate(lines):
+              if 'root.findViewById(R.id.fmtLink)' in ln:
+                  lines[i] = '    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag("<a href=''>", "</a>"));\n'
+          s2 = ''.join(lines)
           open(cp2, "w").write(s2)
           open(p, "w").write(s)
           print("done")
-          PY
+          RY
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -76,7 +80,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('*/*.gradle*', '*/*/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
       - name: Build debug APK (retry on transient Maven 429 / network)
@@ -84,7 +88,7 @@ jobs:
         run: |
           set -o pipefail
           for i in 1 2 3; do
-            if ./gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }} 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
+            if /gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }} 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
             sleep 20
           done
