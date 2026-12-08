@@ -460,6 +460,30 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }, "send-text").start();
     }
 
+private void wireCaptionFormat(View root, EditText target) {
+    if (root == null || target == null) return;
+    View b = root.findViewById(R.id.fmtBold); if (b != null) b.setOnClickListener(x -> insertFormatTag(target, "<b>", "</b>"));
+    View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
+    View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
+    View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
+    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\"">", "</a>"));
+}
+
+private void insertFormatTag(EditText target, String open, String close) {
+    if (target == null) return;
+    int start = target.getSelectionStart();
+    int end = target.getSelectionEnd();
+    if (start < 0) { start = target.getText().length(); end = start; }
+    int a = Math.min(start, end);
+    int b = Math.max(start, end);
+    String sel = "";
+    try { sel = target.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+    String replacement = open + sel + close;
+    try { target.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+    int newPos = a + open.length() + sel.length();
+    try { target.setSelection(newPos); } catch (Throwable ignored) {}
+}
+
     private void insertFormatTag(String open, String close) {
         if (input == null) return;
         int start = input.getSelectionStart();
@@ -556,6 +580,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         android.widget.ImageView preview = v.findViewById(R.id.captionPreview);
         TextView fileName = v.findViewById(R.id.captionFileName);
         EditText cap = v.findViewById(R.id.captionInput);
+        // HTML markup editor for the caption (same tags as the composer).
+        wireCaptionFormat(v, cap);
         if (MediaStore.KIND_IMAGE.equals(kind)) {
             preview.setVisibility(View.VISIBLE);
             try { preview.setImageURI(uri); } catch (Throwable ignored) {}
@@ -1183,7 +1209,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             recordPaused = false;
             input.setVisibility(View.INVISIBLE);
             recordingBar.setVisibility(View.VISIBLE);
-            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
+            if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);
             if (recordHint != null) recordHint.setText(R.string.recording_in_progress);
             if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
             if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
@@ -1225,6 +1251,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         recordLocked = true;
         if (recordHint != null) recordHint.setText(R.string.record_locked_hint);
         if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);
+        if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
         Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
     }
 
