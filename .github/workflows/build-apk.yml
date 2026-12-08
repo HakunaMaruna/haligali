@@ -41,12 +41,26 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Fix fmtLink compile error
+      - name: Restore MessageAdapter.java and apply fixes
         shell: bash
         run: |
           python3 - <<'PY'
-          p = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
+          import os
+          p = "app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java"
+          # Restore from previous good commit if file is broken
+          if not os.path.exists(p) or os.path.getsize(p) < 1000:
+              import subprocess
+              subprocess.run(["git", "checkout", "27f5407a502661cbb49ba86ce7893fd2deddaa80", "--", p], check=True)
           s = open(p).read()
+          # Caption fixes (protective)
+          s = s.replace(
+              'boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");',
+              'boolean hasCaption = m.text != null && !m.text.trim().isEmpty()\n                && !m.text.trim().startsWith("📷")\n                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));')
+          s = s.replace('h.body.setText(formatBody(m.text));\n            h.body.setMaxWidth(imgMax);', 'h.body.setText(formatBody(m.text.trim()));\n            h.body.setMaxWidth(imgMax);')
+          s = s.replace(
+              'if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📎") && !m.text.startsWith("🎬")) {\n            h.body.setVisibility(View.VISIBLE);\n            h.body.setText(formatBody(m.text));',
+              'if (m.text != null && !m.text.trim().isEmpty()\n                && !m.text.trim().startsWith("📎") && !m.text.trim().startsWith("🎬")\n                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m))) {\n            h.body.setVisibility(View.VISIBLE);\n            h.body.setText(formatBody(m.text.trim()));\n        } else {\n            h.body.setVisibility(View.GONE);')
+          # fmtLink compile fix
           s = s.replace('''"<a href=''">"''', '''"<a href=''>"''')
           open(p, "w").write(s)
           print("done")
