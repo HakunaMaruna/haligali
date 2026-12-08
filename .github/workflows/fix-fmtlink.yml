@@ -1,5 +1,6 @@
-name: Fix fmtLink lines
-on: workflow_dispatch
+name: fix-fmtlink
+on:
+  workflow_dispatch:
 jobs:
   fix:
     runs-on: ubuntu-latest
@@ -8,20 +9,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Apply fix
-        run: python3 scripts/fix_fmtlink.py
-      - name: Commit and push
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix fmtLink string literal
         run: |
-          git config user.name "Dmitry Slonim"
-          git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
-          git add app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
-          git commit -m "fix: restore fmtLink lines in onCreate (broken by previous script)"
-          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/HakunaMaruna/haligali.git
-          git push origin main
+          sed -i 's/<a href=\\"\\"\\">/<a href=\\"">/g' app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          grep -n "fmtLink" app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java | head
+      - name: Commit and push
+        run: |
+          git config user.email "ci@haligali.local"
+          git config user.name "ci"
+          git add -A
+          git commit -m "fix: fmtLink unclosed string literal" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
