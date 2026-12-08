@@ -1,0 +1,27 @@
+name: fiximport
+permissions:
+  contents: write
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  fiximport:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix imports
+        run: |
+          f=app/src/main/java/com/haligali/messenger/db/AppDatabase.java
+          sed -i 's/androx/androidx/g' "$f"
+          grep -n "androx\|androidx" "$f"
+    - name: Commit and push
+      run: |
+        git config user.name "github-actions"
+        git config user.email "actions@github.com"
+        git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+        git add -A
+        if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+        git commit -m "fix: correct androidx imports in AppDatabase"
+        git push
