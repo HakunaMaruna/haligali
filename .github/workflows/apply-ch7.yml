@@ -1,0 +1,36 @@
+name: apply-ch7
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Edit
+        run: |
+          python3 - <<'PY'
+          p='CHANNELS_PROGRESS.md'
+          s=open(p).read()
+          needle='Этап 3 (настройки публикаций) — **ГОТОВО**, шаг закрыт.\n'
+          add='Доп.: компиляционные ошибки `XmppManager.java` устранены (тип `ExtensionElement` → `XmlElement`), CI-сборка run 47999036490 успешна, APK опубликованы в release `apk-latest` (run 324).\n'
+          assert s.count(needle)==1 and add not in s
+          s=s.replace(needle, needle+add, 1)
+          open(p,'w').write(s)
+          PY
+      - name: Commit
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git commit -m "docs(channels): note successful CI build after compile fix"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
+      - name: Remove workflow
+        run: |
+          git rm .github/workflows/apply-ch7.yml
+          git commit -m "chore: remove apply-ch7 workflow" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
