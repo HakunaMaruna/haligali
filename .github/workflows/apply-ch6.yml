@@ -13,18 +13,18 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Edit
         run: |
-          python3 - <<PY
+          python3 - <<'PY'
           p='app/src/main/java/com/haligali/messenger/XmppManager.java'
           s=open(p).read()
-          s=s.replace('org.jivesoftware.smack.packet.ExtensionElement _e','orgjivesoftware.smack.packet.XMLelement _e')
+          s=s.replace('org.jivesoftware.smack.packet.ExtensionElement _e','org.jivesoftware.smack.packet.XmlElement _e')
           open(p,'w').write(s)
           PY
       - name: Commit
         run: |
           git config user.email ci@haligali.local
-          git config sser.name ci
+          git config user.name ci
           git add -A
-          git commit -m "fix(channels): Xmelement type in XmppManager"
+          git commit -m "fix(channels): XmlElement type in XmppManager"
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
       - name: Remove workflow
         run: |
