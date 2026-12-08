@@ -13,7 +13,6 @@ public final class ShopSampleData {
 
     public static List<Shop> demoShops() {
         List<Shop> shops = new ArrayList<>();
-        shops.add(haliGaliMarket());
         shops.add(demoShop("shop.fashion@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "StyleShop", "Одежда и обувь", "👗", "fashion", 4.6, 1240, 0.92, true));
         shops.add(demoShop("shop.tech@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "TechMart", "Гаджеты и электроника", "📱", "tech", 4.4, 3120, 0.88, true));
         shops.add(demoShop("shop.books@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "BookNest", "Книги и канцелярия", "📚", "books", 4.8, 540, 0.75, false));

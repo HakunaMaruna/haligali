@@ -109,9 +109,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
-        // demo shop contact always available
-        String shopJid = ShopSampleData.DEMO_SHOP_JID;
-        ChatStore.ensureThread(shopJid, ShopSampleData.DEMO_SHOP_NAME, com.haligali.messenger.model.ChatType.SHOP);
+        // Market chat is disabled for now; remove any leftover thread from the list.
+        try { com.haligali.messenger.data.ChatStore.deleteConversation(com.haligali.messenger.data.ShopSampleData.DEMO_SHOP_JID); } catch (Throwable ignored) {}
     }
 
     private void openDemoShop() {
