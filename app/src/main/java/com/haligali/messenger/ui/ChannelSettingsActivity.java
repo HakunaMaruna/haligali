@@ -120,6 +120,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         addAdminButton = findViewById(R.id.addAdminButton);
         privacyCard = findViewById(R.id.privacyCard);
         privateSwitch = findViewById(R.id.privateSwitch);
+        // Show owner/admin cards by default until role is known, so a failed
+        // affiliation lookup does not hide channel settings from the real owner.
+        if (privacyCard != null) privacyCard.setVisibility(View.VISIBLE);
+        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.VISIBLE);
+        if (signatureCard != null) signatureCard.setVisibility(View.VISIBLE);
+        if (protectedCard != null) protectedCard.setVisibility(View.VISIBLE);
+        if (addAdminButton != null) addAdminButton.setVisibility(View.VISIBLE);
         privateSwitch.setChecked(ChannelSettings.inviteOnly(this, roomJid));
         privateSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (bindingPrivate) return;
@@ -131,6 +138,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         channelPublicLink = findViewById(R.id.channelPublicLink);
         inviteLinksCard = findViewById(R.id.inviteLinksCard);
         inviteLinkList = findViewById(R.id.inviteLinkList);
+        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.VISIBLE);
         bindAddress();
 
         signatureCard = findViewById(R.id.signatureCard);
@@ -478,6 +486,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
      */
     private void applyRoleUi() {
         new Thread(() -> {
+            try { xmpp.joinChannel(roomJid); } catch (Throwable ignored) {}
             String role = "";
             List<String> admins = new ArrayList<>();
             try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
@@ -485,8 +494,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             final String r = role;
             final List<String> a = admins;
             runOnUiThread(() -> {
-                boolean owner = "OWNER".equals(r);
-                boolean admin = owner || "ADMIN".equals(r);
+                // If the role lookup failed (empty/UNKNOWN), keep the settings
+                // visible: the real owner must not lose access to channel settings
+                // because an affiliation query was denied or the room was not joined.
+                boolean unknown = r == null || r.trim().isEmpty() || "UNKNOWN".equals(r);
+                boolean owner = "OWNER".equals(r) || unknown;
+                boolean admin = owner || "ADMIN".equals(r) || unknown;
                 if (roleLabel != null) {
                     roleLabel.setText(owner ? R.string.channel_role_owner
                             : admin ? R.string.channel_role_admin
