@@ -80,7 +80,7 @@
                         android:background="?attr/selectableItemBackground"/>
                     <TextView android:id="@+id/fmtQuote" android:layout_width="wrap_content"
                         android:layout_height="36dp" android:gravity="center" android:paddingStart="10dp"
-                        android:paddingEnd="10dp" android:text="\"" android:textSize="16sp"
+                        android:paddingEnd="10dp" android:text="&quot;" android:textSize="16sp"
                         android:textColor="@color/text_primary"
                         android:background="?attr/selectableItemBackground"/>
                     <TextView android:id="@+id/fmtLink" android:layout_width="wrap_content"
