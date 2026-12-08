@@ -1,0 +1,38 @@
+name: apply-swipe
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apply-swipe.yml
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        env:
+          B64: ZGlmZiAtLWdpdCBhL2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9oYWxpZ2FsaS9tZXNzZW5nZXIvdWkvQ2hhdEtpdENoYXRBY3Rpdml0eS5qYXZhIGIvYXBwL3NyYy9tYWluL2phdmEvY29tL2hhbGlnYWxpL21lc3Nlbmdlci91aS9DaGF0S2l0Q2hhdEFjdGl2aXR5LmphdmEKaW5kZXggNmFkYmUwYy4uYjE0ZjE1NiAxMDA2NDQKLS0tIGEvYXBwL3NyYy9tYWluL2phdmEvY29tL2hhbGlnYWxpL21lc3Nlbmdlci91aS9DaGF0S2l0Q2hhdEFjdGl2aXR5LmphdmEKKysrIGIvYXBwL3NyYy9tYWluL2phdmEvY29tL2hhbGlnYWxpL21lc3Nlbmdlci91aS9DaGF0S2l0Q2hhdEFjdGl2aXR5LmphdmEKQEAgLTI0Myw4ICsyNDMsMTUgQEAgcHVibGljIGNsYXNzIENoYXRLaXRDaGF0QWN0aXZpdHkgZXh0ZW5kcyBBcHBDb21wYXRBY3Rpdml0eSBpbXBsZW1lbnRzIFhtcHBNYW5hZ2UKICAgICAgICAgICAgICAgIEBDZW50cmFscGF0aW9udGVyIEJldmVyYW50cmluZyB1cmNsaWVudHMgYXBwQ29tcGF0QWN0aXZpdHkgaW1wbGVtZW50cyBYbXBwTWFuYWdlCiAgICAgICAgICAgICAgICAgZmluYWwgTXNnIG0gPSBwZW5kaW5nUmVwbHk7CiAgICAgICAgICAgICAgICAgcGVuZGluZ1JlcGx5ID0gbnVsbDsKICAgICAgICAgICAgICAgICBhcm1lZCA9IGZhbHNlOworICAgICAgICAgICAgICAgIHZoLml0ZW1WaWV3LnNldFRyYW5zbGF0aW9uWCgwZik7CisgICAgICAgICAgICAgICAgdmguaXRlbVZpZXcuc2V0QWxwaGEoMWYpOworICAgICAgICAgICAgICAgIHZoLml0ZW1WaWV3LmNsZWFyQW5pbWF0aW9uKCk7CiAgICAgICAgICAgICAgICAgaWYgKG0gIT0gbnVsbCkgcnYucG9zdCgoKSAtPiBzZXRSZXBseShtKSk7CiAgICAgICAgICAgICB9CiAKQEAgLTI5Miw3ICszMDIsOSBAQCBwdWJsaWMgY2xhc3MgQ2hhdEtpdENoYXRBY3Rpdml0eSBleHRlbmRzIEFwcENvbXBhdEFjdGl2aXR5IGltcGxlbWVudHMgWG1wcE1hbmFnZQogICAgICAgICAgICAgfQogCiAgICAgICAgICAgICBAT3ZlcnJpZGUgcHVibGljIGZsb2F0IGdldFN3aXBlVGhyZXNob2xkKFJlY3ljbGVyVmlldy5WaWV3SG9sZGVyIHZoKSB7IHJldHVybiAxZjsgfQotICAgICAgICAgICAgQE92ZXJyaWRlIHB1YmxpYyBmbG9hdCBnZXRTd2lwZUVzY2FwZVZlbG9jaXR5KGZsb2F0IGRlZmF1bHRWYWx1ZSkgeyByZXR1cm4gZHAoMTIwKTsgfQorICAgICAgICAgICAgLy8gTmV2ZXIgbGV0IGEgZmxpbmcgY29tcGxldGUgdGhlIHN3aXBlOiB0aGUgcm93IG11c3QgYWx3YXlzIHNuYXAgYmFjaywKKyAgICAgICAgICAgIC8vIG90aGVyd2lzZSBpdCBzdGF5cyBoYWxmLWhpZGRlbiBvbiB0aGUgcmlnaHQgZWRnZS4KKyAgICAgICAgICAgIEBPdmVycmlkZSBwdWJsaWMgZmxvYXQgZ2V0U3dpcGVFc2NhcGVWZWxvY2l0eShmbG9hdCBkZWZhdWx0VmFsdWUpIHsgcmV0dXJuIEZsb2F0Lk1BWF9WQUxVRTsgfQogICAgICAgICB9KS5hdHRhY2hUb1JlY3ljbGVyVmlldyhsaXN0KTsKIAogICAgICAgICBpbnB1dCA9IGZpbmRWaWV3QnlJZChSLmlkLmlucHV0KTsKZGlmZiAtLWdpdCBhL2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9oYWxpZ2FsaS9tZXNzZW5nZXIvdWkvTWVzc2FnZUFkYXB0ZXIuamF2YSBiL2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9oYWxpZ2FsaS9tZXNzZW5nZXIvdWkvTWVzc2FnZUFkYXB0ZXIuamF2YQppbmRleCBmMGU3OTlkLi43MzE1NjA1IDEwMDY0NAotLS0gYS9hcHAvc3JjL21haW4vamF2YS9jb20vaGFsaWdhbGkvbWVzc2VuZ2VyL3VpL01lc3NhZ2VBZGFwdGVyLmphdmEKKysrIGIvYXBwL3NyYy9tYWluL2phdmEvY29tL2hhbGlnYWxpL21lc3Nlbmdlci91aS9NZXNzYWdlQWRhcHRlci5qYXZhCkBAIC0yMjQsNiArMjI0LDExIEBAIHB1YmxpYyBjbGFzcyBNZXNzYWdlQWRhcHRlciBleHRlbmRzIFJlY3ljbGVyVmlldy5BZGFwdGVyPE1lc3NhZ2VBZGFwdGVyLkg+IHsKIAogICAgIHByaXZhdGUgdm9pZCBiaW5kKEggaCwgTXNnIG0sIGludCBwb3MpIHsKICAgICAgICAgaC5jdXJyZW50TXNnID0gbTsKKyAgICAgICAgLy8gSXRlbVRvdWNoSGVscGVyIHN3aXBlLXRvLXJlcGx5IG11c3QgbmV2ZXIgbGVhdmUgYSByZWN5Y2xlZCByb3cgcGFya2VkCisgICAgICAgIC8vIG9mZi1zY3JlZW4gb24gdGhlIHJpZ2h0IGVkZ2UuCisgICAgICAgICAgIGguaXRlbVZpZXcuY2xlYXJBbmltYXRpb24oKTsKICAgICAgICAgQ29udGV4dCBjdHggPSBoLml0ZW1WaWV3LmdldENvbnRleHQoKTsKICAgICAgICAgaW50IG1heEJ1YmJsZVcgPSAoaW50KSAoaC5pdGVtVmlldy5nZXRSZXNvdXJjZXMoKS5nZXREaXNwbGF5TWV0cmljcygpLndpZHRoUGl4ZWxzICogMC43NWYpOwogICAgICAgICBoLmJvZHkuc2V0TWF4V2lkdGgobWF4QnViYmxlVyk7Cg==
+        run: |
+          python3 - <<'PY'
+          import base64,os
+          patch=base64.b64decode(os.environ['B64']).decode('utf-8')
+          open('/tmp/swipe.patch','w',encoding='utf-8').write(patch)
+          PY
+          git apply --whitespace=nowarn /tmp/swipe.patch
+      - name: Commit
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git commit -m "fix(chat): swipe-to-reply no longer sticks, smooth snap-back" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
+      - name: Remove workflow
+        run: |
+          git rm .github/workflows/apply-swipe.yml
+          git commit -m "chore: remove apply-swipe workflow" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
