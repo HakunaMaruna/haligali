@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master, feature/channels-full, feature-channels-green ]
+    branches: [ main, master, feature/channels-full, feature-channels-green, feature/fix-shared-clear-history ]
   pull_request:
   workflow_dispatch:
 
