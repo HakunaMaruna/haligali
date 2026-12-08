@@ -683,17 +683,16 @@ private void insertFormatTag(EditText target, String open, String close) {
                 .show();
     }
 
-    private void showMessageActions(Msg msg) {
+    private void showMessageActions(Msg msg, View anchor) {
         if (msg == null) return;
         View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
+
+        TextView status = menu.findViewById(R.id.menuStatusLine);
+        if (status != null) status.setText(com.haligali.messenger.ui.modal.ModalUi.statusLine(this, msg));
 
         View save = menu.findViewById(R.id.actionSave);
         boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
@@ -701,13 +700,25 @@ private void insertFormatTag(EditText target, String open, String close) {
                 && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
         if (save != null) save.setVisibility((hasMedia && !protectedCh) ? View.VISIBLE : View.GONE);
         View forwardBtn = menu.findViewById(R.id.actionForward);
-        if (forwardBtn != null && protectedCh) forwardBtn.setVisibility(View.GONE);
+        if (forwardBtn != null) forwardBtn.setVisibility(protectedCh ? View.GONE : View.VISIBLE);
+        View quickForward = menu.findViewById(R.id.quickForward);
+        if (quickForward != null) quickForward.setVisibility(protectedCh ? View.GONE : View.VISIBLE);
 
         TextView favText = menu.findViewById(R.id.textFavorite);
         boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
         if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
 
-        menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
+        Runnable doReply = () -> { popup.dismiss(); setReply(msg); };
+        Runnable doCopy = () -> {
+            popup.dismiss();
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        };
+        Runnable doForward = () -> { popup.dismiss(); showForwardPicker(msg); };
+        Runnable doDelete = () -> { popup.dismiss(); confirmDeleteMessage(msg); };
+
+        menu.findViewById(R.id.actionReply).setOnClickListener(v -> doReply.run());
         View sel = menu.findViewById(R.id.actionSelect);
         if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
         TextView pinText = menu.findViewById(R.id.textPin);
@@ -721,13 +732,8 @@ private void insertFormatTag(EditText target, String open, String close) {
             Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
             refreshPinnedBar();
         });
-        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
-            popup.dismiss();
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-        });
-        menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
+        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> doCopy.run());
+        menu.findViewById(R.id.actionForward).setOnClickListener(v -> doForward.run());
         menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
@@ -737,7 +743,23 @@ private void insertFormatTag(EditText target, String open, String close) {
         if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
         View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
         if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
-        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> doDelete.run());
+
+        View qReply = menu.findViewById(R.id.quickReply);
+        if (qReply != null) qReply.setOnClickListener(v -> doReply.run());
+        View qCopy = menu.findViewById(R.id.quickCopy);
+        if (qCopy != null) qCopy.setOnClickListener(v -> doCopy.run());
+        View qForward = menu.findViewById(R.id.quickForward);
+        if (qForward != null) qForward.setOnClickListener(v -> doForward.run());
+        View qDelete = menu.findViewById(R.id.quickDelete);
+        if (qDelete != null) qDelete.setOnClickListener(v -> doDelete.run());
+
+        View anchorView = anchor != null ? anchor : list;
+        if (anchorView != null && anchorView.isAttachedToWindow()) {
+            com.haligali.messenger.ui.modal.ModalUi.showAnchored(this, anchorView, menu, popup);
+        } else {
+            com.haligali.messenger.ui.modal.ModalUi.showCentered(this, list, menu, popup);
+        }
     }
 
     private void setReply(Msg msg) {
