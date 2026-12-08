@@ -372,7 +372,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void openDownloads() {
         try {
             View v = getLayoutInflater().inflate(R.layout.dialog_downloads, null, false);
-            final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+            final android.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setView(v)
                     .create();
             if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -614,7 +614,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             return;
           }
           String[] items = r.toArray(new String[0]);
-          new android.app.AlertDialog.Builder(this)
+          com.haligali.messenger.ui.modal.AppDialogs.builder(this)
             .setTitle(R.string.channel_catalog)
             .setItems(items, (d, which) -> {
               String roomJid = items[which];

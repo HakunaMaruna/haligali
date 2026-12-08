@@ -95,6 +95,7 @@
     <color name="screen_bg">@color/hg_bg</color>
     <color name="online_green">@color/hg_accent</color>
     <color name="danger_red">@color/hg_danger</color>
+    <color name="hg_scrim">#66000000</color>
     <color name="card_bg">@color/hg_surface</color>
     <color name="shop_accent">@color/hg_shop</color>
     <color name="surface">@color/hg_surface</color>

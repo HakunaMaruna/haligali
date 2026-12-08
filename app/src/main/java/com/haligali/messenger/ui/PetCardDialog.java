@@ -33,6 +33,11 @@ public final class PetCardDialog {
         final View v = LayoutInflater.from(a).inflate(R.layout.pet_card, null, false);
         final BottomSheetDialog dialog = new BottomSheetDialog(a);
         dialog.setContentView(v);
+        try {
+            View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (sheet != null) sheet.setBackgroundResource(R.drawable.bg_app_bottom_sheet);
+            if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        } catch (Throwable ignored) {}
 
         final TextView title = v.findViewById(R.id.petCardTitle);
         final TextView subtitle = v.findViewById(R.id.petCardSubtitle);

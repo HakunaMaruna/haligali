@@ -67,7 +67,7 @@ public class ShareActivity extends AppCompatActivity {
         }
 
         final List<Conversation> finalConversations = conversations;
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        AlertDialog.Builder builder = com.haligali.messenger.ui.modal.AppDialogs.builder(this);
         builder.setTitle(getString(R.string.app_name) + " · куда отправить?");
         builder.setItems(labels, (d, which) -> {
             Conversation c = which >= 0 && which < finalConversations.size() ? finalConversations.get(which) : null;
@@ -84,7 +84,7 @@ public class ShareActivity extends AppCompatActivity {
         final EditText input = new EditText(this);
         input.setHint("alice@localhost");
         input.setSingleLine(true);
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        AlertDialog.Builder builder = com.haligali.messenger.ui.modal.AppDialogs.builder(this);
         builder.setTitle("Новый чат");
         builder.setView(input);
         builder.setPositiveButton(android.R.string.ok, (d, w) -> {

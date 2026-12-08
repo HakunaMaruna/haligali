@@ -39,7 +39,7 @@ import java.util.Locale;
 public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     public interface ActionListener {
         void onRetry(Msg msg);
-        void onMessageAction(Msg msg);
+        void onMessageAction(Msg msg, android.view.View anchor);
         void onReplyJump(String replyToId);
         void onLike(Msg msg, View anchor);
     }
@@ -201,7 +201,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         int ap = h.getBindingAdapterPosition();
                         if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
                         if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
-                        else actionListener.onMessageAction(msg);
+                        else actionListener.onMessageAction(msg, v);
                     }
                 });
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
@@ -573,7 +573,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 int ap = h.getBindingAdapterPosition();
                 if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
-                else actionListener.onMessageAction(m);
+                else actionListener.onMessageAction(m, v);
                 return true;
             });
             h.itemView.setOnLongClickListener(v -> {

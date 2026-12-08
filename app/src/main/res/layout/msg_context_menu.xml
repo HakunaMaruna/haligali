@@ -1,108 +1,162 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="280dp" android:layout_height="wrap_content"
-    android:orientation="vertical" android:background="@drawable/island_bg"
-    android:padding="8dp" android:elevation="12dp">
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="4dp">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="12dp">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:text="@string/menu_actions"
-            android:textColor="@color/text_secondary" android:textSize="12sp"
-            android:textStyle="bold" android:textAllCaps="true"/>
-        <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
-            android:layout_height="40dp" android:src="@drawable/ic_close"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="10dp" android:scaleType="centerInside"
-            android:contentDescription="@string/close"/>
+    <!-- Main card -->
+    <LinearLayout
+        android:id="@+id/menuMainCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/bg_app_modal"
+        android:paddingTop="@dimen/hg_menu_pad_v"
+        android:paddingBottom="@dimen/hg_menu_pad_v"
+        android:elevation="@dimen/hg_menu_elevation">
+
+        <TextView
+            android:id="@+id/menuStatusLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/hg_menu_pad_h"
+            android:paddingEnd="@dimen/hg_menu_pad_h"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/hg_text_body_sm"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="@dimen/hg_menu_pad_h"
+            android:layout_marginEnd="@dimen/hg_menu_pad_h"
+            android:layout_marginBottom="4dp"
+            android:background="@color/hg_outline" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:overScrollMode="ifContentScrolls">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout android:id="@+id/actionReply" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_reply"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_reply"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionCopy" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_attach"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_copy"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionForward" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_forward"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_forward"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionSave" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h"
+                    android:visibility="gone">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_download"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_save"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_pin"/>
+                    <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_pin"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionFavorite" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_star"/>
+                    <TextView android:id="@+id/textFavorite" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_favorite"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionSelect" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_check_circle_off"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_select"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionJumpFirst" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_jump_first"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="Перейти к первому сообщению"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionDelete" android:layout_width="match_parent"
+                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_trash"
+                        android:tint="@color/hg_danger"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_delete"
+                        android:textColor="@color/hg_danger" android:textSize="@dimen/hg_text_body"/>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
     </LinearLayout>
 
-<ScrollView android:layout_width="match_parent" android:layout_height="wrap_content">
-<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <!-- Quick actions card -->
+    <LinearLayout
+        android:id="@+id/menuQuickCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:background="@drawable/bg_app_modal"
+        android:padding="8dp"
+        android:elevation="@dimen/hg_menu_elevation"
+        android:gravity="center">
 
-    <LinearLayout android:id="@+id/actionReply" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_reply"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/msg_reply"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+        <ImageButton android:id="@+id/quickReply" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
+            android:src="@drawable/ic_reply" android:background="@drawable/tab_ripple"
+            android:padding="10dp" android:scaleType="centerInside" android:contentDescription="@string/msg_reply"/>
+        <ImageButton android:id="@+id/quickCopy" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
+            android:src="@drawable/ic_attach" android:background="@drawable/tab_ripple"
+            android:padding="10dp" android:scaleType="centerInside" android:contentDescription="@string/action_copy"/>
+        <ImageButton android:id="@+id/quickForward" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
+            android:src="@drawable/ic_forward" android:background="@drawable/tab_ripple"
+            android:padding="10dp" android:scaleType="centerInside" android:contentDescription="@string/msg_forward"/>
+        <ImageButton android:id="@+id/quickDelete" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
+            android:src="@drawable/ic_trash" android:background="@drawable/tab_ripple"
+            android:padding="10dp" android:scaleType="centerInside" android:tint="@color/hg_danger"
+            android:contentDescription="@string/msg_delete"/>
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_pin"/>
-        <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/msg_pin"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionCopy" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_attach"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/action_copy"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionSelect" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_check_circle_off"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/action_select"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionForward" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_forward"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/msg_forward"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionFavorite" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_star"/>
-        <TextView android:id="@+id/textFavorite" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/msg_favorite"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionSave" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp"
-        android:visibility="gone">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_download"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/msg_save"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionJumpFirst" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_jump_first"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="Перейти к первому сообщению"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/actionDelete" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_trash"
-            android:tint="@color/hg_danger"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/msg_delete"
-            android:textColor="@color/hg_danger" android:textSize="15sp"/>
-    </LinearLayout>
-</LinearLayout>
-</ScrollView>
 </LinearLayout>

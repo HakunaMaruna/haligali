@@ -72,4 +72,14 @@
         <item name="android:textColorSecondary">@color/hg_text_2</item>
         <item name="android:textColorHint">@color/hg_text_3</item>
     </style>
+
+    <style name="Animation.HG.Popup" parent="Animation.AppCompat.Dialog">
+        <item name="android:windowEnterAnimation">@anim/hg_popup_enter</item>
+        <item name="android:windowExitAnimation">@anim/hg_popup_exit</item>
+    </style>
+
+    <style name="ThemeOverlay.HG.AppDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="colorAccent">@color/hg_primary</item>
+    </style>
 </resources>

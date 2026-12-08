@@ -1,6 +1,7 @@
 package com.haligali.messenger.ui;
 
 import android.view.View;
+import android.widget.PopupWindow;
 
 import com.haligali.messenger.R;
 
@@ -9,23 +10,34 @@ final class PopupKit {
     private PopupKit() {}
 
     /**
-     * Bind the common X button and give the popup the animated neon rim.
-     * Every island-style menu calls this, so the whole app gets the same look.
+     * Bind the common X button and apply unified modal styling.
      */
     static void close(View root, Runnable dismiss) {
+        closeStyled(root, dismiss);
+    }
+
+    /** Apply shared popup styling (unified modal card). */
+    static void closeStyled(View root, Runnable dismiss) {
         if (root == null) return;
-        applyNeon(root);
+        applyModalBg(root);
         View close = root.findViewById(R.id.menuClose);
         if (close != null) close.setOnClickListener(v -> dismiss.run());
     }
 
-    /** Replace the flat island background with a rounded sheet + running neon edge. */
-    static void applyNeon(View root) {
+    static void applyModalBg(View root) {
         try {
-            if (root.getBackground() instanceof NeonBorderDrawable) return;
-            root.setBackground(new NeonBorderDrawable(root.getContext()));
-        } catch (Throwable ignored) {
-            // A missing resource must never break opening a menu.
-        }
+            root.setBackgroundResource(R.drawable.bg_app_modal);
+            root.setElevation(root.getContext().getResources().getDimension(R.dimen.hg_menu_elevation));
+        } catch (Throwable ignored) {}
+    }
+
+    static void applyAnimation(PopupWindow popup) {
+        if (popup == null) return;
+        try { popup.setAnimationStyle(R.style.Animation_HG_Popup); } catch (Throwable ignored) {}
+    }
+
+    /** Legacy neon border kept for compatibility (no longer default). */
+    static void applyNeon(View root) {
+        applyModalBg(root);
     }
 }
