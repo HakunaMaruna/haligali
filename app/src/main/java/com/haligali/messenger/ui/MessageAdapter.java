@@ -626,6 +626,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
+        h.image.setVisibility(View.VISIBLE);
+        View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
+        if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
         String src = mediaSource(m);
         h.image.setTag(src);
@@ -692,13 +695,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindProgress(H h, Msg m) {
-        // Keep the ring visible for the whole upload. It used to disappear at the
-        // 95% ceiling, which read as a freeze while the server finished the request.
+        // Keep the numeric progress visible for the whole upload. It used to
+        // disappear at the 95% ceiling, which read as a freeze while the server
+        // finished the request.
         boolean show = m.outgoing && m.uploading;
         h.progressWrap.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
-            int pct = m.uploadProgress < 0 ? 0 : Math.min(99, m.uploadProgress);
-            h.progressBar.setProgress(pct);
+            int rawPct = m.uploadProgress < 0 ? 0 : m.uploadProgress;
+            int pct = Math.max(0, Math.min(100, rawPct));
             h.progressText.setText(pct + "%");
         }
     }
@@ -772,6 +776,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindFile(H h, Msg m) {
+        boolean video = "video".equals(m.mediaKind);
         h.fileRow.setVisibility(View.VISIBLE);
         String name = m.fileName != null ? m.fileName
                 : ("video".equals(m.mediaKind)
@@ -780,7 +785,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (m.durationMs > 0 && ("video".equals(m.mediaKind) || "audio".equals(m.mediaKind))) {
             name = name + " · " + formatMs(m.durationMs);
         }
-        if (m.outgoing && m.uploading && m.uploadProgress >= 0) name = name + "  " + m.uploadProgress + "%";
+        // Photo/video upload uses a large centered percentage; file upload keeps
+        // the existing compact suffix in the file name.
+        if (m.outgoing && m.uploading && m.uploadProgress >= 0 && !video) name = name + "  " + m.uploadProgress + "%";
         h.fileName.setText(name);
         if (m.text != null && !m.text.trim().isEmpty()
                 && !m.text.trim().startsWith("📎") && !m.text.trim().startsWith("🎬")
@@ -789,6 +796,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setText(formatBody(m.text.trim()));
         } else {
             h.body.setVisibility(View.GONE);
+        }
+        if (video) {
+            boolean videoUploading = m.outgoing && m.uploading;
+            if (videoUploading) {
+                // Reuse the photo progress overlay, but hide the video placeholder
+                // so only the large percentage is shown while uploading.
+                h.imageWrap.setVisibility(View.VISIBLE);
+                h.image.setVisibility(View.GONE);
+                View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
+                if (imageMetaBar != null) imageMetaBar.setVisibility(View.GONE);
+                h.imageAction.setVisibility(View.GONE);
+                if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
+            }
+            bindProgress(h, m);
         }
         bindFileAction(h, m);
         View.OnClickListener open = v -> open(h, m);
@@ -1219,7 +1240,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         Msg currentMsg;
         final LinearLayout bubble, voiceRow, fileRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
-        final android.widget.ProgressBar progressBar;
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
@@ -1236,7 +1256,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             bubble = v.findViewById(R.id.bubble);
             imageWrap = v.findViewById(R.id.imageWrap);
             progressWrap = v.findViewById(R.id.progressWrap);
-            progressBar = v.findViewById(R.id.progressBar);
             progressText = v.findViewById(R.id.progressText);
             image = v.findViewById(R.id.image);
             voiceRow = v.findViewById(R.id.voiceRow);
