@@ -2,10 +2,10 @@ package com.haligali.messenger.db;
 
 import android.content.Context;
 
-import androx.room.Database;
-import androx.room.Room;
-import androx.room.RoomDatabase;
-import androx.room.migration.Migration;
+import androidx.room.Database;
+import androidx.room.Room;
+import androidx.room.RoomDatabase;
+import andrroidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
 @Database(entities = {MessageEntity.class, ConversationEntity.class}, version = 3, exportSchema = false)
