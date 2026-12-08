@@ -1,0 +1,16 @@
+name: testcurl
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test curl
+        run: |
+          curl -sSL https://raw.githubusercontent.com/HakaraMar/haligali/67b02e5f/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java -o /tmp-test.java
+          echo "size: $(wc -c < /tmp/test-java)"
+          ls -la app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
