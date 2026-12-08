@@ -1,0 +1,25 @@
+name: apply-ch1fix2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        env:
+          B64: |
+            H4sICFlSF2sCA2NoMWZpeDIucGF0Y2gArVLtbtMwFP2fp7j8S5TGaVg3IapK3cqQijSQOu0B3OQmvcMfwXbaTox3x+7a0XUDioalKJZ97rnn3OOK6hqyrCEHPOdtm1tT5pKTym/5kuellvmCC2r8l0u0FlWDJu8ciXyy4EqhmGmBlgU0zF/LEJGqcA38tP+26FeM8UHxDssBFP3+2WAQZVn2epVRmqb/Qel4DFnRO4W06J3BeBxBy8uvvEHwNGxHwx5pWKAZRhClJFttHGjTsNu1bFt2SxW7VI7c3cdOiE9Uedg+iJZode1W3CCz0ndZM9mV7LyuSRB3eBz86mYS1B8J7oSjG4vG+3bDjdeTk17Rh/Rk0CsK7xfabi6ohJoUF1AKbi3sDwm+R7BbeQ47saQVCLLOguR3MEeotZlTVaEKO+DQCp8HSJRzNENwCwRdll3LlXvCZ3wPsH6kAhwKYaGzsFqgxxtotb9QDZAFLoReYQXxkiw532AESsNSU4kJ+0XozJ3Xm8HeCmriL9vWoOE9hLk06HZnNk6Sw6KwqIZYB6APMk5g5Dv6VBP/LHzEqvMBvFjyRq/UhU/BVzH81nFhp43SBifc4h4f43aL8nunr53xTr2SP/Jvo38Y2gg2bOEgToZR+sz0k6cItf//1nz6z04C3TEenjE/RiGDhQM5G9pk+LKeUPA8hPQvQ5K4PyV4ifgBOdpVMqkrNDy8svt7OLxsuXFUUlCbgEHXGQWbi/MPV9PPR3bYvuKnBNc3F9eT2fTicnbA8iP6CfBg1hrdBQAA
+        run: |
+          set -euo pipefail
+          printf '%s' "$B64" | tr -d '\n' | base64 -d | gunzip > /tmp/fix.patch
+          git apply /tmp/fix.patch
+          git config user.name "haligali-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(channels): read own room role via full occupant jid"
+          git rm -q .github/workflows/apply-ch1fix2.yml
+          git commit -m "chore: remove one-shot patch helper"
+          git push origin HEAD:main
