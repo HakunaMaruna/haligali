@@ -34,4 +34,8 @@ public class MessageEntity {
     public String waveform;
     public String mediaLocalPath;
     public String mediaKind;
+    // stage 3 channel post metadata
+    public String author;
+    public boolean silent;
+    public long expiresAt;
 }

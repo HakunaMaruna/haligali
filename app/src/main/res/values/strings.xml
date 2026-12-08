@@ -483,6 +483,16 @@
     <string name="channel_admin_none">Нет участников для назначения</string>
     <string name="channel_admin_added">Администратор назначен</string>
     <string name="channel_admin_removed">Администратор снят</string>
+    <string name="channel_signature">Подпись автора</string>
+    <string name="channel_signature_hint">Показывать имя автора под постом</string>
+    <string name="channel_protected">Защищённый канал</string>
+    <string name="channel_protected_hint">Запретить пересылку и сохранение постов</string>
+    <string name="channel_autodelete">Автоудаление постов</string>
+    <string name="channel_autodelete_never">Никогда</string>
+    <string name="channel_autodelete_hour">Через 1 час</string>
+    <string name="channel_autodelete_day">Через 1 день</string>
+    <string name="channel_autodelete_week">Через 1 неделю</string>
+    <string name="channel_silent_post">Тихая публикация</string>
     <string name="channel_admin_failed">Не удалось изменить права</string>
     <string name="channel_admin_revoke">Снять</string>
     <string name="channel_admin_revoke_title">Снять администратора</string>

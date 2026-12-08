@@ -113,14 +113,17 @@ public final class Notifier {
         }
     }
 
-    /** Show/update the notification for one chat, unless that chat is open. */
     public static void show(Context ctx, String peer, String text) {
+        show(ctx, peer, text, false);
+    }
+
+    public static void show(Context ctx, String peer, String text, boolean silentPost) {
         try {
             init(ctx);
             if (!canNotify(ctx)) return;
             String active = ChatStore.getActivePeer();
             if (active != null && active.equalsIgnoreCase(peer)) return;
-            boolean muted = MuteStore.isMuted(ctx, peer);
+            boolean muted = MuteStore.isMuted(ctx, peer) || silentPost;
 
             String title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));

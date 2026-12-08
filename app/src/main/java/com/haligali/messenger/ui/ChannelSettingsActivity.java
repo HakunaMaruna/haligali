@@ -70,6 +70,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private View inviteLinksCard;
     private LinearLayout inviteLinkList;
 
+    // Stage 3: publication settings.
+    private View signatureCard;
+    private SwitchCompat signatureSwitch;
+    private View protectedCard;
+    private SwitchCompat protectedSwitch;
+    private TextView autoDeleteLabel;
+
     private final ActivityResultLauncher<String> pickPhoto =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
                 if (uri != null) savePhoto(uri);
@@ -125,6 +132,24 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         inviteLinksCard = findViewById(R.id.inviteLinksCard);
         inviteLinkList = findViewById(R.id.inviteLinkList);
         bindAddress();
+
+        signatureCard = findViewById(R.id.signatureCard);
+        signatureSwitch = findViewById(R.id.signatureSwitch);
+        protectedCard = findViewById(R.id.protectedCard);
+        protectedSwitch = findViewById(R.id.protectedSwitch);
+        autoDeleteLabel = findViewById(R.id.autoDeleteLabel);
+        if (signatureSwitch != null) {
+            signatureSwitch.setChecked(ChannelSettings.signatureEnabled(this, roomJid));
+            signatureSwitch.setOnCheckedChangeListener((btn, checked) ->
+                    ChannelSettings.setSignatureEnabled(this, roomJid, checked));
+        }
+        if (protectedSwitch != null) {
+            protectedSwitch.setChecked(ChannelSettings.protectedChannel(this, roomJid));
+            protectedSwitch.setOnCheckedChangeListener((btn, checked) ->
+                    ChannelSettings.setProtectedChannel(this, roomJid, checked));
+        }
+        bindAutoDelete();
+        if (autoDeleteLabel != null) autoDeleteLabel.setOnClickListener(v -> showAutoDeleteDialog());
         findViewById(R.id.copyPublicLink).setOnClickListener(
                 v -> copyText(ChannelAddress.publicLink(roomJid)));
         findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
@@ -478,6 +503,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (inviteLinksCard != null) {
                     inviteLinksCard.setVisibility(admin ? View.VISIBLE : View.GONE);
                 }
+                if (signatureCard != null) signatureCard.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (protectedCard != null) protectedCard.setVisibility(admin ? View.VISIBLE : View.GONE);
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();
@@ -706,6 +733,35 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             row.setContentDescription(getString(R.string.channel_link_copy_hint));
             inviteLinkList.addView(row);
         }
+    }
+
+    private void bindAutoDelete() {
+        if (autoDeleteLabel == null) return;
+        int sec = ChannelSettings.autoDeleteSeconds(this, roomJid);
+        String label;
+        if (sec <= 0) label = getString(R.string.channel_autodelete_never);
+        else if (sec < 3600 * 2) label = getString(R.string.channel_autodelete_hour);
+        else if (sec < 86400 * 2) label = getString(R.string.channel_autodelete_day);
+        else label = getString(R.string.channel_autodelete_week);
+        autoDeleteLabel.setText(label);
+    }
+
+    private void showAutoDeleteDialog() {
+        final int[] vals = {0, 3600, 86400, 604800};
+        final String[] labels = {
+                getString(R.string.channel_autodelete_never),
+                getString(R.string.channel_autodelete_hour),
+                getString(R.string.channel_autodelete_day),
+                getString(R.string.channel_autodelete_week)
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_autodelete)
+                .setItems(labels, (d, which) -> {
+                    ChannelSettings.setAutoDeleteSeconds(this, roomJid, vals[which]);
+                    bindAutoDelete();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void loadMembers() {

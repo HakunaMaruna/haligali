@@ -126,6 +126,16 @@
     <string name="channel_admin_none">No members to appoint</string>
     <string name="channel_admin_added">Admin appointed</string>
     <string name="channel_admin_removed">Admin removed</string>
+    <string name="channel_signature">Author signature</string>
+    <string name="channel_signature_hint">Show author name under posts</string>
+    <string name="channel_protected">Protected channel</string>
+    <string name="channel_protected_hint">Disable forwarding and saving posts</string>
+    <string name="channel_autodelete">Auto-delete posts</string>
+    <string name="channel_autodelete_never">Never</string>
+    <string name="channel_autodelete_hour">After 1 hour</string>
+    <string name="channel_autodelete_day">After 1 day</string>
+    <string name="channel_autodelete_week">After 1 week</string>
+    <string name="channel_silent_post">Quiet post</string>
     <string name="channel_admin_failed">Could not change the permissions</string>
     <string name="channel_admin_revoke">Remove</string>
     <string name="channel_admin_revoke_title">Remove admin</string>

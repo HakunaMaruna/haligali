@@ -49,6 +49,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     public static final String EXTRA_TITLE = "title";
 
     private String peer;
+    private boolean silentPost = false;
     private String titleBase;
     private XmppManager xmpp;
     private MessageAdapter adapter;
@@ -296,6 +297,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         input = findViewById(R.id.input);
         sendBtn = findViewById(R.id.send);
+        ImageButton silentBtn = findViewById(R.id.silentToggle);
+        if (silentBtn != null) {
+            silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
+            silentBtn.setOnClickListener(v -> {
+                silentPost = !silentPost;
+                silentBtn.setImageResource(silentPost ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
+            });
+        }
         ImageButton attachBtn = findViewById(R.id.attach);
         ImageButton emojiBtn = findViewById(R.id.emoji);
         recordingBar = findViewById(R.id.recordingBar);
@@ -368,7 +377,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         new Thread(() -> {
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
             xmpp.sendChatState(peer, "active");
-            boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev);
+            boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
             if (ok) com.haligali.messenger.pet.PetBus.outgoing(); // silent wave, no chat content
             if (!ok) ui.post(() -> {
                 if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
@@ -508,7 +517,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     dur = readDurationMs(uri);
                 }
                 com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " uri=" + sendUri);
-                xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null);
+                xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost);
                 ui.post(this::refresh);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
@@ -573,7 +582,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         View save = menu.findViewById(R.id.actionSave);
         boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
-        if (save != null) save.setVisibility(hasMedia ? View.VISIBLE : View.GONE);
+        boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(peer)
+                && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
+        if (save != null) save.setVisibility((hasMedia && !protectedCh) ? View.VISIBLE : View.GONE);
+        View forwardBtn = menu.findViewById(R.id.actionForward);
+        if (forwardBtn != null && protectedCh) forwardBtn.setVisibility(View.GONE);
 
         TextView favText = menu.findViewById(R.id.textFavorite);
         boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
@@ -1479,6 +1492,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         com.haligali.messenger.util.Notifier.clear(this, peer);
         // Remove tombstones left from previous session / older than grace period.
         try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {}
+        try { ChatStore.purgeExpired(peer); } catch (Throwable ignored) {}
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();

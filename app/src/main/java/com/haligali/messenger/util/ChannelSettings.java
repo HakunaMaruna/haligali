@@ -35,6 +35,15 @@ public final class ChannelSettings {
     public static String inviteLink(Context ctx, String peer) { return sp(ctx).getString(k(peer, "invite"), ""); }
     public static void setInviteLink(Context ctx, String peer, String invite) { sp(ctx).edit().putString(k(peer, "invite"), invite == null ? "" : invite).apply(); }
 
+    public static boolean signatureEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "signature"), false); }
+    public static void setSignatureEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "signature"), on).apply(); }
+
+    public static boolean protectedChannel(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "protected"), false); }
+    public static void setProtectedChannel(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "protected"), on).apply(); }
+
+    public static int autoDeleteSeconds(Context ctx, String peer) { return sp(ctx).getInt(k(peer, "autoDelete"), 0); }
+    public static void setAutoDeleteSeconds(Context ctx, String peer, int seconds) { sp(ctx).edit().putInt(k(peer, "autoDelete"), seconds).apply(); }
+
     public static String avatar(Context ctx, String peer) { return sp(ctx).getString(k(peer, "avatar"), ""); }
     public static void setAvatar(Context ctx, String peer, String avatarUri) { sp(ctx).edit().putString(k(peer, "avatar"), avatarUri == null ? "" : avatarUri).apply(); }
 }

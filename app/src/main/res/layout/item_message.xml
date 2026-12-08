@@ -236,6 +236,16 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/signature"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="start"
+            android:paddingStart="@dimen/hg_bubble_padding_h"
+            android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingTop="0dp" android:paddingBottom="2dp"
+            android:textColor="@color/text_secondary" android:textSize="12sp"
+            android:textStyle="italic" android:visibility="gone"/>
+
+        <TextView
             android:id="@+id/meta"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="end"

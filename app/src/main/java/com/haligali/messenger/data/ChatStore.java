@@ -629,6 +629,28 @@ public final class ChatStore {
         }
     }
 
+    /** Remove posts whose auto-delete timer has expired (stage 3, C26). */
+    public static synchronized void purgeExpired(String peer) {
+        if (peer == null) return;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        long now = System.currentTimeMillis();
+        java.util.ArrayList<Msg> keep = new java.util.ArrayList<>();
+        boolean changed = false;
+        for (Msg m : list) {
+            if (m.expiresAt > 0L && m.expiresAt <= now) {
+                try { if (appCtx != null && m.id != null) AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
+                changed = true;
+                continue;
+            }
+            keep.add(m);
+        }
+        if (changed) {
+            threads.put(peer, keep);
+            notifyChanged();
+        }
+    }
+
     /** Delete a whole conversation locally (messages + thread metadata). */
     public static synchronized void deleteConversation(String peer) {
         if (peer == null) return;
@@ -769,6 +791,9 @@ public final class ChatStore {
         e.waveform = m.waveform;
         e.mediaLocalPath = m.mediaLocalPath;
         e.mediaKind = m.mediaKind;
+        e.author = m.author;
+        e.silent = m.silent;
+        e.expiresAt = m.expiresAt;
         return e;
     }
 
@@ -785,8 +810,12 @@ public final class ChatStore {
         m.edited = e.edited;
         m.deletedForAll = e.deletedForAll;
         m.replyToId = e.replyToId;
-        m.replyPreview = e.replyPreview;
+                m.replyPreview = e.replyPreview;
+
         m.forwardedFrom = e.forwardedFrom;
+        m.author = e.author;
+        m.silent = e.silent;
+        m.expiresAt = e.expiresAt;
         m.mediaUrl = e.mediaUrl;
         m.mediaKey = e.mediaKey;
         m.mime = e.mime;

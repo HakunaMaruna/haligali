@@ -26,6 +26,10 @@ public class Msg {
     public String replyPreview;
     public String forwardedFrom;
     public boolean edited;
+    // channel post metadata (stage 3)
+    public String author;        // signature author name (if enabled)
+    public boolean silent;      // quiet post (no sound)
+    public long expiresAt;      // auto-delete timestamp (0 = never)
     public boolean deletedForAll;
 
     // transient UI state (not persisted)

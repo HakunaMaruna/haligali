@@ -413,6 +413,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         String time = fmt.format(new Date(m.timestamp));
         setMeta(h, h.meta, time, m);
+        // Channel author signature (stage 3, A7).
+        if (h.signature != null) {
+            boolean showSig = false;
+            String sigText = null;
+            if (m.author != null && !m.author.trim().isEmpty()
+                    && com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                    && com.haligali.messenger.util.ChannelSettings.signatureEnabled(h.itemView.getContext(), m.peer)) {
+                showSig = true;
+                sigText = "— " + m.author;
+            }
+            h.signature.setVisibility(showSig ? View.VISIBLE : View.GONE);
+            if (showSig) h.signature.setText(sigText);
+        }
         bindLinkPreview(h, m);
         if (h.likeHeart != null) {
             h.likeHeart.animate().cancel();
@@ -890,6 +903,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Photo/video/filed media: "Скачать" (photo, file) or "Play" (video), left of the time. */
     private void bindPhotoAction(H h, Msg m) {
+        if (com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                && com.haligali.messenger.util.ChannelSettings.protectedChannel(h.itemView.getContext(), m.peer)) {
+            h.imageAction.setVisibility(View.GONE);
+            return;
+        }
         h.imageAction.setVisibility(View.VISIBLE);
         h.imageAction.setText(R.string.media_save);
         h.imageAction.setOnClickListener(v -> {
@@ -899,11 +917,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindFileAction(H h, Msg m) {
+        boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                && com.haligali.messenger.util.ChannelSettings.protectedChannel(h.itemView.getContext(), m.peer);
         boolean video = "video".equals(m.mediaKind);
         boolean remote = m.mediaUrl != null && m.mediaKey != null;
         boolean local = resolvePath(m) != null;
         if (!remote && !local) { h.fileAction.setVisibility(View.GONE); return; }
         h.fileAction.setVisibility(View.VISIBLE);
+        if (protectedCh && !video) {
+            h.fileAction.setVisibility(View.GONE);
+            return;
+        }
         h.fileAction.setText(video ? R.string.media_play : R.string.media_save);
         h.fileAction.setOnClickListener(v -> {
             if (video) open(h, m);
@@ -1091,7 +1115,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction, signature;
         final View likeHeart;
         final android.widget.LinearLayout linkPreview;
         final ImageView linkImage;
@@ -1116,6 +1140,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             fileName = v.findViewById(R.id.fileName);
             body = v.findViewById(R.id.body);
             meta = v.findViewById(R.id.meta);
+            signature = v.findViewById(R.id.signature);
             imageMeta = v.findViewById(R.id.imageMeta);
             imageAction = v.findViewById(R.id.imageAction);
             fileAction = v.findViewById(R.id.fileAction);
