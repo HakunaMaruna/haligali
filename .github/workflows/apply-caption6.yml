@@ -1,0 +1,27 @@
+name: apply-caption6
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply edits via python
+        run: echo "cCA9ICJhcHAvc3JjL21haW4vamF2YS9jb20vaGFsaWdhbGkvbWVzc2VuZ2VyL3VpL0NoYXRLaXRDaGF0QWN0aXZpdHkuamF2YSIKcyA9IG9wZW4ocCkucmVhZCgpCmlmICJ1cmlzLnNpemUoKSA9PSAxIiBpbiBzOgogICAgcHJpbnQoImFscmVhZHkgYXBwbGllZCIpCmVsc2U6CiAgICBhbmNob3IgPSAiICAgICAgICAgICAgICAgIGlmICh1cmlzID09IG51bGwgfHwgdXJpcy5pc0VtcHR5KCkpIHJldHVybjtcbiIKICAgIGFzc2VydCBhbmNob3IgaW4gcywgImFuY2hvciBub3QgZm91bmQiCiAgICBpbnNlcnQgPSBhbmNob3IgKyAoIiAgICAgICAgICAgICAgICAvLyBTaW5nbGUgcGhvdG8gY2hvc2VuIGZyb20gZ2FsbGVyeSAtPiBzYW1lIGZsb3cgYXMgYSBjYW1lcmEgcGhvdG86XG4iCiAgICAgICAgICAgICAgICAgICAgICAgIiAgICAgICAgICAgICAgICAvLyBjb21wcmVzc2lvbi9maWxlIGNob2ljZSBkaWFsb2cgKyBjYXB0aW9uIHByb21wdC5cbiIKICAgICAgICAgICAgICAgICAgICAgICAiICAgICAgICAgICAgICAgIGlmICh1cmlzLnNpemUoKSA9PSAxKSB7XG4iCiAgICAgICAgICAgICAgICAgICAgICAgIiAgICAgICAgICAgICAgICAgICAgVXJpIHNpbmdsZSA9IHVyaXMuZ2V0KDApO1xuIgogICAgICAgICAgICAgICAgICAgICAgICIgICAgICAgICAgICAgICAgICAgIGlmIChzaW5nbGUgIT0gbnVsbCkge1xuIgogICAgICAgICAgICAgICAgICAgICAgICIgICAgICAgICAgICAgICAgICAgICAgICB0cnkgeyBnZXRDb250ZW50UmVzb2x2ZXIoKS50YWtlUGVyc2lzdGFibGVVcmlQZXJtaXNzaW9uKHNpbmdsZSwgSW50ZW50LkZMQUdfR1JBTlRfUkVBRF9VUklfUEVSTUlTU0lPTik7IH0gY2F0Y2ggKFRocm93YWJsZSBpZ25vcmVkKSB7fVxuIgogICAgICAgICAgICAgICAgICAgICAgICIgICAgICAgICAgICAgICAgICAgICAgICB0cnkgeyBvbk1lZGlhUGlja2VkKHNpbmdsZSwgTWVkaWFTdG9yZS5LSU5EX0lNQUdFKTsgfVxuIgogICAgICAgICAgICAgICAgICAgICAgICIgICAgICAgICAgICAgICAgICAgICAgICBjYXRjaCAoVGhyb3dhYmxlIHQpIHsgY29tLmhhbGlnYWxpLm1lc3Nlbmdlci51dGlsLkRpYWdMb2cuZShcIlVJXCIsIFwicGlja0ltYWdlcyBzaW5nbGUgZmFpbGVkOiBcIiArIHQpOyBUb2FzdC5tYWtlVGV4dCh0aGlzLCBcItCd0LUg0YPQtNCw0LvQvtGB0Ywg0L7RgtC60YDRi9GC0Ywg0LLQu9C+0LbQtdC90LjQtTogXCIgKyB0LmdldE1lc3NhZ2UoKSwgVG9hc3QuTEVOR1RIX0xPTkcpLnNob3coKTsgfVxuIgogICAgICAgICAgICAgICAgICAgICAgICIgICAgICAgICAgICAgICAgICAgIH1cbiIKICAgICAgICAgICAgICAgICAgICAgICAiICAgICAgICAgICAgICAgICAgICByZXR1cm47XG4iCiAgICAgICAgICAgICAgICAgICAgICAgIiAgICAgICAgICAgICAgICB9XG4iKQogICAgcyA9IHMucmVwbGFjZShhbmNob3IsIGluc2VydCwgMSkKICAgIG9wZW4ocCwgInciKS53cml0ZShzKQogICAgcHJpbnQoImFwcGxpZWQiKQo=" | base64 -d | python3
+      - name: Commit and push
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git diff --stat
+          git diff --quiet || git commit -m "fix: caption for gallery single photo"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
+      - name: Cleanup
+        run: |
+          git rm -f .github/workflows/apply-caption6.yml .github/workflows/apply-caption5.yml .github/workflows/apply-caption4.yml .github/workflows/apply-caption3.yml .github/workflows/apply-caption.yml .github/workflows/apply-caption2.yml patch.patch 2>/dev/null || true
+          git commit -m "chore: remove apply workflows" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
