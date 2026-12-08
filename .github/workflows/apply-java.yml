@@ -1,0 +1,99 @@
+name: apply-java
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply Java edits
+        run: |
+          python3 - << 'PYEOF'
+          import textwrap
+          p = 'app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java'
+          s = open(p).read()
+
+          anchor = "    private void insertFormatTag(String open, String close) {"
+          addition = textwrap.dedent('''\
+                private void wireCaptionFormat(View root, EditText target) {
+                    if (root == null || target == null) return;
+                    View b = root.findViewById(R.id.fmtBold); if (b != null) b.setOnClickListener(x -> insertFormatTag(target, "<b>", "</b>"));
+                    View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
+                    View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
+                    View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
+                    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\\"\\"">", "</a>"));
+                }
+
+                private void insertFormatTag(EditText target, String open, String close) {
+                    if (target == null) return;
+                    int start = target.getSelectionStart();
+                    int end = target.getSelectionEnd();
+                    if (start < 0) { start = target.getText().length(); end = start; }
+                    int a = Math.min(start, end);
+                    int b = Math.max(start, end);
+                    String sel = "";
+                    try { sel = target.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+                    String replacement = open + sel + close;
+                    try { target.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+                    int newPos = a + open.length() + sel.length();
+                    try { target.setSelection(newPos); } catch (Throwable ignored) {}
+                }
+
+          ''')
+          if 'wireCaptionFormat' not in s:
+              assert anchor in s, "anchor1 not found"
+              s = s.replace(anchor, addition + anchor, 1)
+              print("edit1 applied")
+          else:
+              print("edit1 already present")
+
+          old2 = "        EditText cap = v.findViewById(R.id.captionInput);\n        if (MediaStore.KIND_IMAGE.equals(kind)) {"
+          new2 = "        EditText cap = v.findViewById(R.id.captionInput);\n        // HTML markup editor for the caption (same tags as the composer).\n        wireCaptionFormat(v, cap);\n        if (MediaStore.KIND_IMAGE.equals(kind)) {"
+          if 'wireCaptionFormat(v, cap)' not in s:
+              assert old2 in s, "anchor2 not found"
+              s = s.replace(old2, new2, 1)
+              print("edit2 applied")
+          else:
+              print("edit2 already present")
+
+          old3 = "            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);\n            if (recordHint != null) recordHint.setText(R.string.recording_in_progress);"
+          new3 = "            if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);\n            if (recordHint != null) recordHint.setText(R.string.recording_in_progress);"
+          if s.count("recordLockHint.setVisibility(View.VISIBLE)") == 0:
+              assert old3 in s, "anchor3 not found"
+              s = s.replace(old3, new3, 1)
+              print("edit3 applied")
+          else:
+              print("edit3 already present")
+
+          old4 = "        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);\n        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();\n    }"
+          new4 = "        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);\n        if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);\n        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();\n    }"
+          if "recordLockBtn.setAlpha(0.35f);\n        if (recordLockHint" not in s:
+              assert old4 in s, "anchor4 not found"
+              s = s.replace(old4, new4, 1)
+              print("edit4 applied")
+          else:
+              print("edit4 already present")
+
+          open(p,'w').write(s)
+          print("ALL DONE")
+          PYEOF
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "feat: caption html editor, voice bubble alignment, green lock visible"
+          git push
+      - name: Remove this workflow
+        run: |
+          rm -f .github/workflows/apply-java.yml
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "chore: remove apply-java workflow"
+          git push
