@@ -75,7 +75,6 @@
                 android:maxWidth="280dp"
                 android:maxHeight="420dp"
                 android:scaleType="fitCenter"
-
                 android:contentDescription="@string/attach_photo" />
             <LinearLayout
                 android:id="@+id/imageMetaBar"
@@ -124,13 +123,13 @@
 
         <LinearLayout
             android:id="@+id/voiceRow"
-            android:layout_width="248dp" android:layout_height="56dp"
+            android:layout_width="240dp" android:layout_height="64dp"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="4dp" android:paddingEnd="8dp" android:paddingTop="6dp" android:paddingBottom="2dp"
+            android:paddingStart="8dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp"
             android:visibility="gone">
             <ImageButton
                 android:id="@+id/voicePlay"
-                android:layout_width="42dp" android:layout_height="42dp"
+                android:layout_width="40dp" android:layout_height="40dp"
                 android:background="@drawable/bg_circle_blue"
                 android:src="@drawable/ic_play"
                 android:tint="@color/hg_on_primary"
