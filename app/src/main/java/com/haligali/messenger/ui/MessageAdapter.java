@@ -1,1 +1,1301 @@
-PLACEHOLDER_CHECK
+package com.haligali.messenger.ui;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.Html;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.util.VoicePlayer;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
+    public interface ActionListener {
+        void onRetry(Msg msg);
+        void onMessageAction(Msg msg);
+        void onReplyJump(String replyToId);
+        void onLike(Msg msg, View anchor);
+    }
+    public interface SelectionListener { void onSelectionChanged(int count); }
+    private final List<Msg> items = new ArrayList<>();
+    private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
+    private ActionListener actionListener;
+    private SelectionListener selectionListener;
+    private final java.util.LinkedHashSet<String> selectedIds = new java.util.LinkedHashSet<>();
+    // Decoded photos are cached: decoding the same file on every rebind made
+    // scrolling stutter and the list look like it kept reloading.
+    private static final android.util.LruCache<String, android.graphics.Bitmap> IMG_CACHE =
+            new android.util.LruCache<String, android.graphics.Bitmap>(24) {
+                @Override protected int sizeOf(String key, android.graphics.Bitmap value) { return 1; }
+            };
+    private boolean selectionMode = false;
+    private String pulseId = null;
+    private String playingId = null;
+    public void setActionListener(ActionListener l) { this.actionListener = l; }
+    public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
+
+    public boolean isSelectionMode() { return selectionMode; }
+    public java.util.List<Msg> getSelected() {
+        java.util.ArrayList<Msg> out = new java.util.ArrayList<>();
+        for (Msg m : items) if (m.id != null && selectedIds.contains(m.id)) out.add(m);
+        return out;
+    }
+    public void clearSelection() {
+        selectionMode = false;
+        selectedIds.clear();
+        pulseId = null;
+        notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(0);
+    }
+    public void startSelection(Msg m) {
+        selectionMode = true;
+        selectedIds.clear();
+        if (m != null && m.id != null) { selectedIds.add(m.id); pulseId = m.id; }
+        notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
+    }
+    public void toggleSelection(Msg m) {
+        if (m == null || m.id == null) return;
+        if (selectedIds.contains(m.id)) selectedIds.remove(m.id);
+        else selectedIds.add(m.id);
+        if (selectedIds.isEmpty()) { selectionMode = false; pulseId = null; }
+        notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
+    }
+    public void pulse(Msg m) {
+        // Rebind only the rows involved: notifyDataSetChanged() made the whole list
+        // re-measure and could visibly jump while it settled.
+        String previous = pulseId;
+        pulseId = (m == null ? null : m.id);
+        int was = indexOfId(previous);
+        if (was >= 0) notifyItemChanged(was);
+        int now = indexOfId(pulseId);
+        if (now >= 0 && now != was) notifyItemChanged(now);
+    }
+
+    public void setItems(List<Msg> msgs) {
+        final java.util.List<Msg> old = new java.util.ArrayList<>(items);
+        final java.util.List<Msg> next = msgs != null ? new java.util.ArrayList<>(msgs) : new java.util.ArrayList<Msg>();
+        items.clear();
+        items.addAll(next);
+        // Diff instead of full rebuild to avoid scroll jumps / history reload flicker.
+        androidx.recyclerview.widget.DiffUtil.DiffResult diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+            @Override public int getOldListSize() { return old.size(); }
+            @Override public int getNewListSize() { return next.size(); }
+            @Override public boolean areItemsTheSame(int o, int n) {
+                Msg a = old.get(o), b = next.get(n);
+                if (a == null || b == null) return false;
+                if (isStableId(a.id) && isStableId(b.id)) return a.id.equals(b.id);
+                // Legacy-imported messages can carry a null/empty id. Comparing them by
+                // id alone made every such row "the same item", so DiffUtil reported
+                // bogus moves and rebounded the whole history.
+                return sameFallbackIdentity(a, b);
+            }
+            @Override public boolean areContentsTheSame(int o, int n) {
+                if (!sameMsg(old.get(o), next.get(n))) return false;
+                // Grouping (spacing + hidden timestamp) depends on the neighbours, so a
+                // message must rebind when its position inside a burst changes.
+                return groupedWith(old, o, 1) == groupedWith(next, n, 1)
+                        && groupedWith(old, o, -1) == groupedWith(next, n, -1);
+            }
+        });
+        diff.dispatchUpdatesTo(this);
+    }
+
+    private static boolean isStableId(String id) { return id != null && !id.isEmpty(); }
+
+    private static boolean sameFallbackIdentity(Msg a, Msg b) {
+        return a.timestamp == b.timestamp && a.outgoing == b.outgoing
+                && eq(a.peer, b.peer) && eq(a.text, b.text)
+                && eq(a.mediaUrl, b.mediaUrl) && eq(a.mediaLocalPath, b.mediaLocalPath);
+    }
+
+    private static boolean sameMsg(Msg a, Msg b) {
+        if (a == b) return true; if (a == null || b == null) return false;
+        return a.timestamp == b.timestamp && a.status == b.status && a.liked == b.liked && a.uploading == b.uploading
+                && a.uploadProgress == b.uploadProgress && eq(a.text, b.text) && eq(a.mediaLocalPath, b.mediaLocalPath)
+                && eq(a.mediaUrl, b.mediaUrl) && eq(a.imageUri, b.imageUri) && a.edited == b.edited && a.deletedForAll == b.deletedForAll;
+    }
+
+    private static boolean eq(Object a, Object b) { return a == null ? b == null : a.equals(b); }
+
+    /** Rebind one row after a like toggled on its stored message. */
+    public void refreshLike(Msg m) {
+        int pos = indexOfId(m == null ? null : m.id);
+        if (pos >= 0) notifyItemChanged(pos);
+    }
+
+    public int indexOfId(String id) {
+        if (id == null) return -1;
+        for (int i = 0; i < items.size(); i++) {
+            Msg m = items.get(i);
+            if (m != null && id.equals(m.id)) return i;
+        }
+        return -1;
+    }
+
+    public Msg getItem(int pos) {
+        if (pos < 0 || pos >= items.size()) return null;
+        return items.get(pos);
+    }
+
+    @NonNull @Override public H onCreateViewHolder(@NonNull ViewGroup p, int vt) {
+        View v = LayoutInflater.from(p.getContext()).inflate(R.layout.item_message, p, false);
+        H h = new H(v);
+        // Instagram-style double-tap to like, on both messages and photos.
+        final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
+                        return true;
+                    }
+                });
+        // A photo opened its viewer on the very first tap, so the second tap of a
+        // fast double tap never reached the like gesture. On photos the detector now
+        // owns every tap: single tap opens, double tap likes, long press shows menu.
+        final android.view.GestureDetector photoGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
+                        return true;
+                    }
+                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (h.currentMsg != null) open(h, h.currentMsg);
+                        return true;
+                    }
+                    @Override public void onLongPress(android.view.MotionEvent e) {
+                        // Same action a long press on the bubble performs.
+                        Msg msg = h.currentMsg;
+                        if (msg == null || actionListener == null) return;
+                        com.haligali.messenger.util.UiHaptics.longPress(h.bubble);
+                        if (selectionMode) { toggleSelection(msg); return; }
+                        pulseId = msg.id;
+                        int ap = h.getBindingAdapterPosition();
+                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+                        else actionListener.onMessageAction(msg);
+                    }
+                });
+        android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
+        android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
+        // Double tap anywhere on the bubble body, photo, file or voice row likes it.
+        h.bubble.setOnTouchListener(likeTouch);
+        if (h.image != null) h.image.setOnTouchListener(photoTouch);
+        if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
+        if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
+        return h;
+    }
+
+    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
+
+    @Override public int getItemCount() { return items.size(); }
+
+
+    private CharSequence formatBody(String text) {
+        if (text == null || text.isEmpty()) return "";
+        try { return Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY); }
+        catch (Throwable t) { return text; }
+    }
+
+    private void bind(H h, Msg m, int pos) {
+        h.currentMsg = m;
+        // ItemTouchHelper swipe-to-reply must never leave a recycled row parked
+        // off-screen on the right edge.
+        h.itemView.setTranslationX(0f);
+        h.itemView.setAlpha(1f);
+        h.itemView.clearAnimation();
+        Context ctx = h.itemView.getContext();
+        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        h.body.setMaxWidth(maxBubbleW);
+        if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
+        if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
+        boolean out = m.outgoing;
+        lp.gravity = out ? Gravity.END : Gravity.START;
+        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        lp.width = bubbleMax; // cap at 75%
+        h.bubble.setLayoutParams(lp);
+        h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+        h.bubble.setClipToOutline(true);
+        // align content (esp. narrow/vertical photos) to sender side
+        int contentGravity = out ? Gravity.END : Gravity.START;
+        if (h.imageWrap != null) {
+            android.view.ViewGroup.LayoutParams ip = h.imageWrap.getLayoutParams();
+            if (ip instanceof android.widget.LinearLayout.LayoutParams) {
+                ((android.widget.LinearLayout.LayoutParams) ip).gravity = contentGravity;
+                h.imageWrap.setLayoutParams(ip);
+            }
+        }
+        if (h.image != null) {
+            h.image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            android.view.ViewGroup.LayoutParams iv = h.image.getLayoutParams();
+            if (iv instanceof android.widget.FrameLayout.LayoutParams) {
+                ((android.widget.FrameLayout.LayoutParams) iv).gravity = contentGravity;
+                h.image.setLayoutParams(iv);
+            }
+        }
+        if (m.deletedForAll) {
+            h.bubble.setBackgroundResource(R.drawable.bg_tombstone);
+        }
+        h.bubble.setHapticFeedbackEnabled(true);
+        h.itemView.setHapticFeedbackEnabled(true);
+
+        // Date separator (XEP-0313/MAM context: group by day)
+        boolean showDate = false;
+        if (m.timestamp > 0) {
+            if (pos == 0) showDate = true;
+            else {
+                Msg prev = items.get(pos - 1);
+                showDate = !sameDay(prev.timestamp, m.timestamp);
+            }
+        }
+        if (showDate) {
+            h.dateSeparator.setVisibility(View.VISIBLE);
+            h.dateSeparator.setText(formatDay(h.itemView.getContext(), m.timestamp));
+        } else {
+            h.dateSeparator.setVisibility(View.GONE);
+        }
+
+        // Group consecutive messages from the same sender: tighter gaps and a single
+        // timestamp under the last bubble instead of one under every message.
+        boolean groupedPrev = groupedWith(items, pos, -1);
+        boolean groupedNext = groupedWith(items, pos, 1);
+        h.itemView.setPadding(0, dp(h, groupedPrev ? 1 : 3), 0, dp(h, 3));
+
+        // Selection mode visuals
+        boolean selected = m.id != null && selectedIds.contains(m.id);
+        boolean pulsed = m.id != null && m.id.equals(pulseId);
+        if (h.selectCheck != null) {
+            h.selectCheck.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+            h.selectCheck.setImageResource(selected ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
+        }
+        // Highlight row so selected message is obvious.
+        h.itemView.setBackgroundColor((selected || pulsed) ? 0x226C5CE7 : 0x00000000);
+        h.bubble.setAlpha(1f);
+        h.bubble.setScaleX(1f);
+        h.bubble.setScaleY(1f);
+        if (pulsed) {
+            h.bubble.animate().cancel();
+            h.bubble.setScaleX(0.96f);
+            h.bubble.setScaleY(0.96f);
+            h.bubble.setAlpha(0.7f);
+            h.bubble.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260).start();
+        }
+
+        // Text and controls follow the bubble role instead of being hard-coded.
+        int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
+        h.body.setTextColor(bubbleText);
+        h.fileName.setTextColor(bubbleText);
+        h.voiceDuration.setTextColor(bubbleText);
+        h.voiceSpeed.setTextColor(bubbleText);
+        h.meta.setTextColor(ContextCompat.getColor(ctx,
+                out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+        h.voicePlay.setBackgroundResource(out ? R.drawable.bg_circle_voice_out : R.drawable.bg_circle_blue);
+
+        // reset
+        h.imageWrap.setVisibility(View.GONE);
+        h.voiceRow.setVisibility(View.GONE);
+        h.voiceSpeed.setVisibility(View.GONE);
+        h.fileRow.setVisibility(View.GONE);
+        h.imageAction.setVisibility(View.GONE);
+        h.fileAction.setVisibility(View.GONE);
+        if (h.albumContainer != null) { h.albumContainer.setVisibility(View.GONE); h.albumContainer.removeAllViews(); }
+        if (h.pollContainer != null) { h.pollContainer.setVisibility(View.GONE); h.pollContainer.removeAllViews(); }
+        if (h.buttonsContainer != null) { h.buttonsContainer.setVisibility(View.GONE); h.buttonsContainer.removeAllViews(); }
+        h.body.setVisibility(View.GONE);
+        h.meta.setVisibility(View.VISIBLE);
+        h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+        h.body.setMaxWidth(dp(h, 300));
+        h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
+        if (groupedNext) {
+            // Keep one meta line per group; the bubble gets the bottom padding instead.
+            h.meta.setVisibility(View.GONE);
+            h.bubble.setPadding(0, 0, 0, dp(h, 8));
+        } else {
+            h.bubble.setPadding(0, 0, 0, 0);
+        }
+        if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
+
+        // Reply preview (XEP-0461-style local quote)
+        boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
+                || (m.replyPreview != null && !m.replyPreview.isEmpty());
+        if (hasReply && h.replyBlock != null) {
+            h.replyBlock.setVisibility(View.VISIBLE);
+            // The quote needs to read as a separate card inside the bubble, and to
+            // stay visible on the darker outgoing colour too.
+            h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
+            if (h.replyLine != null) {
+                h.replyLine.setBackgroundColor(out ? 0xFFFFFFFF
+                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+            }
+            if (h.replyAuthor != null) {
+                h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
+                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+            }
+            if (h.replyPreview != null) {
+                h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
+                        out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+            }
+            String author = null;
+            String preview = m.replyPreview;
+            // Prefer the real original message: old stored previews may be truncated.
+            if (m.replyToId != null) {
+                try {
+                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, m.replyToId);
+                    if (ref != null) preview = fullReplyPreview(ref, m.peer);
+                } catch (Throwable ignored) {}
+            }
+            if (preview != null) {
+                int sep = preview.indexOf('\u241F');
+                if (sep < 0) sep = preview.indexOf('\u001F');
+                if (sep >= 0) {
+                    author = preview.substring(0, sep);
+                    preview = preview.substring(sep + 1);
+                }
+            }
+            if (author == null || author.trim().isEmpty()) {
+                // Best effort: if we know it's a reply but no author metadata, don't guess wrong.
+                author = ctx.getString(R.string.msg_reply_quote);
+            }
+            if (preview == null || preview.trim().isEmpty()) {
+                preview = ctx.getString(R.string.msg_reply_message);
+            }
+            if (h.replyAuthor != null) {
+                h.replyAuthor.setVisibility(View.VISIBLE);
+                h.replyAuthor.setText(author);
+            }
+            h.replyPreview.setMaxLines(Integer.MAX_VALUE);
+            h.replyPreview.setEllipsize(null);
+            h.replyPreview.setText(preview);
+            h.replyBlock.setOnClickListener(v -> {
+                if (selectionMode) { toggleSelection(m); return; }
+                if (actionListener != null && m.replyToId != null) actionListener.onReplyJump(m.replyToId);
+            });
+        }
+
+        String kind = m.mediaKind;
+        boolean tombstone = m.deletedForAll;
+        if (tombstone) {
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText("Сообщение удалено");
+            h.body.setAlpha(0.55f);
+            h.body.setTypeface(null, android.graphics.Typeface.ITALIC);
+            h.bubble.setAlpha(0.65f);
+        } else {
+            h.body.setAlpha(1f);
+            h.body.setTypeface(null, android.graphics.Typeface.NORMAL);
+        }
+        if (!tombstone) {
+            if ("voice".equals(kind) || "audio".equals(kind)) {
+                bindVoice(h, m);
+            } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
+                bindImage(h, m);
+            } else if ("video".equals(kind) || "file".equals(kind)) {
+                bindFile(h, m);
+            } else {
+                h.body.setVisibility(View.VISIBLE);
+                h.body.setText(formatBody(m.text));
+            }
+        } else {
+            // keep media hidden for tombstones
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText("Сообщение удалено");
+        }
+
+        String time = fmt.format(new Date(m.timestamp));
+        setMeta(h, h.meta, time, m);
+        // Channel author signature (stage 3, A7).
+        if (h.signature != null) {
+            boolean showSig = false;
+            String sigText = null;
+            if (m.author != null && !m.author.trim().isEmpty()
+                    && com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                    && com.haligali.messenger.util.ChannelSettings.signatureEnabled(h.itemView.getContext(), m.peer)) {
+                showSig = true;
+                sigText = "— " + m.author;
+            }
+            h.signature.setVisibility(showSig ? View.VISIBLE : View.GONE);
+            if (showSig) h.signature.setText(sigText);
+        }
+        bindLinkPreview(h, m);
+        bindAlbum(h, m);
+        bindPoll(h, m);
+        bindButtons(h, m);
+        if (h.likeHeart != null) {
+            h.likeHeart.animate().cancel();
+            h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
+            if (m.liked) {
+                h.likeHeart.setScaleX(0.5f);
+                h.likeHeart.setScaleY(0.5f);
+                h.likeHeart.setAlpha(0f);
+                h.likeHeart.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+            }
+        }
+        View.OnClickListener click = v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+        };
+        h.itemView.setOnClickListener(selectionMode ? click : null);
+        h.bubble.setOnClickListener(selectionMode ? click : null);
+
+        if (actionListener != null) {
+            h.bubble.setOnLongClickListener(v -> {
+                com.haligali.messenger.util.UiHaptics.longPress(v);
+                if (selectionMode) { toggleSelection(m); return true; }
+                pulseId = m.id;
+                int ap = h.getBindingAdapterPosition();
+                if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+                else actionListener.onMessageAction(m);
+                return true;
+            });
+            h.itemView.setOnLongClickListener(v -> {
+                if (!selectionMode) {
+                    com.haligali.messenger.util.UiHaptics.longPress(v);
+                    startSelection(m);
+                    return true;
+                }
+                return false;
+            });
+        } else {
+            h.bubble.setOnLongClickListener(null);
+            h.itemView.setOnLongClickListener(null);
+        }
+    }
+
+    private void bindAlbum(H h, Msg m) {
+        if (h.albumContainer == null) return;
+        java.util.List<String> urls = m.albumMediaUrls;
+        if (urls == null || urls.isEmpty()) { h.albumContainer.setVisibility(View.GONE); return; }
+        h.albumContainer.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        TextView title = new TextView(ctx);
+        title.setText("Альбом: " + urls.size() + " фото");
+        title.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+        title.setTextSize(13f);
+        title.setPadding(0, dp(h, 2), 0, dp(h, 2));
+        h.albumContainer.addView(title);
+        for (String u : urls) {
+            if (u == null || u.isEmpty()) continue;
+            TextView row = new TextView(ctx);
+            row.setText(u);
+            row.setTextSize(11f);
+            row.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            row.setPadding(0, dp(h, 1), 0, dp(h, 1));
+            h.albumContainer.addView(row);
+        }
+    }
+
+    private void bindPoll(H h, Msg m) {
+        if (h.pollContainer == null) return;
+        String q = m.pollQuestion;
+        if (q == null || q.trim().isEmpty()) { h.pollContainer.setVisibility(View.GONE); return; }
+        h.pollContainer.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        TextView qv = new TextView(ctx);
+        qv.setText(q);
+        qv.setTextSize(14f);
+        qv.setTypeface(null, android.graphics.Typeface.BOLD);
+        qv.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+        qv.setPadding(0, dp(h, 2), 0, dp(h, 4));
+        h.pollContainer.addView(qv);
+        java.util.List<String> opts = m.pollOptions;
+        if (opts != null) {
+            for (int i = 0; i < opts.size(); i++) {
+                String o = opts.get(i);
+                if (o == null) continue;
+                TextView ov = new TextView(ctx);
+                String prefix = (i == m.pollCorrectIndex) ? "✓ " : "• ";
+                ov.setText(prefix + o);
+                ov.setTextSize(13f);
+                if (i == m.pollCorrectIndex) ov.setTypeface(null, android.graphics.Typeface.BOLD);
+                ov.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+                ov.setPadding(dp(h, 4), dp(h, 1), 0, dp(h, 1));
+                h.pollContainer.addView(ov);
+            }
+        }
+    }
+
+    private void bindButtons(H h, Msg m) {
+        if (h.buttonsContainer == null) return;
+        java.util.List<String> labels = m.buttonLabels;
+        java.util.List<String> urls = m.buttonUrls;
+        if (labels == null || labels.isEmpty()) { h.buttonsContainer.setVisibility(View.GONE); return; }
+        h.buttonsContainer.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        for (int i = 0; i < labels.size(); i++) {
+            String label = labels.get(i);
+            if (label == null || label.isEmpty()) continue;
+            final String url = (urls != null && i < urls.size()) ? urls.get(i) : null;
+            TextView btn = new TextView(ctx);
+            btn.setText(label);
+            btn.setTextSize(13f);
+            btn.setTypeface(null, android.graphics.Typeface.BOLD);
+            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_on_primary));
+            btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
+            btn.setBackgroundResource(R.drawable.bg_chip_stroke);
+            btn.setOnClickListener(v -> {
+                if (url == null || url.isEmpty()) return;
+                try {
+                    Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    v.getContext().startActivity(i2);
+                } catch (Throwable ignored) {}
+            });
+            h.buttonsContainer.addView(btn);
+        }
+    }
+
+    private void bindLinkPreview(H h, Msg m) {
+        if (h.linkPreview == null) return;
+        h.linkPreview.setVisibility(View.GONE);
+        if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
+        if (m.deletedForAll) return;
+        final String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
+        if (link == null) return;
+        h.linkPreview.setVisibility(View.VISIBLE);
+        Context lpCtx = h.itemView.getContext();
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(lpCtx,
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        if (h.linkDesc != null) h.linkDesc.setTextColor(ContextCompat.getColor(lpCtx,
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        if (h.linkDomain != null) h.linkDomain.setTextColor(ContextCompat.getColor(lpCtx,
+                m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+        if (h.linkDomain != null) {
+            String host = null;
+            try { host = new java.net.URL(link).getHost(); } catch (Throwable ignored) {}
+            if (host != null && host.startsWith("www.")) host = host.substring(4);
+            h.linkDomain.setText(host != null ? host : link);
+        }
+        if (h.linkTitle != null) h.linkTitle.setText(link);
+        if (h.linkDesc != null) h.linkDesc.setVisibility(View.GONE);
+        final H holder = h;
+        h.linkPreview.setOnClickListener(v -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.getContext().startActivity(i);
+            } catch (Throwable ignored) {}
+        });
+        final int pos = h.getBindingAdapterPosition();
+        com.haligali.messenger.util.LinkPreviewFetcher.fetch(link, p -> holder.itemView.post(() -> {
+            if (p == null || holder.getBindingAdapterPosition() != pos) return;
+            if (holder.linkTitle != null && p.title != null && !p.title.isEmpty()) holder.linkTitle.setText(p.title);
+            if (holder.linkDesc != null && p.description != null && !p.description.isEmpty()) {
+                holder.linkDesc.setVisibility(View.VISIBLE);
+                holder.linkDesc.setText(p.description);
+            }
+            if (holder.linkDomain != null && p.domain != null && !p.domain.isEmpty()) holder.linkDomain.setText(p.domain);
+            final String imageUrl = p.image;
+            if (imageUrl != null && holder.linkImage != null) {
+                com.haligali.messenger.util.LinkPreviewFetcher.loadImage(imageUrl, 640, bmp -> holder.itemView.post(() -> {
+                    if (bmp == null || holder.getBindingAdapterPosition() != pos) return;
+                    holder.linkImage.setImageBitmap(bmp);
+                    holder.linkImage.setVisibility(View.VISIBLE);
+                }));
+            }
+        }));
+    }
+
+    private void bindImage(H h, Msg m) {
+        h.imageWrap.setVisibility(View.VISIBLE);
+        h.meta.setVisibility(View.GONE);
+        String src = mediaSource(m);
+        h.image.setTag(src);
+        if (src != null) {
+            android.graphics.Bitmap cached = IMG_CACHE.get(src);
+            if (cached != null && !cached.isRecycled()) {
+                h.image.setImageBitmap(cached);
+            } else {
+                try {
+                    android.graphics.Bitmap bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
+                    if (bmp != null) {
+                        IMG_CACHE.put(src, bmp);
+                        h.image.setImageBitmap(bmp);
+                    } else {
+                        h.image.setImageURI(Uri.parse(src));
+                    }
+                } catch (Throwable t) {
+                    try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        bindProgress(h, m);
+        bindPhotoAction(h, m);
+        String time = fmt.format(new Date(m.timestamp));
+        boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
+                && !m.text.trim().startsWith("📷")
+                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
+        int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        h.image.setAdjustViewBounds(true);
+        h.image.setMaxWidth(imgMax);
+        if (hasCaption) {
+            // Keep bubble for caption readability, but constrain width to image width.
+            h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+            h.bubble.setClipToOutline(true);
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(formatBody(m.text.trim()));
+            h.body.setMaxWidth(imgMax);
+            h.body.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), 0);
+            h.meta.setVisibility(View.VISIBLE);
+            h.meta.setPadding(dp(h, 10), dp(h, 2), dp(h, 10), dp(h, 8));
+            setMeta(h, h.meta, time, m);
+            h.imageMeta.setVisibility(View.GONE);
+        } else {
+            // Photo-only: no bubble behind image, time overlaid on photo.
+            h.bubble.setBackgroundResource(0);
+            h.bubble.setClipToOutline(false);
+            h.body.setVisibility(View.GONE);
+            h.meta.setVisibility(View.GONE);
+            h.imageMeta.setVisibility(View.VISIBLE);
+            setMeta(h, h.imageMeta, time, m);
+        }
+        h.image.setOnClickListener(v -> open(h, m));
+    }
+
+    /** Resolve the image source: content/file URIs are used as-is; only plain paths need wrapping. */
+    private static String mediaSource(Msg m) {
+        String p = m.mediaLocalPath;
+        if (p != null) {
+            if (p.startsWith("content://") || p.startsWith("file://")
+                    || p.startsWith("http://") || p.startsWith("https://")) return p;
+            return Uri.fromFile(new File(p)).toString();
+        }
+        return m.imageUri;
+    }
+
+    private void bindProgress(H h, Msg m) {
+        // Keep the ring visible for the whole upload. It used to disappear at the
+        // 95% ceiling, which read as a freeze while the server finished the request.
+        boolean show = m.outgoing && m.uploading;
+        h.progressWrap.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            int pct = m.uploadProgress < 0 ? 0 : Math.min(99, m.uploadProgress);
+            h.progressBar.setProgress(pct);
+            h.progressText.setText(pct + "%");
+        }
+    }
+
+    private static android.graphics.Bitmap decodeBitmapRespectExif(android.content.Context ctx, String src, int maxPx) {
+        try {
+            Uri uri = Uri.parse(src);
+            // bounds
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            decodeStream(ctx, uri, o);
+            int w = o.outWidth, h = o.outHeight;
+            if (w <= 0 || h <= 0) return null;
+            int sample = 1;
+            while (w / sample > maxPx || h / sample > maxPx) sample *= 2;
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = Math.max(1, sample);
+            o2.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap bmp = decodeStream(ctx, uri, o2);
+            if (bmp == null) return null;
+            int rotation = exifRotation(ctx, uri);
+            if (rotation == 0) return bmp;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(rotation);
+            android.graphics.Bitmap rotated = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (rotated != bmp) bmp.recycle();
+            return rotated;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static android.graphics.Bitmap decodeStream(android.content.Context ctx, Uri uri, android.graphics.BitmapFactory.Options opts) throws Exception {
+        if ("file".equals(uri.getScheme()) || uri.getScheme() == null) {
+            String p = uri.getPath();
+            return android.graphics.BitmapFactory.decodeFile(p, opts);
+        }
+        java.io.InputStream in = ctx.getContentResolver().openInputStream(uri);
+        if (in == null) return null;
+        try { return android.graphics.BitmapFactory.decodeStream(in, null, opts); }
+        finally { try { in.close(); } catch (Throwable ignored) {} }
+    }
+
+    private static int exifRotation(android.content.Context ctx, Uri uri) {
+        try {
+            java.io.InputStream in = null;
+            if ("file".equals(uri.getScheme()) || uri.getScheme() == null) {
+                String p = uri.getPath();
+                if (p == null) return 0;
+                androidx.exifinterface.media.ExifInterface exif = new androidx.exifinterface.media.ExifInterface(p);
+                return exifToDegrees(exif);
+            }
+            in = ctx.getContentResolver().openInputStream(uri);
+            if (in == null) return 0;
+            try {
+                androidx.exifinterface.media.ExifInterface exif = new androidx.exifinterface.media.ExifInterface(in);
+                return exifToDegrees(exif);
+            } finally { try { in.close(); } catch (Throwable ignored) {} }
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static int exifToDegrees(androidx.exifinterface.media.ExifInterface exif) {
+        int o = exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL);
+        if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90) return 90;
+        if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180) return 180;
+        if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270) return 270;
+        return 0;
+    }
+
+    private void bindFile(H h, Msg m) {
+        h.fileRow.setVisibility(View.VISIBLE);
+        String name = m.fileName != null ? m.fileName
+                : ("video".equals(m.mediaKind)
+                    ? h.itemView.getContext().getString(R.string.file_video)
+                    : h.itemView.getContext().getString(R.string.file_file));
+        if (m.durationMs > 0 && ("video".equals(m.mediaKind) || "audio".equals(m.mediaKind))) {
+            name = name + " · " + formatMs(m.durationMs);
+        }
+        if (m.outgoing && m.uploading && m.uploadProgress >= 0) name = name + "  " + m.uploadProgress + "%";
+        h.fileName.setText(name);
+        if (m.text != null && !m.text.trim().isEmpty()
+                && !m.text.trim().startsWith("📎") && !m.text.trim().startsWith("🎬")
+                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m))) {
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(formatBody(m.text.trim()));
+        } else {
+            h.body.setVisibility(View.GONE);
+        }
+        bindFileAction(h, m);
+        View.OnClickListener open = v -> open(h, m);
+        h.fileRow.setOnClickListener(open);
+        h.bubble.setOnClickListener(open);
+    }
+
+    private void bindVoice(H h, Msg m) {
+        h.voiceRow.setVisibility(View.VISIBLE);
+        h.voiceSpeed.setVisibility(View.VISIBLE);
+        float[] samples = WaveformView.parse(m.waveform);
+        h.voiceWave.setSamples(samples);
+        Context ctx = h.itemView.getContext();
+        int played = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_played : R.color.hg_wave_in_played);
+        int unplayed = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_unplayed : R.color.hg_wave_in_unplayed);
+        h.voiceWave.setColors(played, unplayed);
+        h.voicePlay.setColorFilter(Color.WHITE);
+
+        VoicePlayer vp = VoicePlayer.get();
+        vp.setMuted(!com.haligali.messenger.util.MediaPrefs.isSoundOn(ctx));
+        setActiveRing(h, m.id != null && m.id.equals(playingId));
+        boolean playing = vp.isPlaying(m.id);
+        h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
+            h.voiceDuration.setText(m.uploadProgress + "%");
+        } else {
+            h.voiceDuration.setText(formatMs(m.durationMs));
+        }
+        h.voiceSpeed.setText(speedLabel(vp.speed()));
+
+        h.voicePlay.setOnClickListener(v -> {
+            String path = resolvePath(m);
+            if (path != null) {
+                startVoice(h, m, path);
+            } else if (m.mediaUrl != null && m.mediaKey != null) {
+                // A voice note that is not cached locally used to make the tap do
+                // nothing. Fetch the blob first, then start playback.
+                playVoiceAfterDownload(h, m);
+            } else {
+                android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        h.voiceWave.setOnSeekListener(fraction -> {
+            String path = resolvePath(m);
+            if (path == null) return;
+            if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
+            vp.seekTo(m.id, fraction);
+        });
+
+        h.voiceSpeed.setOnClickListener(v -> {
+            vp.cycleSpeed(m.id);
+            h.voiceSpeed.setText(speedLabel(vp.speed()));
+        });
+    }
+
+    private static String fullReplyPreview(Msg ref, String peer) {
+        if (ref == null) return null;
+        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
+        String text;
+        if (ref.deletedForAll) {
+            text = "Сообщение";
+        } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
+            String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
+            if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
+                    && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
+                    && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
+                text = label + ": " + ref.text.replace("\n", " ");
+            } else {
+                text = (label != null && !label.isEmpty()) ? label : "Медиа";
+            }
+        } else if (ref.text != null && !ref.text.isEmpty()) {
+            text = ref.text.replace("\n", " ");
+        } else {
+            text = "Сообщение";
+        }
+        return author + "\u241F" + text;
+    }
+
+    private void open(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
+        if ("video".equals(m.mediaKind) && !com.haligali.messenger.util.MediaPrefs.isAutoplay(ctx)) {
+            new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    .setTitle(R.string.media_play)
+                    .setMessage(R.string.media_autoplay_off)
+                    .setPositiveButton(R.string.media_play, (d, w) -> openNow(h, m))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        openNow(h, m);
+    }
+
+    private void openNow(H h, Msg m) {
+        try {
+            String path = resolvePath(m);
+            if (path == null && m.mediaUrl != null && m.mediaKey != null) {
+                downloadAndOpen(h, m);
+                return;
+            }
+            Uri uri = null;
+            if (path != null) {
+                File f = new File(path);
+                try {
+                    uri = androidx.core.content.FileProvider.getUriForFile(h.itemView.getContext(),
+                            h.itemView.getContext().getPackageName() + ".fileprovider", f);
+                } catch (Throwable t) {
+                    uri = Uri.fromFile(f);
+                }
+            } else if (m.imageUri != null) {
+                uri = Uri.parse(m.imageUri);
+            }
+            if (uri == null) {
+                android.widget.Toast.makeText(h.itemView.getContext(), R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            String mime = m.mime != null ? m.mime : ("video".equals(m.mediaKind) ? "video/*" : "image/*");
+            i.setDataAndType(uri, mime);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            h.itemView.getContext().startActivity(i);
+        } catch (Throwable t) {
+            // For APK/files with no viewer, fallback to share/save message.
+            android.widget.Toast.makeText(h.itemView.getContext(), R.string.download_saved, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void downloadAndOpen(H h, Msg m) { downloadFile(h, m, true); }
+
+    private void downloadFile(H h, Msg m, boolean openAfter) {
+        final Context ctx = h.itemView.getContext();
+        final View v = LayoutInflater.from(ctx).inflate(R.layout.dialog_download_progress, null, false);
+        final TextView nameTv = v.findViewById(R.id.dlName);
+        final TextView percentTv = v.findViewById(R.id.dlPercent);
+        final TextView hintTv = v.findViewById(R.id.dlHint);
+        final View bar = v.findViewById(R.id.dlBar);
+        final TextView bgBtn = v.findViewById(R.id.dlBackground);
+        final String name = (m.fileName != null && !m.fileName.isEmpty()) ? m.fileName : (m.mediaKind == null ? "file" : m.mediaKind);
+        nameTv.setText(name);
+
+        final androidx.appcompat.app.AlertDialog dlg = new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                .setView(v)
+                .setCancelable(false)
+                .create();
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        View dlClose = v.findViewById(R.id.menuClose);
+        if (dlClose != null) dlClose.setOnClickListener(x -> dlg.dismiss());
+        final boolean[] backgrounded = {false};
+        bgBtn.setOnClickListener(x -> {
+            backgrounded[0] = true;
+            dlg.dismiss();
+            android.widget.Toast.makeText(ctx, R.string.download_bg_toast, android.widget.Toast.LENGTH_LONG).show();
+        });
+        dlg.show();
+
+        // Animate track width after layout.
+        bar.post(() -> {
+            ViewGroup.LayoutParams lp = bar.getLayoutParams();
+            lp.width = 0;
+            bar.setLayoutParams(lp);
+        });
+
+        new Thread(() -> {
+            try {
+                File dir = com.haligali.messenger.util.DownloadStore.dir(ctx);
+                final int[] last = {-1};
+                File out = com.haligali.messenger.util.MediaStore.downloadDecryptedTo(ctx, m.mediaUrl, m.mediaKey, name, dir,
+                        percent -> h.itemView.post(() -> {
+                            if (percent == last[0]) return;
+                            last[0] = percent;
+                            percentTv.setText(percent + "%");
+                            View track = (View) bar.getParent();
+                            int full = track.getWidth();
+                            if (full > 0) {
+                                int target = (full * Math.max(0, Math.min(100, percent))) / 100;
+                                ViewGroup.LayoutParams lp = bar.getLayoutParams();
+                                if (lp.width != target) {
+                                    android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(lp.width, target);
+                                    va.setDuration(180);
+                                    va.addUpdateListener(a -> { lp.width = (int) a.getAnimatedValue(); bar.setLayoutParams(lp); });
+                                    va.start();
+                                }
+                            }
+                        }));
+                com.haligali.messenger.util.DownloadStore.add(ctx, out.getName(), out.getAbsolutePath(), m.mime);
+                m.mediaLocalPath = out.getAbsolutePath();
+                h.itemView.post(() -> {
+                    if (dlg.isShowing()) {
+                        percentTv.setText("100%");
+                        hintTv.setText(R.string.download_done);
+                        View track = (View) bar.getParent();
+                        ViewGroup.LayoutParams lp = bar.getLayoutParams();
+                        lp.width = track.getWidth();
+                        bar.setLayoutParams(lp);
+                        dlg.dismiss();
+                    }
+                    android.widget.Toast.makeText(ctx, ctx.getString(R.string.download_saved_to, out.getName()), android.widget.Toast.LENGTH_LONG).show();
+                    if (openAfter && !backgrounded[0]) {
+                        try {
+                            Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            String mime = m.mime != null ? m.mime : "*/*";
+                            i.setDataAndType(uri, mime);
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.open_file)));
+                        } catch (Throwable ignored) {
+                            // Saved is enough; file is in hg_download.
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("DL", "download failed: " + t);
+                h.itemView.post(() -> {
+                    if (dlg.isShowing()) dlg.dismiss();
+                    android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+                });
+            }
+        }, "hg-download").start();
+    }
+
+    /** Photo/video/filed media: "Скачать" (photo, file) or "Play" (video), left of the time. */
+    private void bindPhotoAction(H h, Msg m) {
+        if (com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                && com.haligali.messenger.util.ChannelSettings.protectedChannel(h.itemView.getContext(), m.peer)) {
+            h.imageAction.setVisibility(View.GONE);
+            return;
+        }
+        h.imageAction.setVisibility(View.VISIBLE);
+        h.imageAction.setText(R.string.media_save);
+        h.imageAction.setOnClickListener(v -> {
+            if (m.mediaUrl != null && m.mediaKey != null) downloadFile(h, m, false);
+            else copyLocalToDownloads(h, m);
+        });
+    }
+
+    private void bindFileAction(H h, Msg m) {
+        boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                && com.haligali.messenger.util.ChannelSettings.protectedChannel(h.itemView.getContext(), m.peer);
+        boolean video = "video".equals(m.mediaKind);
+        boolean remote = m.mediaUrl != null && m.mediaKey != null;
+        boolean local = resolvePath(m) != null;
+        if (!remote && !local) { h.fileAction.setVisibility(View.GONE); return; }
+        h.fileAction.setVisibility(View.VISIBLE);
+        if (protectedCh && !video) {
+            h.fileAction.setVisibility(View.GONE);
+            return;
+        }
+        h.fileAction.setText(video ? R.string.media_play : R.string.media_save);
+        h.fileAction.setOnClickListener(v -> {
+            if (video) open(h, m);
+            else if (remote) downloadFile(h, m, false);
+            else copyLocalToDownloads(h, m);
+        });
+    }
+
+    /** Copy an already cached attachment into the user-visible downloads folder. */
+    private void copyLocalToDownloads(H h, Msg m) {
+        final Context ctx = h.itemView.getContext();
+        try {
+            String p = resolvePath(m);
+            if (p == null) {
+                android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            File src = new File(p);
+            File dir = com.haligali.messenger.util.DownloadStore.dir(ctx);
+            File out = new File(dir, src.getName());
+            if (!out.equals(src) && (!out.exists() || out.length() != src.length())) {
+                try (java.io.InputStream in = new java.io.FileInputStream(src);
+                     java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
+                }
+            }
+            com.haligali.messenger.util.DownloadStore.add(ctx, out.getName(), out.getAbsolutePath(), m.mime);
+            android.widget.Toast.makeText(ctx, ctx.getString(R.string.download_saved_to, out.getName()),
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void startVoice(H h, Msg m, String path) {
+        VoicePlayer vp = VoicePlayer.get();
+        vp.toggle(m.id, path, new VoicePlayer.Listener() {
+            @Override public void onProgress(String id, int ms, int dur, boolean isPlaying) {
+                if (!id.equals(m.id)) return;
+                h.voicePlay.post(() -> {
+                    h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                    h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
+                    h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
+                    h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
+                });
+            }
+            @Override public void onDone(String id) {
+                if (!id.equals(m.id)) return;
+                h.voicePlay.post(() -> {
+                    h.voicePlay.setImageResource(R.drawable.ic_play);
+                    h.voiceWave.setProgress(0f);
+                    h.voiceDuration.setText(formatMs(m.durationMs));
+                });
+            }
+        });
+        boolean now = vp.isPlaying(m.id);
+        h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
+        markPlaying(now ? m.id : null);
+    }
+
+    /** Download a voice note that has no local file yet, then play it. */
+    private void playVoiceAfterDownload(H h, Msg m) {
+        final Context ctx = h.itemView.getContext();
+        android.widget.Toast.makeText(ctx, R.string.download_in_progress, android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                File dir = new File(ctx.getCacheDir(), "voice");
+                String name = m.fileName != null && !m.fileName.isEmpty()
+                        ? m.fileName : "voice_" + m.id + ".m4a";
+                File out = com.haligali.messenger.util.MediaStore.downloadDecryptedTo(
+                        ctx, m.mediaUrl, m.mediaKey, name, dir, null);
+                m.mediaLocalPath = out.getAbsolutePath();
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(m.id, m.mediaLocalPath, m.imageUri);
+                h.itemView.post(() -> startVoice(h, m, out.getAbsolutePath()));
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("VOICE", "download failed: " + t);
+                h.itemView.post(() -> android.widget.Toast.makeText(ctx,
+                        R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show());
+            }
+        }, "hg-voice").start();
+    }
+
+    /** Outline the bubble that is currently playing. */
+    private void setActiveRing(H h, boolean active) {
+        h.bubble.setForeground(active
+                ? ContextCompat.getDrawable(h.itemView.getContext(), R.drawable.bg_active_stroke) : null);
+    }
+
+    /** Rebind only the rows whose playing state changed. */
+    private void markPlaying(String id) {
+        if (eq(playingId, id)) return;
+        String old = playingId;
+        playingId = id;
+        int a = indexOfId(old);
+        if (a >= 0) notifyItemChanged(a);
+        int b = indexOfId(id);
+        if (b >= 0 && b != a) notifyItemChanged(b);
+    }
+
+    /** Public wrapper so the media gallery resolves the same source as a bubble. */
+    public static String sourceFor(Msg m) { return mediaSource(m); }
+
+    /** Decode a small bitmap for gallery tiles (shares the bubble image cache). */
+    public static android.graphics.Bitmap loadThumb(Context ctx, String src, int maxPx) {
+        if (src == null) return null;
+        android.graphics.Bitmap cached = IMG_CACHE.get(src);
+        if (cached != null && !cached.isRecycled()) return cached;
+        android.graphics.Bitmap b = decodeBitmapRespectExif(ctx, src, maxPx);
+        if (b != null) IMG_CACHE.put(src, b);
+        return b;
+    }
+
+    private static String resolvePath(Msg m) {
+        if (m.mediaLocalPath != null) {
+            File f = new File(m.mediaLocalPath);
+            if (f.exists()) return f.getAbsolutePath();
+        }
+        if (m.imageUri != null && m.imageUri.startsWith("file:")) {
+            File f = new File(Uri.parse(m.imageUri).getPath());
+            if (f.exists()) return f.getAbsolutePath();
+        }
+        if (m.imageUri != null && m.imageUri.startsWith("/")) {
+            File f = new File(m.imageUri);
+            if (f.exists()) return f.getAbsolutePath();
+        }
+        return null;
+    }
+
+    private static String formatMs(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
+    }
+
+    private static String speedLabel(float s) {
+        if (s == 1.5f) return "1.5x";
+        if (s == 2f) return "2x";
+        return "1x";
+    }
+
+    /** True when the message at pos+dir belongs to the same burst (same sender, 5 min). */
+    private boolean groupedWith(List<Msg> list, int pos, int dir) {
+        int other = pos + dir;
+        if (other < 0 || other >= list.size()) return false;
+        Msg m = list.get(pos), o = list.get(other);
+        if (m == null || o == null) return false;
+        if (m.outgoing != o.outgoing) return false;
+        if (!eq(m.peer, o.peer)) return false;
+        if (Math.abs(m.timestamp - o.timestamp) > 5 * 60 * 1000L) return false;
+        return sameDay(m.timestamp, o.timestamp);
+    }
+
+    private boolean sameDay(long a, long b) {
+        java.util.Calendar ca = java.util.Calendar.getInstance();
+        ca.setTimeInMillis(a);
+        java.util.Calendar cb = java.util.Calendar.getInstance();
+        cb.setTimeInMillis(b);
+        return ca.get(java.util.Calendar.YEAR) == cb.get(java.util.Calendar.YEAR)
+                && ca.get(java.util.Calendar.DAY_OF_YEAR) == cb.get(java.util.Calendar.DAY_OF_YEAR);
+    }
+
+    private String formatDay(Context ctx, long ts) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(ts);
+        if (now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "Сегодня";
+        }
+        java.util.Calendar y = java.util.Calendar.getInstance();
+        y.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (y.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
+                && y.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "Вчера";
+        }
+        return dayFmt.format(new Date(ts));
+    }
+
+    static class H extends RecyclerView.ViewHolder {
+        Msg currentMsg;
+        final LinearLayout bubble, voiceRow, fileRow;
+        final android.widget.FrameLayout imageWrap, progressWrap;
+        final android.widget.ProgressBar progressBar;
+        final ImageView image;
+        final ImageButton voicePlay;
+        final WaveformView voiceWave;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction, signature;
+        final View likeHeart;
+        final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
+        final ImageView linkImage;
+        final TextView linkTitle, linkDesc, linkDomain;
+        final android.widget.LinearLayout replyBlock;
+        final View replyLine;
+        final ImageView selectCheck;
+        H(View v) {
+            super(v);
+            bubble = v.findViewById(R.id.bubble);
+            imageWrap = v.findViewById(R.id.imageWrap);
+            progressWrap = v.findViewById(R.id.progressWrap);
+            progressBar = v.findViewById(R.id.progressBar);
+            progressText = v.findViewById(R.id.progressText);
+            image = v.findViewById(R.id.image);
+            voiceRow = v.findViewById(R.id.voiceRow);
+            voicePlay = v.findViewById(R.id.voicePlay);
+            voiceWave = v.findViewById(R.id.voiceWave);
+            voiceDuration = v.findViewById(R.id.voiceDuration);
+            voiceSpeed = v.findViewById(R.id.voiceSpeed);
+            fileRow = v.findViewById(R.id.fileRow);
+            fileName = v.findViewById(R.id.fileName);
+            body = v.findViewById(R.id.body);
+            meta = v.findViewById(R.id.meta);
+            signature = v.findViewById(R.id.signature);
+            imageMeta = v.findViewById(R.id.imageMeta);
+            imageAction = v.findViewById(R.id.imageAction);
+            fileAction = v.findViewById(R.id.fileAction);
+            dateSeparator = v.findViewById(R.id.dateSeparator);
+            replyBlock = v.findViewById(R.id.replyBlock);
+            replyPreview = v.findViewById(R.id.replyPreview);
+            replyAuthor = v.findViewById(R.id.replyAuthor);
+            replyLine = v.findViewById(R.id.replyLine);
+            likeHeart = v.findViewById(R.id.likeHeart);
+            linkPreview = v.findViewById(R.id.linkPreview);
+            albumContainer = v.findViewById(R.id.albumContainer);
+            pollContainer = v.findViewById(R.id.pollContainer);
+            buttonsContainer = v.findViewById(R.id.buttonsContainer);
+            linkTitle = v.findViewById(R.id.linkTitle);
+            linkDesc = v.findViewById(R.id.linkDesc);
+            linkDomain = v.findViewById(R.id.linkDomain);
+            linkImage = v.findViewById(R.id.linkImage);
+            selectCheck = v.findViewById(R.id.selectCheck);
+        }
+    }
+
+    private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
+
+    private void setMeta(H h, TextView tv, String time, Msg m) {
+        Context ctx = h.itemView.getContext();
+        boolean onImage = tv.getId() == R.id.imageMeta;
+        String marks = "";
+        int color = ContextCompat.getColor(ctx, R.color.hg_text_3);
+        if (m.status >= 2) { // read
+            marks = " ✓✓";
+            color = ContextCompat.getColor(ctx,
+                    (m.outgoing || onImage) ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read);
+        } else if (m.status == 1) { // delivered
+            marks = " ✓✓";
+            color = ContextCompat.getColor(ctx,
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+        } else if (m.status < 0) { // failed
+            marks = "  !";
+            color = ContextCompat.getColor(ctx,
+                    (m.outgoing || onImage) ? R.color.hg_tick_error_on_primary : R.color.hg_danger);
+        } else { // sent
+            marks = " ✓";
+            color = ContextCompat.getColor(ctx,
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+        }
+        SpannableString ss = new SpannableString(time + marks);
+        ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        tv.setText(ss);
+    }
+}
