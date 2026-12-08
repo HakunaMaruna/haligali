@@ -2,5 +2,5 @@
 <!-- Lucide Icons (ISC) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <rect android:x="6" android:y="6" android:width="12" android:height="12" android:fillColor="@color/text_secondary"/>
+    <path android:fillColor="@color/text_secondary" android:pathData="M6,6 h12 v12 h-12 z"/>
 </vector>
