@@ -224,6 +224,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bind(H h, Msg m, int pos) {
         h.currentMsg = m;
+        // ItemTouchHelper swipe-to-reply must never leave a recycled row parked
+        // off-screen on the right edge.
+        h.itemView.setTranslationX(0f);
+        h.itemView.setAlpha(1f);
+        h.itemView.clearAnimation();
         Context ctx = h.itemView.getContext();
         int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.body.setMaxWidth(maxBubbleW);

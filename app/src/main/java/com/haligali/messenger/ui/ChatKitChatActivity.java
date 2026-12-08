@@ -247,8 +247,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public boolean onMove(RecyclerView rv, RecyclerView.ViewHolder vh, RecyclerView.ViewHolder target) { return false; }
 
             @Override public void onSwiped(RecyclerView.ViewHolder vh, int direction) {
-                // Swipe-to-reply must never remove the row. Let the cancel path
-                // snap it back (see getSwipeThreshold() == 1f).
+                // Swipe-to-reply must never remove the row. If a swipe ever
+                // completes, pull it back immediately and fire the reply.
+                vh.itemView.setTranslationX(0f);
+                vh.itemView.setAlpha(1f);
+                vh.itemView.clearAnimation();
+                final Msg m = pendingReply;
+                pendingReply = null;
+                armed = false;
+                if (m != null) list.post(() -> setReply(m));
             }
 
             @Override public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
@@ -259,6 +266,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 final Msg m = pendingReply;
                 pendingReply = null;
                 armed = false;
+                vh.itemView.setTranslationX(0f);
+                vh.itemView.setAlpha(1f);
+                vh.itemView.clearAnimation();
                 if (m != null) rv.post(() -> setReply(m));
             }
 
@@ -296,7 +306,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
 
             @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 1f; }
-            @Override public float getSwipeEscapeVelocity(float defaultValue) { return dp(120); }
+            @Override public float getSwipeEscapeVelocity(float defaultValue) { return Float.MAX_VALUE; }
         }).attachToRecyclerView(list);
 
         input = findViewById(R.id.input);
