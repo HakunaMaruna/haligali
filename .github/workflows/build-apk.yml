@@ -64,7 +64,7 @@ jobs:
           # fmtLink compile fix in ChatKitChatActivity.java
           cp2 = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
           s2 = open(cp2).read()
-          s2 = s2.replace('"<a href=\'\'">"', '"<a href=\'\'>"')
+          s2 = s2.replace('"<a href=\\"\\"\\">"', '"<a href=\\"">"')
           open(cp2, "w").write(s2)
           open(p, "w").write(s)
           print("done")
@@ -120,10 +120,10 @@ jobs:
           cp app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/alice/debug/app-alice-${{ github.run_number }}.apk
           cp app/build/outputs/apk/bob/debug/app-bob-debug.apk \
-            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk
+            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk \
           gh release upload apk-latest \
             app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/bob/debug/app-bob-debug.apk \
             app/build/outputs/apk/alice/debug/app-alice-${{ github.run_number }}.apk \
-            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk \
+            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk
             --clobber
