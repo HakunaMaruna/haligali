@@ -769,6 +769,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // Keep bubble for caption readability, but match it to the actual photo.
             h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
             h.bubble.setClipToOutline(true);
+            // Inset the photo from the bubble's rounded corners so it is not
+            // clipped at the corners (one extra text line of breathing room).
+            h.bubble.setPadding(dp(h, 12), dp(h, 12), dp(h, 12), dp(h, 8));
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);

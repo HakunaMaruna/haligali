@@ -78,6 +78,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private File recordFile;
     private boolean recording = false;
     private boolean recordLocked = false;
+    private boolean recordPreview = false;
+    private File recordPreviewFile = null;
+    private long recordPreviewDur = 0;
+    private String recordPreviewWave = "";
     private boolean recordPaused = false;
     private long recordStartMs = 0;
     private long recordPausedAccumMs = 0;
@@ -85,6 +89,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton recordPauseBtn;
     private ImageButton recordDeleteBtn;
     private ImageButton recordLockBtn;
+    private com.haligali.messenger.ui.WaveformView recordWave;
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     /** Fingerprint of the rendered thread: store ticks that change nothing skip the diff. */
@@ -106,6 +111,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     recordAmps.add(v);
                 }
             } catch (Throwable ignored) { if (!recordPaused) recordAmps.add(10); }
+            if (recordWave != null) {
+                float[] s = new float[recordAmps.size()];
+                for (int i = 0; i < s.length; i++) s[i] = recordAmps.get(i) / 100f;
+                recordWave.setSamples(s);
+            }
             View dot = findViewById(R.id.recordDot);
             if (dot != null) {
                 if (recordPaused) {
@@ -338,7 +348,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         recordHint = findViewById(R.id.recordHint);
         recordPauseBtn = findViewById(R.id.recordPause);
         recordDeleteBtn = findViewById(R.id.recordDelete);
-        recordLockBtn = findViewById(R.id.recordLock);
+        recordLockBtn = null;
+        recordWave = findViewById(R.id.recordWave);
 
         updateSendIcon();
         View replyCancel = findViewById(R.id.replyCancel);
@@ -362,14 +373,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         if (recordDeleteBtn != null) recordDeleteBtn.setOnClickListener(v -> { cancelRecording(); Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show(); });
         if (recordPauseBtn != null) recordPauseBtn.setOnClickListener(v -> togglePauseRecording());
-        if (recordLockBtn != null) recordLockBtn.setOnClickListener(v -> lockRecording());
 
         sendBtn.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
                 sendText();
             } else if (recording) {
-                finishRecording(true);
+                stopRecording();
+            } else if (recordPreview) {
+                sendRecording();
             } else {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestAudioPerm.launch(Manifest.permission.RECORD_AUDIO);
@@ -466,7 +478,7 @@ private void wireCaptionFormat(View root, EditText target) {
     View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
     View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
     View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=''>", "</a>"));
+    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\">", "</a>"));
 }
 
 private void insertFormatTag(EditText target, String open, String close) {
@@ -503,6 +515,9 @@ private void insertFormatTag(EditText target, String open, String close) {
         if (sendBtn == null || input == null) return;
         boolean hasText = !input.getText().toString().trim().isEmpty();
         if (recording) {
+            sendBtn.setImageResource(R.drawable.ic_stop);
+            sendBtn.setContentDescription(getString(R.string.record_stop));
+        } else if (recordPreview) {
             sendBtn.setImageResource(R.drawable.ic_send);
             sendBtn.setContentDescription(getString(R.string.send));
         } else {
@@ -511,8 +526,9 @@ private void insertFormatTag(EditText target, String open, String close) {
         }
         View attach = findViewById(R.id.attach);
         View emoji = findViewById(R.id.emoji);
-        if (attach != null) attach.setVisibility(recording ? View.INVISIBLE : View.VISIBLE);
-        if (emoji != null) emoji.setVisibility(recording ? View.INVISIBLE : View.VISIBLE);
+        boolean hideExtras = recording || recordPreview;
+        if (attach != null) attach.setVisibility(hideExtras ? View.INVISIBLE : View.VISIBLE);
+        if (emoji != null) emoji.setVisibility(hideExtras ? View.INVISIBLE : View.VISIBLE);
     }
 
     // ---------------- attachments ----------------
@@ -1145,42 +1161,6 @@ private void insertFormatTag(EditText target, String open, String close) {
     }
 
     // ---------------- voice recording ----------------
-    private float recStartX, recStartY;
-
-    private void beginRecordGesture(float x, float y) {
-        recStartX = x; recStartY = y;
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestAudioPerm.launch(Manifest.permission.RECORD_AUDIO);
-            return;
-        }
-        startRecording();
-    }
-
-    private void handleRecordMove(float x, float y) {
-        if (!recording || recordLocked) return;
-        float dx = recStartX - x; // swipe left
-        float dy = recStartY - y; // swipe up
-        if (dy > dp(80) && dy > dx) {
-            // lock
-            recordLocked = true;
-            recordHint.setText(R.string.recording_locked);
-            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
-            updateSendIcon();
-            Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
-        } else if (dx > dp(120)) {
-            cancelRecording();
-            Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show();
-        } else {
-            recordHint.setText(getString(R.string.slide_cancel) + "   ↑ " + getString(R.string.record_lock));
-        }
-    }
-
-    private void endRecordGesture(boolean up) {
-        if (!recording) return;
-        if (recordLocked) return; // wait for send button
-        if (up) finishRecording(true);
-        else cancelRecording();
-    }
 
     private void startRecording() {
         if (recording) return;
@@ -1246,16 +1226,8 @@ private void insertFormatTag(EditText target, String open, String close) {
         }
     }
 
-    private void lockRecording() {
-        if (!recording) return;
-        recordLocked = true;
-        if (recordHint != null) recordHint.setText(R.string.record_locked_hint);
-        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);
-        if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
-        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
-    }
 
-    private void finishRecording(boolean send) {
+    private void stopRecording() {
         if (!recording) { resetRecordUi(); return; }
         long now = SystemClock.elapsedRealtime();
         long dur = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
@@ -1263,14 +1235,32 @@ private void insertFormatTag(EditText target, String open, String close) {
         File f = recordFile;
         String wave = buildWaveform(recordAmps, 48);
         cleanupRecorder();
-        resetRecordUi();
-        if (!send || f == null || !f.exists() || dur < 600) {
+        if (f == null || !f.exists() || dur < 1000) {
             if (f != null) //noinspection ResultOfMethodCallIgnored
                 f.delete();
+            recordPreview = false;
+            resetRecordUi();
             return;
         }
-        final long duration = dur;
-        final String waveform = wave;
+        recordPreview = true;
+        recordPreviewFile = f;
+        recordPreviewDur = dur;
+        recordPreviewWave = wave;
+        // keep recordingBar visible for preview
+        input.setVisibility(View.INVISIBLE);
+        recordingBar.setVisibility(View.VISIBLE);
+        if (recordTimer != null) recordTimer.setText(formatDur(dur));
+        updateSendIcon();
+    }
+
+    private void sendRecording() {
+        if (!recordPreview || recordPreviewFile == null) return;
+        final File f = recordPreviewFile;
+        final long duration = recordPreviewDur;
+        final String waveform = recordPreviewWave;
+        recordPreview = false;
+        recordPreviewFile = null;
+        resetRecordUi();
         Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
@@ -1280,6 +1270,9 @@ private void insertFormatTag(EditText target, String open, String close) {
 
     private void cancelRecording() {
         File f = recordFile;
+        if (recordPreviewFile != null) { try { recordPreviewFile.delete(); } catch (Throwable ignored) {} }
+        recordPreview = false;
+        recordPreviewFile = null;
         cleanupRecorder();
         resetRecordUi();
         if (f != null) //noinspection ResultOfMethodCallIgnored
@@ -1638,12 +1631,25 @@ private void insertFormatTag(EditText target, String open, String close) {
         ChatStore.clearActivePeer(peer);
         xmpp.removeListener(this);
         ChatStore.remove(this);
-        if (recording && !recordLocked) cancelRecording();
+        if (recording) cancelRecording();
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
         cleanupRecorder();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (recording) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.record_cancel_confirm)
+                .setPositiveButton(android.R.string.ok, (d, w) -> { cancelRecording(); super.onBackPressed(); })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private boolean isNearBottom() {
@@ -2199,7 +2205,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         int gap = dp(3);
         lp.setMargins(gap, gap, gap, gap);
         tile.setLayoutParams(lp);
-        tile.setBackgroundResource(R.drawable.bg_photo_stroke);
+        tile.setBackgroundResource(0);
         android.widget.ImageView img = new android.widget.ImageView(this);
         img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         img.setImageResource(video ? R.drawable.ic_video : R.drawable.ic_image);
