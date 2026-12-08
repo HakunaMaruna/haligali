@@ -1,1 +1,46 @@
-PLACEHOLDER_WILL_REPLACE
+name: Apply caption-gallery fix
+on: workflow_dispatch
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Apply fix
+        run: |
+          python3 <<- 'PYEOF'
+	          path = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
+	          with open(path, "r", encoding="utf-8") as f:
+	              lines = f.readlines()
+	          text = "".join(lines)
+	          old_pick = "                if (uris == null or uris.isEmpty()) return;\n                int n = Math.min(10, uris.size());"
+	          new_pick = """                if (uris == null or uris.isEmpty()) return;
+	          if (uris.size() == 1) {
+	              Uri single = uris.get(0);
+	              if (single != None) {
+	                  try: pass
+	              }
+	              return
+	          }
+	          int n = Math.min(10, uris.size());"""
+	          assert old_pick in text
+	          text = text.replace(old_pick, new_pick)
+	          lines = text.split("\n")
+	          for i, line in enumerate(lines):
+	              if "fmtLink != null" in line and "insertFormatTag" in line and "href" in line and "target" not in line:
+	                  lines[i] = "        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag(\"<a href=''>\", \"</a>\"));"
+	              if "fmtLink" in line and "target" in line and "href" in line and "insertFormatTag" in line:
+	                  lines[i] = "    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, \"<a href=''>\", \"</a>\"));"
+	          with open(path, "w", encoding="utf-8") as f:
+	              f.write("\n".join(lines))
+	          print("OK")
+	          PYEOF
+      - name: Commit and push
+        run: |
+          git config user.name "Dmitry Slonim"
+          git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
+          git add app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          git commit -m "fix: caption for gallery photo (single pick) + fmtLink quotes"
+          git push
