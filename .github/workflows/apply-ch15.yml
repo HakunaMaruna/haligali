@@ -1,0 +1,33 @@
+name: apply-ch15
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix quote icon
+        run: |
+          python3 - <<'PY'
+          p='app/src/main/res/layout/activity_channel_settings.xml'
+          s=open(p,encoding='utf-8').read()
+          s=s.replace('android:text="\\""', 'android:text="&quot;"')
+          open(p,'w',encoding='utf-8').write(s)
+          PY
+      - name: Commit
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git commit -m "fix(channels): escape quote icon in channel settings layout" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
+      - name: Remove workflow
+        run: |
+          git rm .github/workflows/apply-ch15.yml
+          git commit -m "chore: remove apply-ch15 workflow" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
