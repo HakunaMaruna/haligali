@@ -372,7 +372,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void openDownloads() {
         try {
             View v = getLayoutInflater().inflate(R.layout.dialog_downloads, null, false);
-            final android.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+            final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setView(v)
                     .create();
             if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
