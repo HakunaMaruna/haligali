@@ -1,0 +1,22 @@
+name: fix-fmtlink4
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix fmtLink
+        run: echo "cCA9ICJhcHAvc3JjL21haW4vamF2YS9jb20vaGFsaWdhbGkvbWVzc2VuZ2VyL3VpL0NoYXRLaXRDaGF0QWN0aXZpdHkuamF2YSIKcyA9IG9wZW4ocCkucmVhZCgpCnEgPSBjaHIoMzQpCmJhZCA9ICInJyIgKyBxICsgIj4iICsgcQpnb29kID0gIicnPiIgKyBxCm4gPSBzLmNvdW50KGJhZCkKcyA9IHMucmVwbGFjZShiYWQsIGdvb2QpCm9wZW4ocCwgJ3cnKS53cml0ZShzKQpwcmludCgncmVwbGFjZWQnLCBuKQo=" | base64 -d | python3
+      - name: Commit and push
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git diff --stat
+          git diff --quiet || git commit -m "fix: fmtLink extra quote v2"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
