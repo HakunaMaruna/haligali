@@ -321,7 +321,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View fmtQuote = findViewById(R.id.fmtQuote);
         if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
         View fmtLink = findViewById(R.id.fmtLink);
-        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=''>", "</a>"));
+        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
