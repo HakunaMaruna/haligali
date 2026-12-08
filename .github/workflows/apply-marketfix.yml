@@ -1,0 +1,24 @@
+name: apply-marketfix
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply changes
+        run: |
+          python3 - <<'PY'
+          p='app/src/main/java/com/haligali/messenger/data/ChatStore.java'
+          s=open(p,encoding='utf-8').read()
+          old='''    public static synchronized void ensureThread(String peer, String title) {\n        init(appCtx);'''
+          new='''    public static synchronized void ensureThread(String peer, String title) {\n        init(appCtx);\n        // "HaliGali Market" chat is disabled: never recreate its thread.\n        if (isMarketPeer(peer)) return;'''
+          assert old in s
+          s=s.replace(old,new,1)
+          anchor='''    /** Delete a whole conversation locally (messages + thread metadata). */'''
+          helper='''    /** True for the disabled "HaliGali Market" chat peer (shop@domain). */\n    public static boolean isMarketPeer(String peer) {\n        if (peer == null) return false;\n        String p = peer.trim().toLowerCase(java.util.Locale.ROOT);\n        if (p.equals(ShopSampleData.DEMO_SHOP_JID.toLowerCase(java.util.Locale.ROOT))) return true;\n        int at = p.indexOf('@');\n        String local = at >= 0 ? p.substring(0, at) : p;\n        return "shop".equals(local);\n    }\n\n    private static boolean isMarketTitle
