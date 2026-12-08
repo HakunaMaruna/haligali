@@ -239,7 +239,7 @@ public class XmppManager {
                         }
                     } catch (Throwable ignored) {}
                     try {
-                        for (org.jivesoftware.smack.packet.ExtensionElement _e : msg.getExtensions()) {
+                        for (org.jivesoftware.smack.packet.XmlElement _e : msg.getExtensions()) {
                             if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
                         }
                     } catch (Throwable ignored) {}
@@ -1198,7 +1198,7 @@ public class XmppManager {
                         if (_slash >= 0 && _slash + 1 < _fs.length()) m.author = _fs.substring(_slash + 1);
                     }
                     try {
-                        for (org.jivesoftware.smack.packet.ExtensionElement _e : mm.getExtensions()) {
+                        for (org.jivesoftware.smack.packet.XmlElement _e : mm.getExtensions()) {
                             if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
                         }
                     } catch (Throwable ignored) {}
