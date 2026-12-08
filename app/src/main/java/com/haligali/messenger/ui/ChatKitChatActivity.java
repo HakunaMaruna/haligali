@@ -47,6 +47,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_TITLE = "title";
+    /** Shared payload injected by {@link ShareActivity}. */
+    public static final String EXTRA_SHARE_TEXT = "hg_share_text";
+    public static final String EXTRA_SHARE_STREAMS = "hg_share_streams";
+    public static final String EXTRA_SHARE_TYPE = "hg_share_type";
 
     private String peer;
     private boolean silentPost = false;
@@ -372,7 +376,56 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
 
         ChatStore.ensureThread(peer, title);
+        handleIncomingShare(getIntent());
         refresh();
+    }
+
+    // ---------------- incoming share sheet ----------------
+    private void handleIncomingShare(Intent intent) {
+        if (intent == null) return;
+        String sharedText = intent.getStringExtra(EXTRA_SHARE_TEXT);
+        ArrayList<String> streams = intent.getStringArrayListExtra(EXTRA_SHARE_STREAMS);
+        String shareType = intent.getStringExtra(EXTRA_SHARE_TYPE);
+        boolean hasStreams = streams != null && !streams.isEmpty();
+        boolean hasText = sharedText != null && !sharedText.trim().isEmpty();
+        if (!hasStreams && !hasText) return;
+
+        String caption = sharedText == null ? "" : sharedText.trim();
+        if (hasStreams) {
+            String kind = kindForMime(shareType);
+            int n = Math.min(10, streams.size());
+            boolean first = true;
+            int sent = 0;
+            for (int idx = 0; idx < n; idx++) {
+                String raw = streams.get(idx);
+                if (raw == null || raw.isEmpty()) continue;
+                Uri uri = Uri.parse(raw);
+                String streamCaption = first ? caption : "";
+                first = false;
+                try {
+                    sendPickedMedia(uri, kind, streamCaption, false);
+                    sent++;
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.e("SHARE", "shared stream failed: " + t);
+                }
+            }
+            if (sent > 1) Toast.makeText(this, sent + " вложений отправлено", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Plain text share: prefill composer; user chooses when to send.
+        input.setText(caption);
+        input.setSelection(input.getText().length());
+        updateSendIcon();
+    }
+
+    private static String kindForMime(String type) {
+        if (type == null) return MediaStore.KIND_FILE;
+        String t = type.toLowerCase(Locale.ROOT);
+        if (t.startsWith("image/")) return MediaStore.KIND_IMAGE;
+        if (t.startsWith("video/")) return MediaStore.KIND_VIDEO;
+        if (t.startsWith("audio/")) return MediaStore.KIND_AUDIO;
+        return MediaStore.KIND_FILE;
     }
 
     // ---------------- text ----------------

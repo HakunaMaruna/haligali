@@ -7,6 +7,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
@@ -141,8 +143,9 @@ public final class Notifier {
             PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
 
             Notification n = new NotificationCompat.Builder(ctx, muted ? CHANNEL_SILENT : CHANNEL)
-                    .setSmallIcon(R.drawable.ic_notify)
+                    .setSmallIcon(R.drawable.ic_stat_hy)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setLargeIcon(appLargeIcon(ctx))
                     .setContentTitle(unread > 1 ? title + " · " + unread : title)
                     .setContentText(body)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
@@ -204,8 +207,9 @@ public final class Notifier {
             PendingIntent pi = PendingIntent.getActivity(ctx, SUMMARY_ID, intent, pendingFlags());
 
             Notification summary = new NotificationCompat.Builder(ctx, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_notify)
+                    .setSmallIcon(R.drawable.ic_stat_hy)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setLargeIcon(appLargeIcon(ctx))
                     .setContentTitle(ctx.getString(R.string.notify_summary_title))
                     .setContentText(ctx.getString(R.string.notify_unread, total))
                     .setNumber(total)
@@ -225,6 +229,23 @@ public final class Notifier {
         } catch (Throwable t) {
             DiagLog.w("NOTIFY", "summary failed: " + t);
         }
+    }
+
+    /** App/chat icon shown in the expanded notification; status bar uses the mono "hy" glyph. */
+    private static Bitmap appLargeIcon(Context ctx) {
+        try {
+            Bitmap src = BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher_foreground);
+            if (src == null) src = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.hydra_brand);
+            if (src == null) return null;
+            int sizePx = Math.round(ctx.getResources().getDisplayMetrics().density * 56f);
+            if (sizePx < 96) sizePx = 96;
+            int w = Math.max(1, src.getWidth());
+            int h = Math.max(1, src.getHeight());
+            int dstW, dstH;
+            if (w >= h) { dstW = sizePx; dstH = Math.max(1, Math.round(sizePx * (float) h / w)); }
+            else { dstH = sizePx; dstW = Math.max(1, Math.round(sizePx * (float) w / h)); }
+            return Bitmap.createScaledBitmap(src, dstW, dstH, true);
+        } catch (Throwable t) { return null; }
     }
 
     private static int idFor(String peer) {

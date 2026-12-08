@@ -72,7 +72,7 @@ public class XmppForegroundService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT
                         | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
         return new NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notify)
+                .setSmallIcon(R.drawable.ic_stat_hy)
                 .setContentTitle(getString(R.string.notify_service_title))
                 .setContentText(getString(R.string.notify_service_text))
                 .setContentIntent(pi)
