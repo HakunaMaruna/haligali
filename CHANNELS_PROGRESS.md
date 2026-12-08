@@ -104,7 +104,6 @@
 | `ChatKitChatActivity.java` | вызов `applyChannelPermissions()` в `onResume` + сам метод: скрыть композер у подписчиков |
 | `ChannelSettingsActivity.java` | секции роли, приватности и админов |
 | `res/layout/activity_channel_settings.xml` | блоки роли, приватности, админов; блоки адреса канала и инвайт-ссылок |
-| `res/layout/chatkit_activity_chat.xml` | обёртка `composerHost` + плашка `channelReadOnly` |
 | `res/values/strings.xml`, `res/values-en/strings.xml` | новые строки канала (роли/приватность/админы/адрес/ссылки) |
 | `ChannelSettingsActivity.java` | секции адреса канала и инвайт-ссылок (этап 2) |
 
@@ -184,18 +183,8 @@
   - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-421.apk
   - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-421.apk
 
-## Обновление 2026-12-08 — подпись фото/видео и зелёный замок при записи голосового
+## Обновление 2026-12-08 — подпись к фото/видео и зелёный замок записи
 
-- Зелёный замок (`recordLock`) при записи голосового обрезался: в `composer_bar.xml` добавлены `clipChildren="false"`/`clipToPadding="false"` для `FrameLayout` и `recordingBar`, `minWidth="0dp"`/`minHeight="0dp"` для `recordHint`, `paddingEnd="8dp"` у `recordingBar`.
-- Подпись (caption) для фото/видео: усилены условия показа в `MessageAdapter` (trim, сравнение с displayLabel, trim при выводе) и превью чата в `ChatsActivity` показывает подпись при её наличии.
-- Сборка APK запущена через GitHub Actions (push в main).
-
-## Обновление 2026-12-08 — исправление повторной загрузки истории чата
-
-- Причина: `AppDatabase` использовал `fallbackToDestructiveMigration()` при неполной цепочке миграций (была только `MIGRATION_2_3`), поэтому при обновлении с v1/v2 Room уничтожал БД — история терялась и MAM грузил её заново.
-- Решение: добавлены `MIGRATION_1_2` (медиа-колонки) и зарегистрированы обе миграции `MIGRATION_1_2`, `MIGRATION_2_3`; `fallbackToDestructiveMigration()` сохранён как запасной вариант.
-- Исправлены импорты `androidx.room.*` в `AppDatabase.java` (были искалечены при пуше).
-- Сборка APK успешна: GitHub Actions run 421 (status success).
-- Прямые ссылки APK (run 421):
-  - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-421.apk
-  - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-421.apk
+- Подпись: усилены проверки в `MessageAdapter` (trim, сравнение с меткой) и превью в `ChatsActivity`, чтобы подпись отображалась в пузыре и в списке чатов.
+- Зелёный замок: в `composer_bar.xml` добавлены `clipChildren=false`/`clipToPadding=false` для FrameLayout и recordingBar, `minWidth=0` для подсказки и `paddingEnd` для recordingBar — замок больше не обрезается.
+- Сборка APK через GitHub Actions (run будет после пуша).
