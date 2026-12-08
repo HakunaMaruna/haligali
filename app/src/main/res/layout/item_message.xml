@@ -105,27 +105,20 @@
 
             <FrameLayout
                 android:id="@+id/progressWrap"
-                android:layout_width="64dp" android:layout_height="64dp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:background="@drawable/bg_circle_progress"
+                android:background="@android:color/transparent"
                 android:visibility="gone">
-                <ProgressBar
-                    android:id="@+id/progressBar"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="56dp" android:layout_height="56dp"
-                    android:layout_gravity="center"
-                    android:indeterminate="false"
-                    android:max="100"
-                    android:progress="0"
-                    android:rotation="-90"
-                    android:progressDrawable="@drawable/progress_circle" />
                 <TextView
                     android:id="@+id/progressText"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:textColor="@color/hg_on_primary"
-                    android:textSize="12sp"
+                    android:textColor="@android:color/white"
+                    android:textSize="48sp"
                     android:textStyle="bold"
+                    android:includeFontPadding="false"
+                    android:fontFeatureSettings="tnum"
+                    android:singleLine="true"
                     android:text="0%" />
             </FrameLayout>
         </FrameLayout>
