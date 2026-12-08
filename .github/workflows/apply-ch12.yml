@@ -1,0 +1,19 @@
+name: apply-ch12
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        env:
+          P: |
+            MIGzYWEwYzA1YjFjYzVlMjUwYzQ4ZjJhZmIwMmM1YmM0NzIzZTJhYzQwZQo=
+        run: |
+          echo skip
