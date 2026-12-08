@@ -166,6 +166,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
 
+        TextView menuTitle = menu.findViewById(R.id.menuTitle);
+        if (menuTitle != null) {
+            menuTitle.setText(c.title != null && !c.title.isEmpty() ? c.title
+                    : (c.peer != null ? c.peer : getString(R.string.chat_menu_title)));
+        }
+
         TextView tArchive = menu.findViewById(R.id.textArchive);
         boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
         tArchive.setText(archived ? R.string.chat_unarchive : R.string.chat_archive);
