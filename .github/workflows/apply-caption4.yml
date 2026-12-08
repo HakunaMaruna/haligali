@@ -1,0 +1,51 @@
+name: apply-caption4
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply edits via python
+        run: |
+          python3 - <<'PYEOF'
+          p = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
+          s = open(p).read()
+          if "uris.size() == 1" in s:
+              print("already applied")
+          else:
+              anchor = "                if (uris == null || uris.isEmpty()) return;\n"
+              assert anchor in s, "anchor not found"
+              insert = anchor + """                // Single photo chosen from gallery -> same flow as a camera photo:
+                // compression/file choice dialog + caption prompt.
+                if (uris.size() == 1) {
+                    Uri single = uris.get(0);
+                    if (single != null) {
+                        try { getContentResolver().takePersistableUriPermission(single, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+                        try { onMediaPicked(single, MediaStore.KIND_IMAGE); }
+                        catch (Throwable t) { com.haligali.messenger.util.DiagLog.e("UI", "pickImages single failed: " + t); Toast.makeText(this, "Не удалось открыть вложение: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
+                    }
+                    return;
+                }
+"""
+              s = s.replace(anchor, insert, 1)
+              open(p, "w").write(s)
+              print("applied")
+          PYEOF
+      - name: Commit and push
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git diff --stat
+          git diff --quiet || git commit -m "fix: caption for gallery single photo"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
+      - name: Cleanup
+        run: |
+          git rm -f .github/workflows/apply-caption4.yml .github/workflows/apply-caption3.yml .github/workflows/apply-caption.yml .github/workflows/apply-caption2.yml patch.patch 2>/dev/null || true
+          git commit -m "chore: remove apply workflows" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
