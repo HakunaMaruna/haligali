@@ -43,7 +43,7 @@ public final class LinkPreviewFetcher {
         String out = url.trim();
         while (!out.isEmpty()) {
             char c = out.charAt(out.length() - 1);
-            if (c == '.' || c == ',' || c == ') || c == ']' || c == '}' || c == '!'
+            if (c == '.' || c == ',' || c == 41 || c == ']' || c == '}' || c == '!'
                     || c == '?' || c == ';' || c == ':' || c == 39 || c == 34) {
                 out = out.substring(0, out.length() - 1);
             } else {
