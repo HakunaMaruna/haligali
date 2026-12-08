@@ -11,150 +11,109 @@ jobs:
         with:
           ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Apply patch
+      - name: Apply changes
         run: |
-          cat > /tmp/indented.patch <<'PATCH'
-          diff --git a/app/src/main/java/com/haligali/messenger/data/ChatStore.java b/app/src/main/java/com/haligali/messenger/data/ChatStore.java
-          index 7c79ba0..44e5d33 100644
-          --- a/app/src/main/java/com/haligali/messenger/data/ChatStore.java
-          +++ b/app/src/main/java/com/haligali/messenger/data/ChatStore.java
-          @@ -499,6 +499,8 @@ public final class ChatStore {
-          
-               public static synchronized void ensureThread(String peer, String title) {
-                   init(appCtx);
-          +        // "HaliGali Market" chat is disabled: never recreate its thread.
-          +        if (isMarketPeer(peer)) return;
-                   // Never create a "chat with myself" — it happens when normalizeJid() resolves
-                   // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
-                   // Self-chat guard must not swallow MUC channels: a channel room JID
-          @@ -764,6 +766,42 @@ public final class ChatStore {
-                   }
-               }
-          
-          +    /** True for the disabled "HaliGali Market" chat peer (shop@domain). */
-          +    public static boolean isMarketPeer(String peer) {
-          +        if (peer == null) return false;
-          +        String p = peer.trim().toLowerCase(java.util.Locale.ROOT);
-          +        if (p.equals(ShopSampleData.DEMO_SHOP_JID.toLowerCase(java.util.Locale.ROOT))) return true;
-          +        int at = p.indexOf('@');
-          +        String local = at >= 0 ? p.substring(0, at) : p;
-          +        return "shop".equals(local);
-          +    }
-          +
-          +    private static boolean isMarketTitle(String title) {
-          +        return title != null && title.trim().equals(ShopSampleData.DEMO_SHOP_NAME);
-          +    }
-          +
-          +    /** Remove every leftover "HaliGali Market" conversation (memory + Room). */
-          +    public static synchronized void purgeMarketThreads() {
-          +        init(appCtx);
-          +        java.util.List<String> toRemove = new java.util.ArrayList<>();
-          +        for (String peer : new java.util.ArrayList<>(threads.keySet())) {
-          +            if (isMarketPeer(peer) || isMarketTitle(titles.get(peer))) toRemove.add(peer);
-          +        }
-          +        if (appCtx != null) {
-          +            try {
-          +                for (ConversationEntity c : AppDatabase.get(appCtx).conversations().all()) {
-          +                    if (c == null || c.peer == null) continue;
-          +                    if (isMarketPeer(c.peer) || isMarketTitle(c.title)) {
-          +                        if (!toRemove.contains(c.peer)) toRemove.add(c.peer);
-          +                    }
-          +                }
-          +            } catch (Throwable ignored) {}
-          +        }
-          +        for (String peer : toRemove) {
-          +            try { deleteConversation(peer); } catch (Throwable ignored) {}
-          +        }
-          +    }
-          +
-               /** Delete a whole conversation locally (messages + thread metadata). */
-               public static synchronized void deleteConversation(String peer) {
-                   if (peer == null) return;
-          @@ -1054,6 +1092,7 @@ public final class ChatStore {
-                           if (c.mention) mentions.put(c.peer, true);
-                       }
-                               } catch (Throwable ignored) {}
-          +        try { purgeMarketThreads(); } catch (Throwable ignored) {}
-                   try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}
-          
-                   // 2) if Room empty, import legacy JSON once
-          diff --git a/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java b/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java
-          index afc1613..3885127 100644
-          --- a/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java
-          +++ b/app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java
-          @@ -109,8 +109,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
-                   // bottom navigation "island" (shared)
-                   BottomIsland.attach(this, BottomIsland.TAB_CHATS);
-          
-          -        // Market chat is disabled for now; remove any leftover thread from the list.
-          -        try { com.haligali.messenger.data.ChatStore.deleteConversation(com.haligali.messenger.data.ShopSampleData.DEMO_SHOP_JID); } catch (Throwable ignored) {}
-          +        // Market chat is disabled: purge any leftover thread (exact jid or title).
-          +        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}
-               }
-          
-               private void openDemoShop() {
-          diff --git a/app/src/main/java/com/haligali/messenger/ui/SettingsActivity.java b/app/src/main/java/com/haligali/messenger/ui/SettingsActivity.java
-          index 51095a1..cf8fb0c 100644
-          --- a/app/src/main/java/com/haligali/messenger/ui/SettingsActivity.java
-          +++ b/app/src/main/java/com/haligali/messenger/ui/SettingsActivity.java
-          @@ -74,6 +74,14 @@ public class SettingsActivity extends AppCompatActivity {
-                       petRow.setOnClickListener(v -> startActivity(new Intent(this, PetSettingsActivity.class)));
-                   }
-          
-          +        TextView appVersion = findViewById(R.id.appVersion);
-          +        if (appVersion != null) {
-          +            try {
-          +                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-          +                appVersion.setText("Версия " + pi.versionName + " (сборка " + pi.versionCode + ")");
-          +            } catch (Throwable ignored) {}
-          +        }
-          +
-                   logsInfo = findViewById(R.id.logsInfo);
-                   findViewById(R.id.logsRow).setOnClickListener(v -> showLogsDialog());
-          
-          diff --git a/app/src/main/java/com/haligali/messenger/ui/ShareActivity.java b/app/src/main/java/com/haligali/messenger/ui/ShareActivity.java
-          index 07bd437..090fd4a 100644
-          --- a/app/src/main/java/com/haligali/messenger/ui/ShareActivity.java
-          +++ b/app/src/main/java/com/haligali/messenger/ui/ShareActivity.java
-          @@ -50,19 +50,8 @@ public class ShareActivity extends AppCompatActivity {
-                   try { conversations = ChatStore.conversations(); } catch (Throwable t) { conversations = new ArrayList<>(); }
-                   if (conversations == null) conversations = new ArrayList<>();
-          
-          -        // Demo shop is always available in the app; keep it usable from share too.
-          -        try {
-          -            boolean hasDemo = false;
-          -            for (Conversation c : conversations) {
-          -                if (c != null && ShopSampleData.DEMO_SHOP_JID.equalsIgnoreCase(c.peer)) { hasDemo = true; break; }
-          -            }
-          -            if (!hasDemo) {
-          -                ChatStore.ensureThread(ShopSampleData.DEMO_SHOP_JID, ShopSampleData.DEMO_SHOP_NAME,
-          -                        com.haligali.messenger.model.ChatType.SHOP);
-          -                conversations = ChatStore.conversations();
-          -                if (conversations == null) conversations = new ArrayList<>();
-          -            }
-          -        } catch (Throwable ignored) {}
-          +        // "HaliGali Market" chat is disabled; do not recreate it here.
-          +        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}
-          
-                   if (conversations.isEmpty()) { promptNewChat(payload); return; }
-          
-          diff --git a/app/src/main/res/layout/activity_settings.xml b/app/src/main/res/layout/activity_settings.xml
-          index 29e4d26..89f345e 100644
-          --- a/app/src/main/res/layout/activity_settings.xml
-          +++ b/app/src/main/res/layout/activity_settings.xml
-          @@ -187,6 +187,9 @@
-                       <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                           android:textColor="@color/text_tertiary" android:textSize="12sp"
-                           android:text="@string/settings_about_desc"/>
-          +            <TextView android:id="@+id/appVersion" android:layout_width="match_parent" android:layout_height="wrap_content"
-          +                android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-          +                android:text=""/>
-                   </LinearLayout>
-               </ScrollView>
-          
-          PATCH
-          sed 's/^          //' /tmp/indented.patch > /tmp/fix.patch
-          git apply --whitespace=nowarn /tmp/fix.patch
+          python3 - <<'PY'
+          import pathlib
+
+          # ChatStore.java
+          p = pathlib.Path('app/src/main/java/com/haligali/messenger/data/ChatStore.java')
+          s = p.read_text(encoding='utf-8')
+          old = '    public static synchronized void ensureThread(String peer, String title) {\n        init(appCtx);\n        // Never create a "chat with myself"'
+          new = '    public static synchronized void ensureThread(String peer, String title) {\n        init(appCtx);\n        // "HaliGali Market" chat is disabled: never recreate its thread.\n        if (isMarketPeer(peer)) return;\n        // Never create a "chat with myself"'
+          assert old in s, 'ensureThread anchor not found'
+          s = s.replace(old, new, 1)
+
+          helper_lines = [
+          '    /** True for the disabled "HaliGali Market" chat peer (shop@domain). */',
+          '    public static boolean isMarketPeer(String peer) {',
+          '        if (peer == null) return false;',
+          '        String p = peer.trim().toLowerCase(java.util.Locale.ROOT);',
+          '        if (p.equals(ShopSampleData.DEMO_SHOP_JID.toLowerCase(java.util.Locale.ROOT))) return true;',
+          "        int at = p.indexOf('@');",
+          '        String local = at >= 0 ? p.substring(0, at) : p;',
+          '        return "shop".equals(local);',
+          '    }',
+          '',
+          '    private static boolean isMarketTitle(String title) {',
+          '        return title != null && title.trim().equals(ShopSampleData.DEMO_SHOP_NAME);',
+          '    }',
+          '',
+          '    /** Remove every leftover "HaliGali Market" conversation (memory + Room). */',
+          '    public static synchronized void purgeMarketThreads() {',
+          '        init(appCtx);',
+          '        java.util.List<String> toRemove = new java.util.ArrayList<>();',
+          '        for (String peer : new java.util.ArrayList<>(threads.keySet())) {',
+          '            if (isMarketPeer(peer) || isMarketTitle(titles.get(peer))) toRemove.add(peer);',
+          '        }',
+          '        if (appCtx != null) {',
+          '            try {',
+          '                for (ConversationEntity c : AppDatabase.get(appCtx).conversations().all()) {',
+          '                    if (c == null || c.peer == null) continue;',
+          '                    if (isMarketPeer(c.peer) || isMarketTitle(c.title)) {',
+          '                        if (!toRemove.contains(c.peer)) toRemove.add(c.peer);',
+          '                    }',
+          '                }',
+          '            } catch (Throwable ignored) {}',
+          '        }',
+          '        for (String peer : toRemove) {',
+          '            try { deleteConversation(peer); } catch (Throwable ignored) {}',
+          '        }',
+          '    }',
+          '',
+          ]
+          helper = '\n'.join(helper_lines)
+          anchor = '    /** Delete a whole conversation locally (messages + thread metadata). */'
+          assert anchor in s, 'deleteConversation anchor not found'
+          s = s.replace(anchor, helper + anchor, 1)
+
+          old2 = '        try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}'
+          new2 = '        try { purgeMarketThreads(); } catch (Throwable ignored) {}\n        try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}'
+          assert old2 in s, 'migrateDeletedOnLoad anchor not found'
+          s = s.replace(old2, new2, 1)
+          p.write_text(s, encoding='utf-8')
+          print('ChatStore done')
+
+          # ChatsActivity.java
+          p = pathlib.Path('app/src/main/java/com/haligali/messenger/ui/ChatsActivity.java')
+          s = p.read_text(encoding='utf-8')
+          old = '        // Market chat is disabled for now; remove any leftover thread from the list.\n        try { com.haligali.messenger.data.ChatStore.deleteConversation(com.haligali.messenger.data.ShopSampleData.DEMO_SHOP_JID); } catch (Throwable ignored) {}'
+          new = '        // Market chat is disabled: purge any leftover thread (exact jid or title).\n        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}'
+          assert old in s, 'ChatsActivity anchor not found'
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding='utf-8')
+          print('ChatsActivity done')
+
+          # SettingsActivity.java
+          p = pathlib.Path('app/src/main/java/com/haligali/messenger/ui/SettingsActivity.java')
+          s = p.read_text(encoding='utf-8')
+          old = '\n        logsInfo = findViewById(R.id.logsInfo);'
+          new = '\n        TextView appVersion = findViewById(R.id.appVersion);\n        if (appVersion != null) {\n            try {\n                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);\n                appVersion.setText("Версия " + pi.versionName + " (сборка " + pi.versionCode + ")");\n            } catch (Throwable ignored) {}\n        }\n\n        logsInfo = findViewById(R.id.logsInfo);'
+          assert old in s, 'SettingsActivity anchor not found'
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding='utf-8')
+          print('SettingsActivity done')
+
+          # ShareActivity.java
+          p = pathlib.Path('app/src/main/java/com/haligali/messenger/ui/ShareActivity.java')
+          s = p.read_text(encoding='utf-8')
+          old = '        // Demo shop is always available in the app; keep it usable from share too.\n        try {\n            boolean hasDemo = false;\n            for (Conversation c : conversations) {\n                if (c != null && ShopSampleData.DEMO_SHOP_JID.equalsIgnoreCase(c.peer)) { hasDemo = true; break; }\n            }\n            if (!hasDemo) {\n                ChatStore.ensureThread(ShopSampleData.DEMO_SHOP_JID, ShopSampleData.DEMO_SHOP_NAME,\n                        com.haligali.messenger.model.ChatType.SHOP);\n                conversations = ChatStore.conversations();\n                if (conversations == null) conversations = new ArrayList<>();\n            }\n        } catch (Throwable ignored) {}'
+          new = '        // "HaliGali Market" chat is disabled; do not recreate it here.\n        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}'
+          assert old in s, 'ShareActivity anchor not found'
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding='utf-8')
+          print('ShareActivity done')
+
+          # activity_settings.xml
+          p = pathlib.Path('app/src/main/res/layout/activity_settings.xml')
+          s = p.read_text(encoding='utf-8')
+          old = '                android:text="@string/settings_about_desc"/>\n        </LinearLayout>'
+          new = '                android:text="@string/settings_about_desc"/>\n            <TextView android:id="@+id/appVersion" android:layout_width="match_parent" android:layout_height="wrap_content"\n                android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="12sp"\n                android:text=""/>\n        </LinearLayout>'
+          assert old in s, 'activity_settings anchor not found'
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding='utf-8')
+          print('activity_settings done')
+          PY
       - name: Commit
         run: |
           git config user.email ci@haligali.local
