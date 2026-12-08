@@ -321,7 +321,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View fmtQuote = findViewById(R.id.fmtQuote);
         if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
         View fmtLink = findViewById(R.id.fmtLink);
-        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=''>", "</a>"));
+        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
@@ -466,7 +466,7 @@ private void wireCaptionFormat(View root, EditText target) {
     View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
     View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
     View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=''>", "</a>"));
+    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\"">", "</a>"));
 }
 
 private void insertFormatTag(EditText target, String open, String close) {
