@@ -45,31 +45,32 @@ jobs:
         run: |
           set -e
           p="app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java"
-          # Restore from previous good commit if file is broken
           if [ ! -s "$p" ] || [ "$(wc -c < "$p")" -lt 1000 ]; then
             git checkout 27f5407a502661cbb49ba86ce7893fd2deddaa80 -- "$p"
           fi
           python3 - <<'PY'
           p = "app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java"
           s = open(p).read()
-          # Caption fixes
           s = s.replace(
               'boolean hasCaption = m.text != null && !m.text.isEmpty() && !m.text.startsWith("📷");',
               'boolean hasCaption = m.text != null && !m.text.trim().isEmpty()\n                && !m.text.trim().startsWith("📷")\n                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));')
-          s = s.replace('h.body.setText(formatBody(m.text));\n            h.body.setMaxWidth(imgMax);',
-                        'h.body.setText(formatBody(m.text.trim()));\n            h.body.setMaxWidth(imgMax);')
+          s = s.replace(
+              'h.body.setText(formatBody(m.text));\n            h.body.setMaxWidth(imgMax);',
+              'h.body.setText(formatBody(m.text.trim()));\n            h.body.setMaxWidth(imgMax);')
+          s = s.replace(
+              '            h.bubble.setClipToOutline(true);\n            h.body.setVisibility(View.VISIBLE);',
+              '            h.bubble.setClipToOutline(true);\n            h.bubble.setPadding(dp(h, 12), dp(h, 12), dp(h, 12), dp(h, 8));\n            h.body.setVisibility(View.VISIBLE);')
           s = s.replace(
               'if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📎") && !m.text.startsWith("🎬")) {\n            h.body.setVisibility(View.VISIBLE);\n            h.body.setText(formatBody(m.text));',
               'if (m.text != null && !m.text.trim().isEmpty()\n                && !m.text.trim().startsWith("📎") && !m.text.trim().startsWith("🎬")\n                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m))) {\n            h.body.setVisibility(View.VISIBLE);\n            h.body.setText(formatBody(m.text.trim()));\n        } else {\n            h.body.setVisibility(View.GONE);')
-          # fmtLink compile fix in ChatKitChatActivity.java
           cp2 = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
           s2 = open(cp2).read()
           lines = s2.splitlines(keepends=True)
           for i, ln in enumerate(lines):
               if 'root.findViewById(R.id.fmtLink)' in ln:
                   lines[i] = '    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=''>", "</a>"));\n'
-          s6 = ''.join(lines)
-          open(cp2, "w").write(s6)
+          s2 = ''.join(lines)
+          open(cp2, "w").write(s2)
           open(p, "w").write(s)
           print("done")
           PY
@@ -80,7 +81,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('*/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
       - name: Build debug APK (retry on transient Maven 429 / network)
@@ -118,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euxo pipefail
-          echo "gh version: $(gh --version |  head -1)"
+          echo "gh version: $(gh --version | head -1)"
           gh release view apk-latest >/dev/null 2>&1 || \
             gh release create apk-latest --title "Latest test APK" --prerelease \
               --notes "Auto-updated test builds for alice and bob"
