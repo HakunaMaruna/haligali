@@ -1,5 +1,6 @@
 package com.haligali.messenger.util;
 
+import org.jxmpp.jid.EntityFullJid;
 import org.jivesoftware.smackx.muc.Affiliate;
 import org.jivesoftware.smackx.muc.MUCRole;
 import org.jivesoftware.smackx.muc.MultiUserChat;
@@ -33,10 +34,11 @@ public final class ChannelRoles {
         // Affiliation lists may be forbidden for a plain member; the occupant
         // role still tells us whether posting is allowed (visitor = no voice).
         try {
-            for (Occupant o : muc.getOccupants()) {
-                if (o.getJid() == null) continue;
-                if (!ownBareJid.equalsIgnoreCase(o.getJid().asBareJid().toString())) continue;
-                MUCRole role = o.getRole();
+            for (EntityFullJid full : muc.getOccupants()) {
+                if (!ownBareJid.equalsIgnoreCase(full.asBareJid().toString())) continue;
+                Occupant me = muc.getOccupant(full);
+                if (me == null) continue;
+                MUCRole role = me.getRole();
                 if (role == MUCRole.moderator || role == MUCRole.participant) return Role.ADMIN;
                 if (role == MUCRole.visitor) return Role.SUBSCRIBER;
             }
