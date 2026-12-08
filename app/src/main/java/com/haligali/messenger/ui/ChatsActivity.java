@@ -109,8 +109,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
-        // Market chat is disabled for now; remove any leftover thread from the list.
-        try { com.haligali.messenger.data.ChatStore.deleteConversation(com.haligali.messenger.data.ShopSampleData.DEMO_SHOP_JID); } catch (Throwable ignored) {}
+        // Market chat is disabled: purge any leftover thread (exact jid or title).
+        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}
     }
 
     private void openDemoShop() {

@@ -50,19 +50,8 @@ public class ShareActivity extends AppCompatActivity {
         try { conversations = ChatStore.conversations(); } catch (Throwable t) { conversations = new ArrayList<>(); }
         if (conversations == null) conversations = new ArrayList<>();
 
-        // Demo shop is always available in the app; keep it usable from share too.
-        try {
-            boolean hasDemo = false;
-            for (Conversation c : conversations) {
-                if (c != null && ShopSampleData.DEMO_SHOP_JID.equalsIgnoreCase(c.peer)) { hasDemo = true; break; }
-            }
-            if (!hasDemo) {
-                ChatStore.ensureThread(ShopSampleData.DEMO_SHOP_JID, ShopSampleData.DEMO_SHOP_NAME,
-                        com.haligali.messenger.model.ChatType.SHOP);
-                conversations = ChatStore.conversations();
-                if (conversations == null) conversations = new ArrayList<>();
-            }
-        } catch (Throwable ignored) {}
+        // "HaliGali Market" chat is disabled; do not recreate it here.
+        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}
 
         if (conversations.isEmpty()) { promptNewChat(payload); return; }
 

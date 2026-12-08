@@ -499,6 +499,8 @@ public final class ChatStore {
 
     public static synchronized void ensureThread(String peer, String title) {
         init(appCtx);
+        // "HaliGali Market" chat is disabled: never recreate its thread.
+        if (isMarketPeer(peer)) return;
         // Never create a "chat with myself" — it happens when normalizeJid() resolves
         // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
         // Self-chat guard must not swallow MUC channels: a channel room JID
@@ -764,6 +766,41 @@ public final class ChatStore {
         }
     }
 
+    /** True for the disabled "HaliGali Market" chat peer (shop@domain). */
+    public static boolean isMarketPeer(String peer) {
+        if (peer == null) return false;
+        String p = peer.trim().toLowerCase(java.util.Locale.ROOT);
+        if (p.equals(ShopSampleData.DEMO_SHOP_JID.toLowerCase(java.util.Locale.ROOT))) return true;
+        int at = p.indexOf('@');
+        String local = at >= 0 ? p.substring(0, at) : p;
+        return "shop".equals(local);
+    }
+
+    private static boolean isMarketTitle(String title) {
+        return title != null && title.trim().equals(ShopSampleData.DEMO_SHOP_NAME);
+    }
+
+    /** Remove every leftover "HaliGali Market" conversation (memory + Room). */
+    public static synchronized void purgeMarketThreads() {
+        init(appCtx);
+        java.util.List<String> toRemove = new java.util.ArrayList<>();
+        for (String peer : new java.util.ArrayList<>(threads.keySet())) {
+            if (isMarketPeer(peer) || isMarketTitle(titles.get(peer))) toRemove.add(peer);
+        }
+        if (appCtx != null) {
+            try {
+                for (ConversationEntity c : AppDatabase.get(appCtx).conversations().all()) {
+                    if (c == null || c.peer == null) continue;
+                    if (isMarketPeer(c.peer) || isMarketTitle(c.title)) {
+                        if (!toRemove.contains(c.peer)) toRemove.add(c.peer);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        for (String peer : toRemove) {
+            try { deleteConversation(peer); } catch (Throwable ignored) {}
+        }
+    }
     /** Delete a whole conversation locally (messages + thread metadata). */
     public static synchronized void deleteConversation(String peer) {
         if (peer == null) return;
@@ -1054,6 +1091,7 @@ public final class ChatStore {
                 if (c.mention) mentions.put(c.peer, true);
             }
                     } catch (Throwable ignored) {}
+        try { purgeMarketThreads(); } catch (Throwable ignored) {}
         try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}
 
         // 2) if Room empty, import legacy JSON once
