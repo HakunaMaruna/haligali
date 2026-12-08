@@ -17,7 +17,16 @@ public final class LinkPreviewFetcher {
         public String url, domain, title, description, image, favicon;
     }
 
-    private static final Pattern LINK = Pattern.compile("https?://[\\S]+|www\\.[\\S]+");
+    // Explicit web links, www links, and ordinary protocol-less domains such as
+    // example.com / example.com/page. Trailing chat punctuation is trimmed by
+    // trimUrl() before normalization.
+    private static final String PROTOCOLLESS_HOST =
+            "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}";
+    private static final String PROTOCOLLESS_TAIL = "(?::[0-9]{1,5})?(?:[/?#][\\S]*)?";
+    private static final Pattern LINK = Pattern.compile(
+            "(?<![a-z0-9.-])(?:https?://[\\S]+|www\\.[\\S]+|"
+                    + PROTOCOLLESS_HOST + PROTOCOLLESS_TAIL + ")",
+            Pattern.CASE_INSENSITIVE);
     private static final ConcurrentHashMap<String, Preview> PREVIEWS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Bitmap> IMAGES = new ConcurrentHashMap<>();
 
@@ -25,10 +34,29 @@ public final class LinkPreviewFetcher {
         if (text == null) return null;
         Matcher m = LINK.matcher(text);
         if (!m.find()) return null;
-        String s = trimUrl(m.group());
-        if (s == null) return null;
-        if (s.startsWith("www.")) s = "https://" + s;
-        return s;
+        return normalizeUrl(m.group());
+    }
+
+    /** Trim trailing chat punctuation and normalize scheme-less / www links to https. */
+    private static String normalizeUrl(String url) {
+        if (url == null) return null;
+        String out = url.trim();
+        while (!out.isEmpty()) {
+            char c = out.charAt(out.length() - 1);
+            if (c == '.' || c == ',' || c == ') || c == ']' || c == '}' || c == '!'
+                    || c == '?' || c == ';' || c == ':' || c == 39 || c == 34) {
+                out = out.substring(0, out.length() - 1);
+            } else {
+                break;
+            }
+        }
+        if (out.isEmpty()) return null;
+        if (out.startsWith("www.")) return "https://" + out;
+        if (!out.startsWith("http://") && !out.startsWith("https://")
+                && !out.startsWith("mailto:") && !out.startsWith("tel:")) {
+            return "https://" + out;
+        }
+        return out;
     }
 
     /** Links often arrive with trailing punctuation or brackets from chat text. */
@@ -65,7 +93,9 @@ public final class LinkPreviewFetcher {
 
     public static Preview fetchSync(String url) throws Exception {
         if (url == null || url.isEmpty()) return null;
-        if (url.startsWith("www.")) url = "https://" + url;
+        String normalized = normalizeUrl(url);
+        if (normalized == null) return null;
+        url = normalized;
         Preview p = new Preview(); p.url = url;
         try { p.domain = cleanDomain(new URL(url).getHost()); } catch (Throwable ignored) {}
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();

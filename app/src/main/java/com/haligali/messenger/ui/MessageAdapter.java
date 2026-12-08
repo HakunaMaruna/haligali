@@ -7,7 +7,10 @@ import android.net.Uri;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.Html;
+import android.text.method.LinkMovementMethod;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.URLSpan;
+import android.text.util.Linkify;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -208,6 +211,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
+        h.body.setAutoLinkMask(0);
+        h.body.setLinksClickable(true);
+        h.body.setMovementMethod(LinkMovementMethod.getInstance());
         return h;
     }
 
@@ -218,8 +224,99 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private CharSequence formatBody(String text) {
         if (text == null || text.isEmpty()) return "";
-        try { return Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY); }
-        catch (Throwable t) { return text; }
+        final CharSequence rendered;
+        try {
+            rendered = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY);
+        } catch (Throwable t) {
+            return text;
+        }
+
+        try {
+            SpannableString spanned = new SpannableString(rendered);
+            java.util.Set<URLSpan> existingSpans = new java.util.HashSet<>();
+            URLSpan[] before = spanned.getSpans(0, spanned.length(), URLSpan.class);
+            if (before != null) {
+                for (URLSpan span : before) existingSpans.add(span);
+            }
+
+            Linkify.addLinks(spanned, Linkify.WEB_URLS);
+
+            URLSpan[] spans = spanned.getSpans(0, spanned.length(), URLSpan.class);
+            if (spans != null) {
+                for (URLSpan span : spans) {
+                    int start = spanned.getSpanStart(span);
+                    int end = spanned.getSpanEnd(span);
+                    int flags = spanned.getSpanFlags(span);
+                    if (start < 0 || end <= start || end > spanned.length()) continue;
+
+                    String originalUrl = span.getURL();
+                    if (originalUrl == null || originalUrl.trim().isEmpty()) continue;
+
+                    String normalizeSource = originalUrl;
+                    String shownMatch = spanned.subSequence(start, end).toString().trim();
+                    boolean shownHasScheme = shownMatch.toLowerCase(Locale.ROOT).startsWith("http://")
+                            || shownMatch.toLowerCase(Locale.ROOT).startsWith("https://");
+                    boolean shownProtocollessWebMatch = shownMatch.indexOf('.') > 0
+                            && !shownMatch.contains(" ") && !shownMatch.contains("\n")
+                            && !shownMatch.toLowerCase(Locale.ROOT).startsWith("www.");
+                    if (!existingSpans.contains(span)
+                            && !shownHasScheme
+                            && shownProtocollessWebMatch
+                            && normalizeSource.toLowerCase(Locale.ROOT).startsWith("http://")) {
+                        // Android's Linkify adds http:// itself. If the sent match has no
+                        // protocol, normalize it to https:// instead of keeping the default.
+                        normalizeSource = shownMatch;
+                    }
+
+                    String normalizedUrl = normalizeExternalUrl(normalizeSource);
+                    if (normalizedUrl == null || normalizedUrl.isEmpty()) continue;
+
+                    spanned.removeSpan(span);
+                    spanned.setSpan(new ExternalUrlSpan(normalizedUrl), start, end, flags);
+                }
+            }
+            return spanned;
+        } catch (Throwable t) {
+            // Keep the old rendered text if linkification is unavailable; the
+            // message itself must never disappear because a link is malformed.
+            return rendered;
+        }
+    }
+
+    /** Normalize web links for Android's external ACTION_VIEW handler. */
+    private static String normalizeExternalUrl(String value) {
+        if (value == null) return null;
+        String out = value.trim();
+        if (out.isEmpty()) return out;
+
+        String lower = out.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return out;
+        if (lower.startsWith("www.")) return "https://" + out;
+        if (lower.startsWith("mailto:") || lower.startsWith("tel:")) return out;
+        if (lower.contains(":")) return out;
+        return "https://" + out;
+    }
+
+    /** Web links leave HaliGali and open in an external browser. */
+    private static final class ExternalUrlSpan extends URLSpan {
+        ExternalUrlSpan(String url) { super(url); }
+
+        @Override public void onClick(View widget) {
+            String target = normalizeExternalUrl(getURL());
+            if (target == null || target.isEmpty() || widget == null || widget.getContext() == null) return;
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                widget.getContext().startActivity(intent);
+            } catch (android.content.ActivityNotFoundException ignored) {
+                // No installed handler; never crash the chat.
+            } catch (SecurityException ignored) {
+                // A protected external handler is not a reason to lose the message.
+            } catch (RuntimeException ignored) {
+                // Malformed external links should remain readable.
+            }
+        }
     }
 
     private void bind(H h, Msg m, int pos) {
