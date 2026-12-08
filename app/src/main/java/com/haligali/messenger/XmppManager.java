@@ -232,10 +232,16 @@ public class XmppManager {
                     m.archived = false;
                     try {
                         org.jxmpp.jid.Jid from = msg.getFrom();
-                        if (from != null) m.author = from.getResourcepart() != null ? from.getResourcepart().toString() : null;
+                        if (from != null) {
+                            String fs = from.toString();
+                            int slash = fs.indexOf('/');
+                            m.author = (slash >= 0 && slash + 1 < fs.length()) ? fs.substring(slash + 1) : null;
+                        }
                     } catch (Throwable ignored) {}
                     try {
-                        if (msg.getExtension("silent", "urn:haligali:channel:0") != null) m.silent = true;
+                        for (org.jivesoftware.smack.packet.ExtensionElement _e : msg.getExtensions()) {
+                            if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
+                        }
                     } catch (Throwable ignored) {}
                     int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
                     if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
@@ -1186,9 +1192,16 @@ public class XmppManager {
             try {
                 if (stanza instanceof Message) {
                     org.jivesoftware.smack.packet.Message mm = (org.jivesoftware.smack.packet.Message) stanza;
-                    if (mm.getFrom() != null && mm.getFrom().getResourcepart() != null)
-                        m.author = mm.getFrom().getResourcepart().toString();
-                    if (mm.getExtension("silent", "urn:haligali:channel:0") != null) m.silent = true;
+                    if (mm.getFrom() != null) {
+                        String _fs = mm.getFrom().toString();
+                        int _slash = _fs.indexOf('/');
+                        if (_slash >= 0 && _slash + 1 < _fs.length()) m.author = _fs.substring(_slash + 1);
+                    }
+                    try {
+                        for (org.jivesoftware.smack.packet.ExtensionElement _e : mm.getExtensions()) {
+                            if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
+                        }
+                    } catch (Throwable ignored) {}
                 }
             } catch (Throwable ignored) {}
             int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, room);
@@ -1608,7 +1621,7 @@ public class XmppManager {
 
     /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
     public boolean sendMessage(String toBareJid, String text) {
-        return sendMessage(toBareJid, text, null, null);
+        return sendMessage(toBareJid, text, null, null, false);
     }
 
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
@@ -1969,7 +1982,7 @@ public class XmppManager {
                 if (m == null || m.peer == null || m.text == null) continue;
                 if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                 com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
-                sendMessage(m.peer, m.text, m.replyToId, m.replyPreview);
+                sendMessage(m.peer, m.text, m.replyToId, m.replyPreview, false);
             }
             int mn = 0;
             for (com.haligali.messenger.model.Msg m : pendingMedia) {
