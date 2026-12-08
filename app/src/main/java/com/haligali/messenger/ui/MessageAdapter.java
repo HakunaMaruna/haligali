@@ -319,6 +319,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileRow.setVisibility(View.GONE);
         h.imageAction.setVisibility(View.GONE);
         h.fileAction.setVisibility(View.GONE);
+        if (h.albumContainer != null) { h.albumContainer.setVisibility(View.GONE); h.albumContainer.removeAllViews(); }
+        if (h.pollContainer != null) { h.pollContainer.setVisibility(View.GONE); h.pollContainer.removeAllViews(); }
+        if (h.buttonsContainer != null) { h.buttonsContainer.setVisibility(View.GONE); h.buttonsContainer.removeAllViews(); }
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
@@ -435,6 +438,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (showSig) h.signature.setText(sigText);
         }
         bindLinkPreview(h, m);
+        bindAlbum(h, m);
+        bindPoll(h, m);
+        bindButtons(h, m);
         if (h.likeHeart != null) {
             h.likeHeart.animate().cancel();
             h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
@@ -474,6 +480,89 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else {
             h.bubble.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
+        }
+    }
+
+    private void bindAlbum(H h, Msg m) {
+        if (h.albumContainer == null) return;
+        java.util.List<String> urls = m.albumMediaUrls;
+        if (urls == null || urls.isEmpty()) { h.albumContainer.setVisibility(View.GONE); return; }
+        h.albumContainer.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        TextView title = new TextView(ctx);
+        title.setText("Альбом: " + urls.size() + " фото");
+        title.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+        title.setTextSize(13f);
+        title.setPadding(0, dp(h, 2), 0, dp(h, 2));
+        h.albumContainer.addView(title);
+        for (String u : urls) {
+            if (u == null || u.isEmpty()) continue;
+            TextView row = new TextView(ctx);
+            row.setText(u);
+            row.setTextSize(11f);
+            row.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            row.setPadding(0, dp(h, 1), 0, dp(h, 1));
+            h.albumContainer.addView(row);
+        }
+    }
+
+    private void bindPoll(H h, Msg m) {
+        if (h.pollContainer == null) return;
+        String q = m.pollQuestion;
+        if (q == null || q.trim().isEmpty()) { h.pollContainer.setVisibility(View.GONE); return; }
+        h.pollContainer.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        TextView qv = new TextView(ctx);
+        qv.setText(q);
+        qv.setTextSize(14f);
+        qv.setTypeface(null, android.graphics.Typeface.BOLD);
+        qv.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+        qv.setPadding(0, dp(h, 2), 0, dp(h, 4));
+        h.pollContainer.addView(qv);
+        java.util.List<String> opts = m.pollOptions;
+        if (opts != null) {
+            for (int i = 0; i < opts.size(); i++) {
+                String o = opts.get(i);
+                if (o == null) continue;
+                TextView ov = new TextView(ctx);
+                String prefix = (i == m.pollCorrectIndex) ? "✓ " : "• ";
+                ov.setText(prefix + o);
+                ov.setTextSize(13f);
+                if (i == m.pollCorrectIndex) ov.setTypeface(null, android.graphics.Typeface.BOLD);
+                ov.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+                ov.setPadding(dp(h, 4), dp(h, 1), 0, dp(h, 1));
+                h.pollContainer.addView(ov);
+            }
+        }
+    }
+
+    private void bindButtons(H h, Msg m) {
+        if (h.buttonsContainer == null) return;
+        java.util.List<String> labels = m.buttonLabels;
+        java.util.List<String> urls = m.buttonUrls;
+        if (labels == null || labels.isEmpty()) { h.buttonsContainer.setVisibility(View.GONE); return; }
+        h.buttonsContainer.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        for (int i = 0; i < labels.size(); i++) {
+            String label = labels.get(i);
+            if (label == null || label.isEmpty()) continue;
+            final String url = (urls != null && i < urls.size()) ? urls.get(i) : null;
+            TextView btn = new TextView(ctx);
+            btn.setText(label);
+            btn.setTextSize(13f);
+            btn.setTypeface(null, android.graphics.Typeface.BOLD);
+            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_on_primary));
+            btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
+            btn.setBackgroundResource(R.drawable.bg_chip_stroke);
+            btn.setOnClickListener(v -> {
+                if (url == null || url.isEmpty()) return;
+                try {
+                    Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    v.getContext().startActivity(i2);
+                } catch (Throwable ignored) {}
+            });
+            h.buttonsContainer.addView(btn);
         }
     }
 
@@ -1125,7 +1214,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction, signature;
         final View likeHeart;
-        final android.widget.LinearLayout linkPreview;
+        final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
@@ -1159,6 +1248,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             replyLine = v.findViewById(R.id.replyLine);
             likeHeart = v.findViewById(R.id.likeHeart);
             linkPreview = v.findViewById(R.id.linkPreview);
+            albumContainer = v.findViewById(R.id.albumContainer);
+            pollContainer = v.findViewById(R.id.pollContainer);
+            buttonsContainer = v.findViewById(R.id.buttonsContainer);
             linkTitle = v.findViewById(R.id.linkTitle);
             linkDesc = v.findViewById(R.id.linkDesc);
             linkDomain = v.findViewById(R.id.linkDomain);

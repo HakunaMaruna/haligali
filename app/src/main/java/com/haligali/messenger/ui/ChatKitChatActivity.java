@@ -297,6 +297,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         input = findViewById(R.id.input);
         sendBtn = findViewById(R.id.send);
+        // Stage 4: inline formatting panel in the composer.
+        View fmtBold = findViewById(R.id.fmtBold);
+        if (fmtBold != null) fmtBold.setOnClickListener(v -> insertFormatTag("<b>", "</b>"));
+        View fmtItalic = findViewById(R.id.fmtItalic);
+        if (fmtItalic != null) fmtItalic.setOnClickListener(v -> insertFormatTag("<i>", "</i>"));
+        View fmtCode = findViewById(R.id.fmtCode);
+        if (fmtCode != null) fmtCode.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
+        View fmtQuote = findViewById(R.id.fmtQuote);
+        if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
+        View fmtLink = findViewById(R.id.fmtLink);
+        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
@@ -384,6 +395,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
             });
         }, "send-text").start();
+    }
+
+    private void insertFormatTag(String open, String close) {
+        if (input == null) return;
+        int start = input.getSelectionStart();
+        int end = input.getSelectionEnd();
+        if (start < 0) { start = input.getText().length(); end = start; }
+        int a = Math.min(start, end);
+        int b = Math.max(start, end);
+        String sel = "";
+        try { sel = input.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+        String replacement = open + sel + close;
+        try { input.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+        int newPos = a + open.length() + sel.length();
+        try { input.setSelection(newPos); } catch (Throwable ignored) {}
     }
 
     private void updateSendIcon() {
