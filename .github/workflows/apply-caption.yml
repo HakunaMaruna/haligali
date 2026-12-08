@@ -1,0 +1,26 @@
+name: apply-caption
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        run: git apply --whitespace=nowarn patch.patch
+      - name: Commit and push
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git commit -m "fix: caption for gallery photos + related"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
+      - name: Cleanup
+        run: |
+          git rm -f patch.patch .github/workflows/apply-caption.yml
+          git commit -m "chore: remove apply-caption workflow" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
