@@ -1,7 +1,8 @@
 "on":
   workflow_dispatch:
 name: apply-ch3
-permissions: contents: write
+permissions:
+  contents: write
 jobs:
   apply:
     runs-on: ubuntu-latest
