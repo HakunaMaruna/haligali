@@ -287,6 +287,112 @@ def offline_count():
         except Exception: pass
     return total
 
+def ejabberd_int(args):
+    out = ej(args)
+    try: return int(lines(out)[-1])
+    except Exception: return 0
+
+def message_rows():
+    online = connected_users(); online_bare = {x.split("/")[0].lower() for x in online}; rows=[]
+    for u in registered_users():
+        bare = u.split("/")[0]; user, host = bare.split("@",1) if "@" in bare else (bare,DOMAIN)
+        mam = ejabberd_int(["get_mam_count", user, host]); offline = ejabberd_int(["get_offline_count", user, host])
+        rows.append({"jid": bare, "user": user, "host": host, "online": bare.lower() in online_bare,
+                     "mamCount": mam, "offline": offline, "total": mam + offline})
+    rows.sort(key=lambda r: r["total"], reverse=True)
+    return rows
+
+def messages_snapshot():
+    rows = message_rows(); mam_total = sum(r["mamCount"] for r in rows); offline_total = sum(r["offline"] for r in rows)
+    room_list = rooms(); room_mam = [r for r in room_list if r.get("mam")]
+    return {
+        "mamCount": mam_total, "mamTotal": mam_total,
+        "offline": offline_total, "offlineTotal": offline_total,
+        "total": mam_total + offline_total, "messages": mam_total + offline_total,
+        "users": len(rows), "accounts": rows, "userRows": rows,
+        "mamRooms": len(room_mam), "mamRoomsList": room_mam,
+        "contentsExposed": False,
+    }
+
+def registered_users_for_host(host):
+    users = lines(ej(["registered_users", host]))
+    return [x if "@" in x else x + "@" + host for x in users]
+
+def vhost_rows():
+    hosts = lines(ej(["registered_vhosts"])); rows=[]
+    for vhost in hosts:
+        registered = registered_users_for_host(vhost); connected = lines(ej(["connected_users_vhost", vhost]))
+        online_bare = {x.split("/")[0].lower() for x in connected}
+        rows.append({"vhost": vhost, "host": vhost, "registered": len(registered), "registeredUsers": len(registered),
+                     "online": len(online_bare), "onlineSessions": len(connected), "connected": len(connected),
+                     "jid": vhost})
+    return rows
+
+def modules_snapshot():
+    installed = lines(ej(["modules_installed"])); available = lines(ej(["modules_available"]))
+    return {"installed": installed, "available": available, "installedCount": len(installed), "availableCount": len(available)}
+
+def logs_snapshot():
+    level = (ej(["get_loglevel"]) or "").strip()
+    return {"loglevel": level, "level": level, "contentsExposed": False}
+
+def settings_snapshot():
+    vhosts = lines(ej(["registered_vhosts"])); online = connected_users(); registered = registered_users(); modules = modules_snapshot()
+    return {
+        "domain": DOMAIN, "mucService": MUC_SERVICE, "muc": MUC_SERVICE,
+        "loglevel": (ej(["get_loglevel"]) or "").strip(),
+        "vhosts": vhosts, "vhostCount": len(vhosts),
+        "registeredUsers": len(registered), "onlineSessions": len(online),
+        "modulesInstalled": modules["installedCount"], "modulesAvailable": modules["availableCount"],
+        "mamCount": mam_count(), "offline": offline_count(),
+        "secretsExposed": False, "configExposed": False,
+    }
+
+def sensitive_config_key(key):
+    k = str(key).lower()
+    sensitive = ("password","passwd","secret","token","credential","cert","private_key","keyfile","certfile","hash","oauth","jwt","pki","sql","ldap")
+    return any(part in k for part in sensitive)
+
+def sanitize_config(value, key=""):
+    if sensitive_config_key(key): return None
+    if isinstance(value, dict):
+        out={}
+        for k,v in value.items():
+            if sensitive_config_key(k): continue
+            cleaned=sanitize_config(v,k)
+            if cleaned is not None or v is None: out[k]=cleaned
+        return out
+    if isinstance(value, list): return [sanitize_config(x,key) for x in value]
+    return value
+
+def acl_snapshot():
+    import os
+    import tempfile
+    tmp_host_fd, tmp_host = tempfile.mkstemp(prefix="hg-admin-acl-", suffix=".yml"); os.close(tmp_host_fd)
+    try: os.unlink(tmp_host)
+    except FileNotFoundError: pass
+    tmp_container = "/tmp/hg-admin-acl-" + os.urandom(8).hex() + ".yml"
+    try:
+        out, err, code = ej_result(["dump_config", tmp_container])
+        if code != 0: raise RuntimeError("ejabberdctl_dump_config_failed")
+        out, err, code = run(["docker","cp",CONTAINER + ":" + tmp_container, tmp_host], timeout=8)
+        if code != 0: raise RuntimeError("docker_cp_dump_config_failed")
+        try:
+            import yaml
+            with open(tmp_host, encoding="utf-8") as f: config = yaml.safe_load(f.read()) or {}
+        except ImportError:
+            raise RuntimeError("yaml_not_available")
+        return {
+            "acl": sanitize_config(config.get("acl", []), "acl"),
+            "access_rules": sanitize_config(config.get("access_rules", {}), "access_rules"),
+            "api_permissions": sanitize_config(config.get("api_permissions", []), "api_permissions"),
+            "contentsExposed": False, "editable": False,
+        }
+    finally:
+        run(["docker","exec",CONTAINER,"rm","-f",tmp_container], timeout=5)
+        try: os.unlink(tmp_host)
+        except FileNotFoundError: pass
+
 def snapshot():
     online = connected_users(); registered = registered_users(); muc = rooms()
     cpu = cpu_percent(); m = mem(); d = disk(); l = loadavg(); up = uptime()
@@ -326,6 +432,14 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/users": self.send_json(user_rows())
             elif path == "/api/rooms": self.send_json(rooms())
             elif path == "/api/sessions": self.send_json(connected_sessions())
+            elif path == "/api/messages": self.send_json(messages_snapshot())
+            elif path == "/api/mam": self.send_json(messages_snapshot())
+            elif path == "/api/offline": self.send_json(messages_snapshot())
+            elif path == "/api/vhosts": self.send_json(vhost_rows())
+            elif path == "/api/modules": self.send_json(modules_snapshot())
+            elif path == "/api/logs": self.send_json(logs_snapshot())
+            elif path == "/api/settings": self.send_json(settings_snapshot())
+            elif path == "/api/acl": self.send_json(acl_snapshot())
             elif path == "/api/health": self.send_json({"ok": True})
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)
@@ -342,6 +456,14 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
         body = self.read_json(); 
         try:
+            if path == "/api/logs/rotate":
+                out, err, code = ej_result(["rotate_log"])
+                if code != 0: return self.send_json({"error":"rotate_log_failed"},502)
+                self.audit("logs.rotate", ""); return self.send_json({"ok":True})
+            if path == "/api/logs/reopen":
+                out, err, code = ej_result(["reopen_log"])
+                if code != 0: return self.send_json({"error":"reopen_log_failed"},502)
+                self.audit("logs.reopen", ""); return self.send_json({"ok":True})
             if path == "/api/sessions/kick_user":
                 try:
                     user, host, _ = session_target(body)

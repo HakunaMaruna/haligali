@@ -122,6 +122,93 @@
     }));
   }
 
+  async function fetchAdminJson(url){
+    const resp=await fetch(url); const data=await resp.json().catch(()=>({}));
+    if(!resp.ok || data.error) throw new Error(data.error || 'HTTP '+resp.status); return data;
+  }
+
+  function pageError(title,error){ $content.innerHTML=`<div class="pageHead"><div><h1>${esc(title)}</h1></div></div><div class="empty">Не удалось загрузить данные: ${esc(error?.message||error||'server unavailable')}</div>`; }
+  function card(title,kpi,sub){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div></div>`; }
+
+  async function renderMessages(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/messages'); } catch(e){ pageError('Сообщения / MAM',e); return; }
+    const accounts=d.accounts||d.userRows||[];
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Сообщения / MAM</h1><p>Архив и оффлайн-счётчики по аккаунтам. Тела сообщений не читаются и не выводятся.</p></div><button class="btn" id="refreshMessages">Обновить</button></div>
+      <div class="cards">${card('MAM',d.mamCount||d.mamTotal||0,'архивированные сообщения')}${card('Offline',d.offline||d.offlineTotal||0,'непрочитанные offline')}${card('Всего',d.total||d.messages||0,'MAM + offline')}${card('MUC MAM',d.mamRooms||0,'комнаты с MAM')}</div>
+      <div class="panel"><div class="panelHead"><h2>Аккаунты</h2>${pill(accounts.length+' registered','pillBlue')}</div><div class="tableWrap"><table><thead><tr><th>JID</th><th>Presence</th><th class="right">MAM</th><th class="right">Offline</th><th class="right">Всего</th></tr></thead><tbody>
+      ${accounts.length?accounts.map(u=>`<tr><td class="mono">${esc(u.jid)}</td><td>${u.online?pill('online','pillGreen'):pill('offline')}</td><td class="right mono">${esc(u.mamCount||0)}</td><td class="right mono">${esc(u.offline||0)}</td><td class="right mono">${esc(u.total||0)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">Нет аккаунтов</td></tr>'}
+      </tbody></table></div></div>
+      <div class="panel"><div class="panelHead"><h2>MUC-комнаты с MAM</h2></div><div class="tableWrap"><table><thead><tr><th>Канал</th><th>JID</th><th class="right">Occupants</th></tr></thead><tbody>
+      ${(d.mamRoomsList||[]).length?(d.mamRoomsList||[]).map(r=>`<tr><td>${esc(r.title||r.name)}</td><td class="mono muted">${esc(r.jid)}</td><td class="right">${esc(r.occupants??'—')}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">Нет комнат с MAM</td></tr>'}
+      </tbody></table></div></div>`;
+    document.getElementById('refreshMessages')?.addEventListener('click',renderMessages);
+  }
+
+  async function renderMAM(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/mam'); } catch(e){ pageError('MAM',e); return; }
+    const accounts=d.accounts||[];
+    $content.innerHTML=`<div class="pageHead"><div><h1>MAM</h1><p>XEP-0313 ` + '`mam`' + `: ` + '`get_mam_count`' + `, per-user + MUC. Сообщения/XML не выводятся.</p></div></div><div class="panel"><div class="tableWrap"><table><thead><tr><th>JID</th><th class="right">MAM count</th></tr></thead><tbody>${accounts.map(u=>`<tr><td class="mono">${esc(u.jid)}</td><td class="right mono">${esc(u.mamCount||0)}</td></tr>`).join('')||'<tr><td colspan="2" class="empty">Нет данных</td></tr>'}</tbody></table></div></div>`;
+  }
+
+  async function renderOffline(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/offline'); } catch(e){ pageError('Оффлайн-очередь',e); return; }
+    const accounts=d.accounts||[]; const rows=accounts.filter(u=>(u.offline||0)>0);
+    $content.innerHTML=`<div class="pageHead"><div><h1>Оффлайн-очередь</h1><p>` + '`get_offline_count`' + `: количество непрочитанных offline, без payload сообщений.</p></div></div><div class="cards">${card('Offline total',d.offlineTotal||0,'unread')}</div><div class="panel"><div class="tableWrap"><table><thead><tr><th>JID</th><th class="right">Offline</th></tr></thead><tbody>${rows.length?rows.map(u=>`<tr><td class="mono">${esc(u.jid)}</td><td class="right mono">${esc(u.offline||0)}</td></tr>`).join(''):'<tr><td colspan="2" class="empty">Нет offline-сообщений</td></tr>'}</tbody></table></div></div>`;
+  }
+
+  async function renderReactions(){
+    if(!$content) return;
+    $content.innerHTML=`<div class="pageHead"><div><h1>Реакции</h1><p>XEP-0444 reactions.</p></div></div><div class="panel"><div class="empty">Не реализовано: нет подтверждённой ` + '`ejabberdctl`' + `-команды для чтения реакций. Не читаю MAM/XML и не показываю содержимое сообщений.</div></div>`;
+  }
+
+  async function renderVhosts(){
+    if(!$content) return; let rows=[];
+    try { rows=await fetchAdminJson('/api/vhosts'); } catch(e){ pageError('Домены',e); return; }
+    if(!Array.isArray(rows)) rows=[]; const registered=rows.reduce((a,r)=>a+(r.registered||0),0); const online=rows.reduce((a,r)=>a+(r.online||0),0);
+    $content.innerHTML=`<div class="pageHead"><div><h1>Домены / Vhosts</h1><p>` + '`registered_vhosts`' + `, ` + '`registered_users`' + `, ` + '`connected_users_vhost`' + `.</p></div></div><div class="cards">${card('Vhosts',rows.length,'registered')}${card('Registered',registered,'users')}${card('Online',online,'sessions')}</div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Vhost</th><th class="right">Registered</th><th class="right">Online</th><th class="right">Sessions</th></tr></thead><tbody>${rows.length?rows.map(v=>`<tr><td class="mono">${esc(v.vhost||v.host)}</td><td class="right">${esc(v.registered||0)}</td><td class="right">${esc(v.online||0)}</td><td class="right">${esc(v.onlineSessions||v.connected||0)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">Нет vhosts</td></tr>'}</tbody></table></div></div>`;
+  }
+
+  async function renderModules(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/modules'); } catch(e){ pageError('Модули',e); return; }
+    const installed=d.installed||[]; const available=d.available||[];
+    $content.innerHTML=`<div class="pageHead"><div><h1>Модули</h1><p>` + '`modules_installed`' + ` + ` + '`modules_available`' + `. Read-only; не устанавливаем contributed modules.</p></div></div><div class="cards">${card('Installed',installed.length,'contributed installed')}${card('Available',available.length,'contributed available')}</div><div class="grid2"><div class="panel"><div class="panelHead"><h2>Installed</h2></div><div class="tableWrap"><table><tbody>${installed.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет contributed modules</td></tr>'}</tbody></table></div></div><div class="panel"><div class="panelHead"><h2>Available</h2></div><div class="tableWrap"><table><tbody>${available.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет available modules</td></tr>'}</tbody></table></div></div></div>`;
+  }
+
+  async function renderLogs(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/logs'); } catch(e){ pageError('Логи',e); return; }
+    $content.innerHTML=`<div class="pageHead"><div><h1>Логи</h1><p>Только ` + '`get_loglevel`' + `; содержимое логов не выдаётся, сообщения не показываются.</p></div><div class="rowActions"><button class="btn" id="refreshLogs">Обновить</button><button class="btn" id="rotateLogs">Rotate</button><button class="btn" id="reopenLogs">Reopen</button></div></div><div class="cards">${card('Log level',d.loglevel||d.level||'—','current')}</div><div class="panel"><p class="muted">` + '`rotate_log`' + ` + ` + '`reopen_log`' + `; ` + '`set_loglevel`' + ` в панель не вынесен.</p></div>`;
+    document.getElementById('refreshLogs')?.addEventListener('click',renderLogs);
+    async function logAction(action,label){
+      if(!confirm(label)) return;
+      try { const resp=await fetch('/api/logs/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); const result=await resp.json().catch(()=>({})); if(!resp.ok||!result.ok) throw new Error(result.error||resp.status); renderLogs(); } catch(e){ alert('Не удалось выполнить '+action+': '+(e?.message||e)); }
+    }
+    document.getElementById('rotateLogs')?.addEventListener('click',()=>logAction('rotate','Ротация логов?'));
+    document.getElementById('reopenLogs')?.addEventListener('click',()=>logAction('reopen','Переоткрыть логи?'));
+  }
+
+  async function renderSettings(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/settings'); } catch(e){ pageError('Настройки',e); return; }
+    const entries=Object.entries(d).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
+    $content.innerHTML=`<div class="pageHead"><div><h1>Настройки</h1><p>Безопасный read-only runtime summary. ` + '`dump_config`' + ` не выдаётся, секреты не показываются, конфиг не меняется.</p></div></div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('')}</tbody></table></div></div>`;
+  }
+
+  function jsonPanel(title,value){
+    return `<div class="panel"><div class="panelHead"><h2>${esc(title)}</h2></div><pre style="white-space:pre-wrap; overflow:auto; max-height:420px">${esc(JSON.stringify(value ?? [],null,2))}</pre></div>`;
+  }
+
+  async function renderAcl(){
+    if(!$content) return; let d={};
+    try { d=await fetchAdminJson('/api/acl'); } catch(e){ pageError('ACL / права',e); return; }
+    $content.innerHTML=`<div class="pageHead"><div><h1>ACL / права</h1><p>Read-only ` + '`acl`' + `, ` + '`access_rules`' + `, ` + '`api_permissions`' + `. Секреты вычищаются; ` + '`api_permissions`' + `/` + '`acl`' + ` не изменяются.</p></div></div>${jsonPanel('acl',d.acl)}${jsonPanel('access_rules',d.access_rules)}${jsonPanel('api_permissions',d.api_permissions)}`;
+  }
+
   async function renderSessions(){
     if(!$content) return;
     let sessions=[]; let loadError='';
@@ -198,6 +285,15 @@
     else if(currentPage==='users') renderUsers();
     else if(currentPage==='rooms' || currentPage==='channels' || currentPage==='groups') renderRooms();
     else if(currentPage==='sessions') renderSessions();
+    else if(currentPage==='messages') renderMessages();
+    else if(currentPage==='mam') renderMAM();
+    else if(currentPage==='reactions') renderReactions();
+    else if(currentPage==='offline') renderOffline();
+    else if(currentPage==='vhosts') renderVhosts();
+    else if(currentPage==='acl') renderAcl();
+    else if(currentPage==='modules') renderModules();
+    else if(currentPage==='logs') renderLogs();
+    else if(currentPage==='settings') renderSettings();
   }
 
   document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{
