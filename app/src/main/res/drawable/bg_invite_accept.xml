@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same pill treatment as the message "Скачать" chip, in the brand colour. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/hg_primary"/>
+    <corners android:radius="10dp"/>
+</shape>

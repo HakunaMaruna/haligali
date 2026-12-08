@@ -74,6 +74,14 @@ public class SettingsActivity extends AppCompatActivity {
             petRow.setOnClickListener(v -> startActivity(new Intent(this, PetSettingsActivity.class)));
         }
 
+        TextView appVersion = findViewById(R.id.appVersion);
+        if (appVersion != null) {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                appVersion.setText("Версия " + pi.versionName + " (сборка " + pi.versionCode + ")");
+            } catch (Throwable ignored) {}
+        }
+
         logsInfo = findViewById(R.id.logsInfo);
         findViewById(R.id.logsRow).setOnClickListener(v -> showLogsDialog());
 

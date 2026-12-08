@@ -8,9 +8,16 @@ import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Contacts the user added (or accepted) as friends. Local, no schema bump. */
+/**
+ * Contacts the user added (or accepted) as friends, plus the friend requests
+ * that are still waiting for an answer. Local, no schema bump.
+ */
 public final class FriendsStore {
     private static final String PREFS = "friends";
+    private static final String KEY_FRIENDS = "list";
+    private static final String KEY_INCOMING = "incoming";
+    private static final String KEY_OUTGOING = "outgoing";
+
     private FriendsStore() {}
 
     private static SharedPreferences sp(Context ctx) {
@@ -18,9 +25,65 @@ public final class FriendsStore {
     }
 
     public static List<String> list(Context ctx) {
+        return read(ctx, KEY_FRIENDS);
+    }
+
+    /** Friend requests other people sent to this account. */
+    public static List<String> incoming(Context ctx) {
+        return read(ctx, KEY_INCOMING);
+    }
+
+    /** Requests this account sent that have not been answered yet. */
+    public static List<String> outgoing(Context ctx) {
+        return read(ctx, KEY_OUTGOING);
+    }
+
+    public static boolean isFriend(Context ctx, String jid) {
+        return contains(ctx, KEY_FRIENDS, jid);
+    }
+
+    public static boolean hasIncoming(Context ctx, String jid) {
+        return contains(ctx, KEY_INCOMING, jid);
+    }
+
+    public static boolean hasOutgoing(Context ctx, String jid) {
+        return contains(ctx, KEY_OUTGOING, jid);
+    }
+
+    public static void add(Context ctx, String jid) {
+        addTo(ctx, KEY_FRIENDS, jid);
+    }
+
+    public static void addIncoming(Context ctx, String jid) {
+        addTo(ctx, KEY_INCOMING, jid);
+    }
+
+    public static void addOutgoing(Context ctx, String jid) {
+        addTo(ctx, KEY_OUTGOING, jid);
+    }
+
+    public static void removeIncoming(Context ctx, String jid) {
+        removeFrom(ctx, KEY_INCOMING, jid);
+    }
+
+    public static void removeOutgoing(Context ctx, String jid) {
+        removeFrom(ctx, KEY_OUTGOING, jid);
+    }
+
+    public static void removeFriend(Context ctx, String jid) {
+        removeFrom(ctx, KEY_FRIENDS, jid);
+    }
+
+    private static boolean contains(Context ctx, String key, String jid) {
+        if (jid == null) return false;
+        for (String s : read(ctx, key)) if (s.equalsIgnoreCase(jid)) return true;
+        return false;
+    }
+
+    private static List<String> read(Context ctx, String key) {
         ArrayList<String> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(sp(ctx).getString("list", "[]"));
+            JSONArray a = new JSONArray(sp(ctx).getString(key, "[]"));
             for (int i = 0; i < a.length(); i++) {
                 String s = a.optString(i, null);
                 if (s != null && !s.isEmpty() && !out.contains(s)) out.add(s);
@@ -29,20 +92,27 @@ public final class FriendsStore {
         return out;
     }
 
-    public static boolean isFriend(Context ctx, String jid) {
-        if (jid == null) return false;
-        for (String s : list(ctx)) if (s.equalsIgnoreCase(jid)) return true;
-        return false;
+    private static void addTo(Context ctx, String key, String jid) {
+        if (jid == null || jid.isEmpty()) return;
+        List<String> cur = read(ctx, key);
+        for (String s : cur) if (s.equalsIgnoreCase(jid)) return;
+        cur.add(jid);
+        write(ctx, key, cur);
     }
 
-    public static void add(Context ctx, String jid) {
-        if (jid == null || jid.isEmpty()) return;
-        List<String> cur = list(ctx);
-        if (!isFriend(ctx, jid)) {
-            cur.add(jid);
-            JSONArray a = new JSONArray();
-            for (String s : cur) a.put(s);
-            sp(ctx).edit().putString("list", a.toString()).apply();
+    private static void removeFrom(Context ctx, String key, String jid) {
+        if (jid == null) return;
+        List<String> cur = read(ctx, key);
+        boolean changed = false;
+        for (int i = cur.size() - 1; i >= 0; i--) {
+            if (cur.get(i).equalsIgnoreCase(jid)) { cur.remove(i); changed = true; }
         }
+        if (changed) write(ctx, key, cur);
+    }
+
+    private static void write(Context ctx, String key, List<String> values) {
+        JSONArray a = new JSONArray();
+        for (String s : values) a.put(s);
+        sp(ctx).edit().putString(key, a.toString()).apply();
     }
 }

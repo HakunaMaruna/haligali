@@ -1,0 +1,26 @@
+name: cp-update
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Append section
+        run: |
+          python3 - <<'PYEOF2'
+          import base64
+          b64 = "CiMjINCe0LHQvdC+0LLQu9C10L3QuNC1IDIwMjYtMTItMDgg4oCUINC+0L/QuNGB0LDQvdC40LUgKGNhcHRpb24pINC/0L7QtCDRhNC+0YLQviDQuNC3INCz0LDQu9C10YDQtdC4CgotINCY0LfQvNC10L3QtdC90LjQtTog0LIgYENoYXRLaXRDaGF0QWN0aXZpdHkucGlja0ltYWdlc2Ag0L/RgNC4INCy0YvQsdC+0YDQtSDRgNC+0LLQvdC+INC+0LTQvdC+0LPQviDRhNC+0YLQviDQuNC3INCz0LDQu9C10YDQtdC4INCy0YvQt9GL0LLQsNC10YLRgdGPIGBvbk1lZGlhUGlja2VkKHNpbmdsZSwgS0lORF9JTUFHRSlgIOKAlCDRgtC+0YIg0LbQtSDQv9GD0YLRjCwg0YfRgtC+INC4INC00LvRjyDRhNC+0YLQviDRgSDQutCw0LzQtdGA0YsgKHBvcHVwINGB0LbQsNGC0LjRjy/RhNCw0LnQu9CwICsg0LTQuNCw0LvQvtCzINC+0L/QuNGB0LDQvdC40Y8pLiDQnNC90L7QttC10YHRgtCy0LXQvdC90YvQuSDQstGL0LHQvtGAINC+0YLQv9GA0LDQstC70Y/QtdGC0YHRjyDQsdC10Lcg0L7Qv9C40YHQsNC90LjRjyDQutCw0Log0YDQsNC90YzRiNC1LgotINCU0L7Qv9C+0LvQvdC40YLQtdC70YzQvdC+INC40YHQv9GA0LDQstC70LXQvdCwINC/0L7QstGA0LXQttC00ZHQvdC90LDRjyDRgdGC0YDQvtC60LAgYGZtdExpbmtgICjQu9C40YjQvdC40LUg0LHRjdC60YHQu9GN0YjQuCkg4oCUIGAiPGEgaHJlZj0nJz4iYC4KLSDQo9C00LDQu9C10L3RiyBsZWZ0b3ZlciBhcHBseS0qLnltbCDQuCBwYXRjaC5wYXRjaCDRgSBtYWluLgotINCh0LHQvtGA0LrQsCBBUEsg0YPRgdC/0LXRiNC90LA6IEdpdEh1YiBBY3Rpb25zIHJ1biA0NzIgKHN0YXR1cyBzdWNjZXNzKS4KLSDQn9GA0Y/QvNGL0LUg0YHRgdGL0LvQutC4IEFQSyAocnVuIDQ3Mik6CiAgLSBBbGljZTogaHR0cHM6Ly9naXRodWIuY29tL0hha3VuYU1hcnVuYS9oYWxpZ2FsaS9yZWxlYXNlcy9kb3dubG9hZC9hcGstbGF0ZXN0L2FwcC1hbGljZS00NzIuYXBrCiAgLSBCb2I6IGh0dHBzOi8vZ2l0aHViLmNvbS9IYWt1bmFNYXJ1bmEvaGFsaWdhbGkvcmVsZWFzZXMvZG93bmxvYWQvYXBrLWxhdGVzdC9hcHAtYm9iLTQ3Mi5hcGsK"
+          section = base64.b64decode(b64).decode("utf-8")
+          p = "CHANNELS_PROGRESS.md"
+          with open(p, "a", encoding="utf-8") as f:
+              f.write(section)
+          PYEOF2
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANNELS_PROGRESS.md
+          git commit -m "Restore CHANNELS_PROGRESS.md and add caption section"
+          git push

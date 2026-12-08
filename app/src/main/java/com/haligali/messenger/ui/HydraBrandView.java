@@ -1,0 +1,216 @@
+package com.haligali.messenger.ui;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.SweepGradient;
+import android.util.AttributeSet;
+import android.view.View;
+import android.view.animation.LinearInterpolator;
+
+import androidx.core.content.ContextCompat;
+
+import com.haligali.messenger.R;
+
+/**
+ * Hydra brand banner with a slow neon light running around the emblem.
+ *
+ * <p>The supplied brand artwork is a wide sheet with the chat-bubble emblem on
+ * top, the {@code hydra} wordmark in the middle and the tagline at the bottom.
+ * We crop only the empty side margins (the artwork itself stays untouched) and
+ * turn the result into a compact, nearly square hero card.
+ *
+ * <p>The animated rim follows the circular contour of the emblem, using the
+ * same cyan/violet/teal palette as {@link NeonBorderDrawable} (the island
+ * popups). It replaces the old falling-icon {@link EmitterView} on the welcome
+ * screen. One custom view + one {@link ValueAnimator}; no GIFs or frame lists.
+ */
+public class HydraBrandView extends View {
+
+    /** Full 1568x882 artwork; the banner keeps its original composition. */
+    private static final Rect SRC = new Rect(0, 0, 1568, 882);
+    private static final float SRC_W = SRC.width();
+    private static final float SRC_H = SRC.height();
+    private static final float ASPECT = SRC_H / SRC_W;
+
+    /** Emblem geometry measured from the source artwork. */
+    private static final float EMBLEM_CX = 783.5f / SRC_W;
+    private static final float EMBLEM_CY = 316.5f / SRC_H;
+    private static final float EMBLEM_R = 159f / SRC_H;
+
+    private static final long ROTATION_MS = 4200L;
+
+    private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint cardLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix sweepMatrix = new Matrix();
+    private final RectF cardRect = new RectF();
+    private final Path cardPath = new Path();
+    private final int[] ringColors;
+    private final float[] ringPositions;
+    private final float cardRadius;
+
+    private Bitmap brand;
+    private SweepGradient shader;
+    private ValueAnimator animator;
+    private float phase;
+    private float emblemCx;
+    private float emblemCy;
+    private float emblemR;
+
+    public HydraBrandView(Context context) { this(context, null); }
+
+    public HydraBrandView(Context context, AttributeSet attrs) {
+        super(context, attrs);
+        setWillNotDraw(false);
+        float d = getResources().getDisplayMetrics().density;
+        cardRadius = 24f * d;
+
+        cardPaint.setStyle(Paint.Style.FILL);
+        cardPaint.setColor(ContextCompat.getColor(context, R.color.hydra_navy));
+
+        cardLinePaint.setStyle(Paint.Style.STROKE);
+        cardLinePaint.setStrokeWidth(Math.max(1f, d));
+        cardLinePaint.setColor(0x26FFFFFF);
+
+        int neonA = ContextCompat.getColor(context, R.color.hg_neon_a);
+        int neonB = ContextCompat.getColor(context, R.color.hg_neon_b);
+        int teal = ContextCompat.getColor(context, R.color.hg_accent);
+        int green = ContextCompat.getColor(context, R.color.hg_success);
+        int blue = ContextCompat.getColor(context, R.color.hg_primary);
+        int transparent = Color.TRANSPARENT;
+
+        ringColors = new int[]{transparent, neonA, teal, green, neonB, blue, transparent};
+        ringPositions = new float[]{0f, 0.02f, 0.18f, 0.34f, 0.50f, 0.66f, 0.84f};
+
+        ringPaint.setStyle(Paint.Style.STROKE);
+        ringPaint.setStrokeCap(Paint.Cap.ROUND);
+        glowPaint.setStyle(Paint.Style.STROKE);
+        glowPaint.setStrokeCap(Paint.Cap.ROUND);
+        glowPaint.setAlpha(80);
+
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inScaled = false;
+            brand = BitmapFactory.decodeResource(getResources(), R.drawable.hydra_brand, options);
+        } catch (Throwable ignored) {
+            brand = null;
+        }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            width = Math.round(320f * getResources().getDisplayMetrics().density);
+        }
+        int height = Math.round(width * ASPECT);
+        setMeasuredDimension(width, height);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        cardRect.set(0f, 0f, w, h);
+        cardPath.reset();
+        cardPath.addRoundRect(cardRect, cardRadius, cardRadius, Path.Direction.CW);
+
+        emblemCx = w * EMBLEM_CX;
+        emblemCy = h * EMBLEM_CY;
+        emblemR = h * EMBLEM_R;
+
+        shader = new SweepGradient(emblemCx, emblemCy, ringColors, ringPositions);
+        ringPaint.setShader(shader);
+        glowPaint.setShader(shader);
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (cardRect.isEmpty()) return;
+
+        canvas.save();
+        canvas.clipPath(cardPath);
+        canvas.drawRect(cardRect, cardPaint);
+        if (brand != null && !brand.isRecycled()) {
+            canvas.drawBitmap(brand, SRC, cardRect, imagePaint);
+        }
+        canvas.restore();
+
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardLinePaint);
+
+        if (shader != null) {
+            sweepMatrix.setRotate(phase, emblemCx, emblemCy);
+            shader.setLocalMatrix(sweepMatrix);
+
+            float gap = Math.max(dp(2f), emblemR * 0.10f);
+            float ringRadius = emblemR + gap;
+            float stroke = Math.max(dp(1.6f), emblemR * 0.055f);
+
+            glowPaint.setStrokeWidth(stroke * 3.4f);
+            ringPaint.setStrokeWidth(stroke);
+            canvas.drawCircle(emblemCx, emblemCy, ringRadius, glowPaint);
+            canvas.drawCircle(emblemCx, emblemCy, ringRadius, ringPaint);
+        }
+    }
+
+    private float dp(float value) {
+        return value * getResources().getDisplayMetrics().density;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        startRotation();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        stopRotation();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE && isAttachedToWindow()) startRotation();
+        else stopRotation();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE && isAttachedToWindow()) startRotation();
+        else stopRotation();
+    }
+
+    private void startRotation() {
+        if (isInEditMode() || animator != null) return;
+        animator = ValueAnimator.ofFloat(0f, 360f);
+        animator.setDuration(ROTATION_MS);
+        animator.setRepeatCount(ValueAnimator.INFINITE);
+        animator.setInterpolator(new LinearInterpolator());
+        animator.addUpdateListener(a -> {
+            phase = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        animator.start();
+    }
+
+    private void stopRotation() {
+        if (animator != null) {
+            animator.cancel();
+            animator = null;
+        }
+    }
+}

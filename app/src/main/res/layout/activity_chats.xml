@@ -33,6 +33,13 @@
         android:textColorHint="@color/text_secondary"
         android:singleLine="true" android:imeOptions="actionSearch"/>
 
+    <!-- Pending friend requests and channel invitations, filled at runtime. -->
+    <LinearLayout android:id="@+id/invitesHost" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:paddingStart="@dimen/hg_space_3" android:paddingEnd="@dimen/hg_space_3"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone"/>
+
     <LinearLayout android:id="@+id/folderStripRow" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:orientation="horizontal"
         android:gravity="center_vertical" android:paddingStart="@dimen/hg_space_3"

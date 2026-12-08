@@ -1,0 +1,30 @@
+name: diag
+permissions:
+  contents: write
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Diagnose
+        run: |
+          curl -sSL "https://raw.githubusercontent.com/HakaraMar/haligali/67b02e5f/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java" -o /tmp/test.java
+          echo "downloaded size: $(wc -c < /tmp/test.java)"
+          ls -la app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          cp /tmp/test.java app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          python3 -c "
+          p = 'app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java'
+          lines = open(p).read().split(chr(10))
+          for i, ln in enumerate(lines):
+              if 'fmtLink' in ln and 'insertFormatTag(target' in n:
+                  print('found line', i+1)
+                  lines[i] = '    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, \"<a href=''>\", \"</a>\"));'
+          open(p,'w').write(chr(10).join(lines))
+          print('done')
+          "
+          grep -n 'fmtLink.*insertFormatTag(target' app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java

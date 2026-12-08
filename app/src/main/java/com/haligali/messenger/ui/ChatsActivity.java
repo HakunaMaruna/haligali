@@ -44,6 +44,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private static final String FOLDER_ARCHIVED = "__archived__";
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
+    /** Signature of the pending-invites strip. */
+    private String renderedInvites = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,9 +109,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
-        // demo shop contact always available
-        String shopJid = ShopSampleData.DEMO_SHOP_JID;
-        ChatStore.ensureThread(shopJid, ShopSampleData.DEMO_SHOP_NAME, com.haligali.messenger.model.ChatType.SHOP);
+        // Market chat is disabled: purge any leftover thread (exact jid or title).
+        try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}
     }
 
     private void openDemoShop() {
@@ -211,7 +212,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         folders.add(getString(R.string.folder_new));
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, dp(240),
+                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -282,7 +283,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void confirmDeleteChat(View anchor, Conversation c) {
         View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -327,7 +328,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, dp(240),
+                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -675,6 +676,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private void refresh() {
         renderFolderStrip();
+        renderInvites();
         List<Conversation> convs = ChatStore.conversations();
         BottomIsland.updateBadges(this);
         java.util.ArrayList<Conversation> filtered = new java.util.ArrayList<>();
@@ -735,12 +737,110 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
+    // ---- pending friend requests / channel invitations ----
+
+    /**
+     * Invitations sit above the chats: a friend request or a channel invitation
+     * shows up here with Accept and a red Decline link.
+     */
+    private void renderInvites() {
+        android.widget.LinearLayout host = findViewById(R.id.invitesHost);
+        if (host == null) return;
+        java.util.List<com.haligali.messenger.util.ChannelInviteStore.Invite> invites =
+                com.haligali.messenger.util.ChannelInviteStore.list(this);
+        java.util.List<String> requests = com.haligali.messenger.util.FriendsStore.incoming(this);
+        StringBuilder sig = new StringBuilder();
+        for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites) sig.append(inv.room).append('|');
+        sig.append('#');
+        for (String jid : requests) sig.append(jid).append('|');
+        String signature = sig.toString();
+        boolean empty = invites.isEmpty() && requests.isEmpty();
+        if (signature.equals(renderedInvites)) {
+            host.setVisibility(empty ? View.GONE : View.VISIBLE);
+            return;
+        }
+        renderedInvites = signature;
+        host.removeAllViews();
+        for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites) {
+            host.addView(channelInviteCard(inv));
+        }
+        for (String jid : requests) host.addView(friendRequestCard(jid));
+        host.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    private View channelInviteCard(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
+        View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
+        String channelName = inv.name != null && !inv.name.isEmpty()
+                ? inv.name : XmppManager.displayName(inv.room);
+        ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_channel_title);
+        ((TextView) card.findViewById(R.id.invSubtitle))
+                .setText(getString(R.string.invite_channel_subtitle, channelName));
+        ((TextView) card.findViewById(R.id.invAvatar))
+                .setText(channelName.isEmpty() ? "?"
+                        : channelName.substring(0, 1).toUpperCase(Locale.getDefault()));
+        card.findViewById(R.id.invAccept).setOnClickListener(v -> acceptChannelInvite(inv));
+        card.findViewById(R.id.invDecline).setOnClickListener(v -> {
+            XmppManager.get(this).declineChannelInvite(inv.room);
+            Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+        return card;
+    }
+
+    private void acceptChannelInvite(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
+        new Thread(() -> {
+            boolean joined = false;
+            try {
+                joined = XmppManager.get(this).acceptChannelInvite(inv.room);
+            } catch (Throwable t) {
+                android.util.Log.e("HG", "acceptChannelInvite", t);
+            }
+            final boolean ok = joined;
+            ui.post(() -> {
+                if (!ok) {
+                    Toast.makeText(this, R.string.invite_accept_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                SuccessCheckView.show(this);
+                Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
+                refresh();
+            });
+        }, "accept-channel-invite").start();
+    }
+
+    private View friendRequestCard(final String jid) {
+        View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
+        String name = XmppManager.displayName(jid);
+        ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_friend_title);
+        ((TextView) card.findViewById(R.id.invSubtitle))
+                .setText(getString(R.string.invite_friend_subtitle, name));
+        ((TextView) card.findViewById(R.id.invAvatar))
+                .setText(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.getDefault()));
+        card.findViewById(R.id.invAccept).setOnClickListener(v -> {
+            boolean ok = XmppManager.get(this).acceptFriend(jid);
+            if (ok) {
+                SuccessCheckView.show(this);
+                Toast.makeText(this, R.string.friend_accepted, Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, R.string.invite_accept_failed, Toast.LENGTH_SHORT).show();
+            }
+            refresh();
+        });
+        card.findViewById(R.id.invDecline).setOnClickListener(v -> {
+            XmppManager.get(this).declineFriend(jid);
+            Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+        return card;
+    }
+
     // ---- XmppListener ----
     @Override public void onConnected(String ownBareJid) { ui.post(() -> { if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(ownBareJid))); }); }
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
     @Override public void onError(String message) { ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show()); }
+    @Override public void onSocialChanged() { ui.post(this::refresh); }
 
     private String formatListTime(long ts) {
         if (ts <= 0) return "";
@@ -855,17 +955,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
             if (tag == null) return;
             com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
-            if (t == com.haligali.messenger.model.ChatType.DIRECT) {
-                tag.setVisibility(View.GONE);
-                return;
-            }
             String label;
             int bg;
             switch (t) {
                 case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
                 case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
                 case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
-                default:      tag.setVisibility(View.GONE); return;
+                case DIRECT:
+                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
             }
             tag.setText(label);
             tag.setTextColor(getResources().getColor(R.color.white, null));

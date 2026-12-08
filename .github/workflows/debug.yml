@@ -1,0 +1,34 @@
+name: debug
+permissions:
+  contents: write
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and debug
+        run: |
+          curl -sSL -o app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java "https://raw.githubusercontent.com/HakunaMaruna/haligali/67b02e5f/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
+          echo "=== line 469 ==="
+          sed -n '469p' app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java | cat -A
+          echo "=== python test ==="
+          python3 -c "
+          p = 'app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java'
+          lines = open(p).read().split(chr(10))
+          for i, ln in enumerate(lines):
+              if 'fmtLink' in ln:
+                  print('found fmtLink at line', i+1)
+                  print('contains insertFormatTag(target):', 'insertFormatTag(target' in ln)
+                  lines[i] = '    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, \"<a href=\'\'>\", \"</a>\"));'
+                  print('new line:', repr(lines[i]))
+          open(p, 'w').write(chr(10).join(lines))
+          "
+          echo "=== after ==="
+          sed -n '469p' app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java | cat -A
+          echo "=== git diff stat ==="
+          git diff --stat

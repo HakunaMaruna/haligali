@@ -128,6 +128,16 @@ public final class ChatStore {
     /** @return true if the message was new, false if it was already stored (duplicate). */
     public static synchronized boolean addMessage(Msg m) {
         init(appCtx);
+        if (isDeleted(m)) {
+            com.haligali.messenger.util.DiagLog.i("STORE", "skip deleted msg id=" + (m == null ? null : m.id));
+            return false;
+        }
+        if (m == null) return false;
+        if (m.peer != null && appCtx != null
+                && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+            com.haligali.messenger.util.DiagLog.i("STORE", "skip pre-clear msg id=" + m.id + " peer=" + m.peer);
+            return false;
+        }
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
         if (m.id != null) {
@@ -162,8 +172,8 @@ public final class ChatStore {
             // Media duplicates are caught by stanza id above or by the URL below.
             boolean mediaMessage = m.hasMedia() || e.hasMedia();
             // MAM archive stamp and live receive stamp can differ (clock skew / delayed sync).
-            // Same text+direction from MAM/live is almost certainly the same message.
-            if (!mediaMessage && sameText && !differentReply && dt < 24 * 60 * 60 * 1000L) {
+            // Keep the window tight so real repeated messages ("ok", "да", etc.) are not dropped.
+            if (!mediaMessage && sameText && !differentReply && dt < 5 * 60 * 1000L) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                         + " outgoing=" + m.outgoing + " dt=" + dt);
                 // Keep the richer/non-archived copy's metadata.
@@ -495,6 +505,8 @@ public final class ChatStore {
 
     public static synchronized void ensureThread(String peer, String title) {
         init(appCtx);
+        // "HaliGali Market" chat is disabled: never recreate its thread.
+        if (isMarketPeer(peer)) return;
         // Never create a "chat with myself" — it happens when normalizeJid() resolves
         // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
         // Self-chat guard must not swallow MUC channels: a channel room JID
@@ -565,6 +577,7 @@ public final class ChatStore {
     }
 
     public static synchronized void deleteMessageLocal(String peer, String msgId) {
+        markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);
         if (list == null) return;
         for (int i=0;i<list.size();i++) {
@@ -574,6 +587,7 @@ public final class ChatStore {
     }
 
     public static synchronized void deleteMessageForAll(String peer, String msgId) {
+        markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);
         if (list == null) return;
         for (Msg m : list) {
@@ -596,6 +610,113 @@ public final class ChatStore {
             android.content.SharedPreferences sp = appCtx.getSharedPreferences("tombstones", android.content.Context.MODE_PRIVATE);
             sp.edit().putLong(msgId, System.currentTimeMillis()).apply();
         } catch (Throwable ignored) {}
+    }
+
+    // ---- Persistent blocklist of deleted messages (prevents MAM/live re-import) ----
+    private static final String DELETED_PREF = "deleted_msgs";
+    private static android.content.SharedPreferences deletedSp() {
+        return appCtx.getSharedPreferences(DELETED_PREF, android.content.Context.MODE_PRIVATE);
+    }
+
+    private static String deletedContentKey(Msg m) {
+        if (m == null) return "";
+        String text = m.text == null ? "" : m.text;
+        String kind = m.mediaKind == null ? "" : m.mediaKind;
+        String media = m.mediaUrl != null ? m.mediaUrl : (m.mediaLocalPath != null ? m.mediaLocalPath : "");
+        return (m.peer == null ? "" : m.peer) + "|" + m.outgoing + "|" + kind + "|" + media + "|" + text;
+    }
+
+    /** Record a message as deleted so MAM/live delivery cannot re-add it. */
+    public static synchronized void markDeleted(String peer, String msgId) {
+        if (appCtx == null) return;
+        Msg target = null;
+        List<Msg> list = threads.get(peer);
+        if (list != null && msgId != null) {
+            for (Msg m : list) if (msgId.equals(m.id)) { target = m; break; }
+        }
+        try {
+            android.content.SharedPreferences sp = deletedSp();
+            if (msgId != null && !msgId.isEmpty()) {
+                java.util.Set<String> ids = new java.util.HashSet<>(sp.getStringSet("ids", new java.util.HashSet<>()));
+                ids.add(msgId);
+                sp.edit().putStringSet("ids", ids).apply();
+            }
+            if (target != null && (target.id == null || target.id.isEmpty())) {
+                java.util.Set<String> sigs = new java.util.HashSet<>(sp.getStringSet("sigs", new java.util.HashSet<>()));
+                sigs.add(deletedContentKey(target));
+                sp.edit().putStringSet("sigs", sigs).apply();
+            }
+            if (target != null && target.deletedForAll) {
+                // already tombstoned; keep id either way
+                if (target.id != null && !target.id.isEmpty()) {
+                    java.util.Set<String> ids = new java.util.HashSet<>(sp.getStringSet("ids", new java.util.HashSet<>()));
+                    ids.add(target.id);
+                    sp.edit().putStringSet("ids", ids).apply();
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (target != null) markDeletedMsg(target);
+    }
+
+    private static void markDeletedMsg(Msg m) {
+        if (appCtx == null || m == null) return;
+        try {
+            android.content.SharedPreferences sp = deletedSp();
+            if (m.id != null && !m.id.isEmpty()) {
+                java.util.Set<String> ids = new java.util.HashSet<>(sp.getStringSet("ids", new java.util.HashSet<>()));
+                ids.add(m.id);
+                sp.edit().putStringSet("ids", ids).apply();
+            } else {
+                java.util.Set<String> sigs = new java.util.HashSet<>(sp.getStringSet("sigs", new java.util.HashSet<>()));
+                sigs.add(deletedContentKey(m));
+                sp.edit().putStringSet("sigs", sigs).apply();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static synchronized boolean isDeletedId(String id) {
+        if (appCtx == null || id == null || id.isEmpty()) return false;
+        try {
+            java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
+            return ids != null && ids.contains(id);
+        } catch (Throwable ignored) { return false; }
+    }
+
+    public static synchronized boolean isDeleted(Msg m) {
+        if (appCtx == null || m == null) return false;
+        try {
+            if (m.id != null && !m.id.isEmpty()) {
+                java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
+                if (ids != null && ids.contains(m.id)) return true;
+            } else {
+                java.util.Set<String> sigs = deletedSp().getStringSet("sigs", null);
+                if (sigs != null && sigs.contains(deletedContentKey(m))) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Migrate legacy tombstones on load so already-deleted messages stay gone. */
+    private static synchronized void migrateDeletedOnLoad() {
+        if (appCtx == null) return;
+        try {
+            // tombstones prefs: id -> timestamp
+            android.content.SharedPreferences tsp = appCtx.getSharedPreferences("tombstones", android.content.Context.MODE_PRIVATE);
+            java.util.Map<String,?> all = tsp.getAll();
+            for (String id : all.keySet()) {
+                if (id == null || id.isEmpty()) continue;
+                java.util.Set<String> ids = new java.util.HashSet<>(deletedSp().getStringSet("ids", new java.util.HashSet<>()));
+                ids.add(id);
+                deletedSp().edit().putStringSet("ids", ids).apply();
+            }
+        } catch (Throwable ignored) {}
+        // deletedForAll rows still in DB
+        for (List<Msg> list : new java.util.ArrayList<>(threads.values())) {
+            if (list == null) continue;
+            for (Msg m : list) {
+                if (m != null && m.deletedForAll) markDeletedMsg(m);
+            }
+        }
     }
 
     /** Remove deleted-for-all tombstones after grace period (2 min) or if orphaned from old session. */
@@ -629,6 +750,63 @@ public final class ChatStore {
         }
     }
 
+    /** Remove posts whose auto-delete timer has expired (stage 3, C26). */
+    public static synchronized void purgeExpired(String peer) {
+        if (peer == null) return;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return;
+        long now = System.currentTimeMillis();
+        java.util.ArrayList<Msg> keep = new java.util.ArrayList<>();
+        boolean changed = false;
+        for (Msg m : list) {
+            if (m.expiresAt > 0L && m.expiresAt <= now) {
+                try { if (appCtx != null && m.id != null) AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
+                changed = true;
+                continue;
+            }
+            keep.add(m);
+        }
+        if (changed) {
+            threads.put(peer, keep);
+            notifyChanged();
+        }
+    }
+
+    /** True for the disabled "HaliGali Market" chat peer (shop@domain). */
+    public static boolean isMarketPeer(String peer) {
+        if (peer == null) return false;
+        String p = peer.trim().toLowerCase(java.util.Locale.ROOT);
+        if (p.equals(ShopSampleData.DEMO_SHOP_JID.toLowerCase(java.util.Locale.ROOT))) return true;
+        int at = p.indexOf('@');
+        String local = at >= 0 ? p.substring(0, at) : p;
+        return "shop".equals(local);
+    }
+
+    private static boolean isMarketTitle(String title) {
+        return title != null && title.trim().equals(ShopSampleData.DEMO_SHOP_NAME);
+    }
+
+    /** Remove every leftover "HaliGali Market" conversation (memory + Room). */
+    public static synchronized void purgeMarketThreads() {
+        init(appCtx);
+        java.util.List<String> toRemove = new java.util.ArrayList<>();
+        for (String peer : new java.util.ArrayList<>(threads.keySet())) {
+            if (isMarketPeer(peer) || isMarketTitle(titles.get(peer))) toRemove.add(peer);
+        }
+        if (appCtx != null) {
+            try {
+                for (ConversationEntity c : AppDatabase.get(appCtx).conversations().all()) {
+                    if (c == null || c.peer == null) continue;
+                    if (isMarketPeer(c.peer) || isMarketTitle(c.title)) {
+                        if (!toRemove.contains(c.peer)) toRemove.add(c.peer);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        for (String peer : toRemove) {
+            try { deleteConversation(peer); } catch (Throwable ignored) {}
+        }
+    }
     /** Delete a whole conversation locally (messages + thread metadata). */
     public static synchronized void deleteConversation(String peer) {
         if (peer == null) return;
@@ -650,13 +828,22 @@ public final class ChatStore {
     public static synchronized void clearMessages(String peer) {
         if (peer == null) return;
         List<Msg> list = threads.get(peer);
-        if (list != null) list.clear();
+        if (list != null) {
+            // Belt-and-braces with ClearedStore: known ids can never be re-imported
+            // from live/MAM delivery, even if server timestamps are missing.
+            for (Msg m : list) {
+                if (m == null || m.id == null || m.id.isEmpty()) continue;
+                try { markDeleted(peer, m.id); } catch (Throwable ignored) {}
+            }
+            list.clear();
+        }
         if (appCtx != null) {
             try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
         }
         unread.put(peer, 0);
         mentions.put(peer, false);
         upsertConversationFor(peer);
+        saveLegacyJsonBackup();
         notifyChanged();
     }
 
@@ -769,6 +956,9 @@ public final class ChatStore {
         e.waveform = m.waveform;
         e.mediaLocalPath = m.mediaLocalPath;
         e.mediaKind = m.mediaKind;
+        e.author = m.author;
+        e.silent = m.silent;
+        e.expiresAt = m.expiresAt;
         return e;
     }
 
@@ -785,8 +975,12 @@ public final class ChatStore {
         m.edited = e.edited;
         m.deletedForAll = e.deletedForAll;
         m.replyToId = e.replyToId;
-        m.replyPreview = e.replyPreview;
+                m.replyPreview = e.replyPreview;
+
         m.forwardedFrom = e.forwardedFrom;
+        m.author = e.author;
+        m.silent = e.silent;
+        m.expiresAt = e.expiresAt;
         m.mediaUrl = e.mediaUrl;
         m.mediaKey = e.mediaKey;
         m.mime = e.mime;
@@ -852,6 +1046,11 @@ public final class ChatStore {
             List<MessageEntity> all = db.messages().all();
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
+                // Never restore messages at/before a persistent per-chat clearing marker.
+                if (m.peer != null && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
+                    continue;
+                }
                 List<Msg> list = threads.get(m.peer);
                 if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
                 // avoid dup
@@ -897,13 +1096,23 @@ public final class ChatStore {
                 if (c.peer == null || c.peer.isEmpty()) continue;
                 // Empty chats/channels persisted in conversations still need a thread
                 // after restart; otherwise conversations() drops them until a message arrives.
-                if (!threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
+                // Skip accidental self-chat threads, which are purged above.
+                boolean self = false;
+                if (ownLocal != null && !ownLocal.isEmpty() && !c.peer.toLowerCase().contains("conference")) {
+                    String p = c.peer.toLowerCase();
+                    int at = p.indexOf('@');
+                    String pl = at >= 0 ? p.substring(0, at) : p;
+                    if (ownLocal.equals(pl)) self = true;
+                }
+                if (!self && !threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
                 if (c.title != null) titles.put(c.peer, c.title);
                 try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
                 if (c.unread > 0) unread.put(c.peer, c.unread);
                 if (c.mention) mentions.put(c.peer, true);
             }
-        } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {}
+        try { purgeMarketThreads(); } catch (Throwable ignored) {}
+        try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}
 
         // 2) if Room empty, import legacy JSON once
         if (threads.isEmpty()) {
@@ -951,7 +1160,9 @@ public final class ChatStore {
                             m.imageUri = o.optString("img", null);
                             if (m.imageUri != null && m.imageUri.isEmpty()) m.imageUri = null;
                             m.status = o.optInt("st", m.outgoing ? 1 : 0);
-                            list.add(m);
+                            if (m.peer == null || !com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+                                list.add(m);
+                            }
                         }
                     }
                     threads.put(peer, list);
