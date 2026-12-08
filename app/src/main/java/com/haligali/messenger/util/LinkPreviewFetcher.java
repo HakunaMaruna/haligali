@@ -41,10 +41,9 @@ public final class LinkPreviewFetcher {
     private static String normalizeUrl(String url) {
         if (url == null) return null;
         String out = url.trim();
-        while (!out.isEmpty()) {
+        while (out.length() > 0) {
             char c = out.charAt(out.length() - 1);
-            if (c == '.' || c == ',' || c == 41 || c == ']' || c == '}' || c == '!'
-                    || c == '?' || c == ';' || c == ':' || c == 39 || c == 34) {
+            if (c == 46 || c == 44 || c == 41 || c == 93 || c == 125 || c == 33) {
                 out = out.substring(0, out.length() - 1);
             } else {
                 break;
