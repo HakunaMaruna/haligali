@@ -74,7 +74,7 @@ jobs:
         run: |
           set -o pipefail
           for i in 1 2 3; do
-            if /gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }} 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
+            if ./gradlew :app:assembleDebug --no-daemon -Pvc=${{ github.run_number }} 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
             sleep 20
           done
