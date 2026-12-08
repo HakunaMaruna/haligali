@@ -1,7 +1,7 @@
 package com.haligali.messenger.ui;
 
 import androidx.appcompat.app.AppCompatActivity;
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;

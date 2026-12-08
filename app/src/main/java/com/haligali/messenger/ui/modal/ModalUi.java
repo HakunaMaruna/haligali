@@ -45,7 +45,7 @@ public final class ModalUi {
     }
 
     public static void haptic(View v) {
-        try { com.haligali.messenger.util.UiHaptics.tap(v); } catch (Throwable ignored) {}
+        try { com.haligali.messenger.util.UiHaptics.longPress(v); } catch (Throwable ignored) {}
     }
 
     public static String statusLine(Context c, Msg msg) {
