@@ -1,59 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="240dp" android:layout_height="wrap_content"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical" android:background="@drawable/bg_app_modal"
-    android:padding="8dp" android:elevation="@dimen/hg_menu_elevation">
+    android:padding="10dp" android:elevation="@dimen/hg_menu_elevation">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="12dp">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+        android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+        <TextView android:id="@+id/menuTitle" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:paddingTop="8dp" android:paddingBottom="8dp"
             android:text="@string/chat_menu_title" android:textColor="@color/text_primary"
-            android:textSize="15sp" android:textStyle="bold"/>
-        <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
-            android:layout_height="36dp" android:src="@drawable/ic_close"
+            android:textSize="@dimen/hg_text_body" android:textStyle="bold"/>
+        <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
+            android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp" android:scaleType="centerInside"
+            android:padding="10dp" android:scaleType="centerInside"
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
+    <View android:layout_width="match_parent" android:layout_height="1dp"
+        android:layout_marginStart="@dimen/hg_menu_pad_h" android:layout_marginEnd="@dimen/hg_menu_pad_h"
+        android:layout_marginBottom="4dp" android:background="@color/hg_outline" />
+
     <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
-        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-        <ImageView android:layout_width="24dp" android:layout_height="24dp"
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon"
             android:src="@drawable/ic_pin"/>
         <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_pin"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+            android:textColor="@color/hg_primary_text" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionArchive" android:layout_width="match_parent"
-        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-        <ImageView android:id="@+id/iconArchive" android:layout_width="24dp" android:layout_height="24dp"
+        <ImageView android:id="@+id/iconArchive" android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon"
             android:src="@drawable/ic_archive"/>
         <TextView android:id="@+id/textArchive" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_archive"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+            android:textColor="@color/hg_primary_text" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionFolder" android:layout_width="match_parent"
-        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_folder_move"/>
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_folder_move"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_move_folder"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+            android:textColor="@color/hg_primary_text" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionDelete" android:layout_width="match_parent"
-        android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_trash"
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_trash"
             android:tint="@color/hg_danger"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_delete"
-            android:textColor="@color/hg_danger" android:textSize="15sp"/>
+            android:textColor="@color/hg_danger" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 </LinearLayout>
