@@ -123,3 +123,5 @@ public class PetRulesTest {
         assertTrue("island must allow the overlay to draw outside", xml.contains("clipChildren=\"false\""));
         // The pet view is declared after the menu container: it is an overlay, not a menu item.
         assertTrue(xml.indexOf("@+id/islandPet") > xml.indexOf("@+id/tabSettings"));
+    }
+}
