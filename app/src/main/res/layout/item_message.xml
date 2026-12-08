@@ -134,7 +134,7 @@
             android:id="@+id/voiceRow"
             android:layout_width="248dp" android:layout_height="56dp"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="8dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="2dp"
+            android:paddingStart="4dp" android:paddingEnd="8dp" android:paddingTop="6dp" android:paddingBottom="2dp"
             android:visibility="gone">
             <ImageButton
                 android:id="@+id/voicePlay"
@@ -147,7 +147,7 @@
                 android:contentDescription="@string/play" />
             <LinearLayout
                 android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="10dp"
+                android:layout_weight="1" android:layout_marginStart="6dp"
                 android:orientation="vertical" android:gravity="center_vertical">
                 <com.haligali.messenger.ui.WaveformView
                     android:id="@+id/voiceWave"
