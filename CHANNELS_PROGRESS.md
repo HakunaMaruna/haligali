@@ -11,16 +11,16 @@
 | № | функция | статус | где в коде | дата |
 |---|---------|--------|------------|------|
 | A1 | Создание канала: название, описание, аватар | ЕСТЬ (пропущено) | `XmppManager.createChannel()` (название + конфиг MUC); `ChannelSettingsActivity` (описание, фото); `ChatStore.ensureThread(..., CHANNEL)` | 2026-12-07 |
-| A2 | Тип: публичный / приватный | НЕ НАЧАТО | частично: `createChannel()` жёстко `isPrivate=false`; `ChannelSettings.inviteOnly()` есть, UI нет; OMEMO-переключатель выставляет members-only | 2026-12-07 |
+| A2 | Тип: публичный / приватный | ГОТОВО | `XmppManager.setChannelPrivate()` (конфиг MUC: membersOnly/public/moderated) + переключатель «Приватный канал» в `ChannelSettingsActivity`; флаг в `ChannelSettings.inviteOnly` | 2026-12-08 |
 | A3 | @username и публичная ссылка | НЕ НАЧАТО | частично: `ChannelSettings.username()/setUsername()/inviteLink()/setInviteLink()` есть, не используются, UI нет | 2026-12-07 |
 | A4 | Инвайт-ссылки: срок, лимит использований, отзыв | НЕ НАЧАТО | нет; приглашение сейчас только по JID — `XmppManager.inviteToChannel()`, `ChannelSettingsActivity.showInviteDialog()` | 2026-12-07 |
 | A5 | Редактирование информации о канале | ЕСТЬ (пропущено) | `ChannelSettingsActivity` (описание, аватар) — хранится локально в `ChannelSettings` | 2026-12-07 |
 | A6 | Удаление канала и передача владения | НЕ НАЧАТО | нет; есть только выход из канала `XmppManager.leaveChannel()` | 2026-12-07 |
 | A7 | Подпись автора под постами (вкл/выкл) | НЕ НАЧАТО | нет; в шапке поста сейчас аватар канала (`ChatKitChatActivity` ~1378) | 2026-12-07 |
 | A8 | Запрет пересылки и сохранения (защищённый канал) | НЕ НАЧАТО | нет; пересылка `forwardMessageTo()` в `ChatKitChatActivity`, сохранение медиа `media_save` в `MessageAdapter` | 2026-12-07 |
-| B9 | Роли: владелец, админ, подписчик | НЕ НАЧАТО | частично: `model/Channel.java` (`Role`, `myRole`, `canPublish()`) — класс не используется; серверные аффилиации читаются только в `channelMembers()`/`reportChannel()` | 2026-12-07 |
+| B9 | Роли: владелец, админ, подписчик | ГОТОВО | новый `util/ChannelRoles.java` (аффилиации + fallback на роль оккупанта), `XmppManager.channelRole()/canPublishInChannel()`; композер скрыт у подписчиков (`ChatKitChatActivity.applyChannelPermissions()`, плашка `channel_read_only`) | 2026-12-08 |
 | B10 | Гибкие права админов | НЕ НАЧАТО | нет | 2026-12-07 |
-| B11 | Назначение и снятие админов | НЕ НАЧАТО | частично: `inviteToChannel()` вызывает `muc.grantMembership()`; admin/owner не назначаются | 2026-12-07 |
+| B11 | Назначение и снятие админов | ГОТОВО | `XmppManager.channelAdmins()/setChannelAdmin()` (grantAdmin/revokeAdmin) + секция «Администраторы» в `ChannelSettingsActivity` | 2026-12-08 |
 | B12 | Анонимный режим админа (пост от имени канала) | НЕ НАЧАТО | нет | 2026-12-07 |
 | B13 | Журнал действий админов | НЕ НАЧАТО | нет | 2026-12-07 |
 | C14 | Текст с форматированием (жирный, курсив, ссылки, цитаты, код) | НЕ НАЧАТО | нет: `MessageAdapter` рисует plain text, из спанов только цвет метки времени (`MessageAdapter` ~1161) | 2026-12-07 |
@@ -74,18 +74,27 @@
 
 ## 2. Текущий шаг
 
-Этап: **аудит завершён, план предложен, ждём подтверждения**. Код не писался.
-Осталось: согласовать план и точечные правки существующих файлов (см. «Вопросы ко мне»), затем реализовывать по одному шагу.
+Этап 1 (роли + приватность + админы) — **ГОТОВО**, шаг закрыт.
+Сделано: `ChannelRoles`, `XmppManager.channelRole/canPublishInChannel/setChannelPrivate/channelAdmins/setChannelAdmin`, гейтинг композера и плашка «только чтение», секции «Приватный канал» и «Администраторы» в настройках канала.
+Осталось: подтверждение пользователем и следующий этап — 2 (A3 @username, A4 инвайт-ссылки).
 
 ## 3. Созданные файлы
 
 | файл | причина |
 |------|---------|
 | `CHANNELS_PROGRESS.md` | журнал по требованию задачи (этот файл) |
+| `app/src/main/java/com/haligali/messenger/util/ChannelRoles.java` | роли канала из MUC-аффилиаций (B9) |
 
 ## 4. Изменённые существующие файлы
 
-Нет.
+| файл | причина (точечная правка, согласована) |
+|------|----------------------------------------|
+| `XmppManager.java` | только добавлены методы ролей/приватности/админов; существующие не менялись |
+| `ChatKitChatActivity.java` | вызов `applyChannelPermissions()` в `onResume` + сам метод: скрыть композер у подписчиков |
+| `ChannelSettingsActivity.java` | секции роли, приватности и админов |
+| `res/layout/activity_channel_settings.xml` | блоки роли, приватности, админов |
+| `res/layout/chatkit_activity_chat.xml` | обёртка `composerHost` + плашка `channelReadOnly` |
+| `res/values/strings.xml`, `res/values-en/strings.xml` | новые строки канала |
 
 ## 5. Вопросы ко мне
 

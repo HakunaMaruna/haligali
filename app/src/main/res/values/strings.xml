@@ -469,4 +469,24 @@
     <string name="channel_joined">Вы присоединились к каналу</string>
     <string name="friend_accepted">Теперь вы друзья</string>
     <string name="friend_request_pending">Заявка отправлена</string>
+    <string name="channel_role_owner">Вы владелец канала</string>
+    <string name="channel_role_admin">Вы администратор канала</string>
+    <string name="channel_role_subscriber">Вы подписчик: публиковать могут только админы</string>
+    <string name="channel_role_unknown">Роль в канале определяется сервером</string>
+    <string name="channel_private">Приватный канал</string>
+    <string name="channel_private_hint">Вход только по приглашению или добавлению в участники</string>
+    <string name="channel_private_on">Канал теперь приватный</string>
+    <string name="channel_private_off">Канал теперь публичный</string>
+    <string name="channel_private_failed">Не удалось изменить тип канала</string>
+    <string name="channel_admin_section">Администраторы</string>
+    <string name="channel_admin_pick">Назначить администратора</string>
+    <string name="channel_admin_none">Нет участников для назначения</string>
+    <string name="channel_admin_added">Администратор назначен</string>
+    <string name="channel_admin_removed">Администратор снят</string>
+    <string name="channel_admin_failed">Не удалось изменить права</string>
+    <string name="channel_admin_revoke">Снять</string>
+    <string name="channel_admin_revoke_title">Снять администратора</string>
+    <string name="channel_admin_revoke_confirm">Снять %1$s с роли администратора?</string>
+    <string name="channel_admin_self">%1$s (вы)</string>
+    <string name="channel_read_only">Только администраторы могут публиковать</string>
 </resources>

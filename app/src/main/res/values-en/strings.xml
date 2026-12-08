@@ -112,4 +112,24 @@
     <string name="channel_joined">You joined the channel</string>
     <string name="friend_accepted">You are friends now</string>
     <string name="friend_request_pending">Request sent</string>
+    <string name="channel_role_owner">You own this channel</string>
+    <string name="channel_role_admin">You are a channel admin</string>
+    <string name="channel_role_subscriber">You are a subscriber: only admins can post</string>
+    <string name="channel_role_unknown">The channel role is provided by the server</string>
+    <string name="channel_private">Private channel</string>
+    <string name="channel_private_hint">Join only by invitation or by being added as a member</string>
+    <string name="channel_private_on">The channel is private now</string>
+    <string name="channel_private_off">The channel is public now</string>
+    <string name="channel_private_failed">Could not change the channel type</string>
+    <string name="channel_admin_section">Admins</string>
+    <string name="channel_admin_pick">Appoint an admin</string>
+    <string name="channel_admin_none">No members to appoint</string>
+    <string name="channel_admin_added">Admin appointed</string>
+    <string name="channel_admin_removed">Admin removed</string>
+    <string name="channel_admin_failed">Could not change the permissions</string>
+    <string name="channel_admin_revoke">Remove</string>
+    <string name="channel_admin_revoke_title">Remove admin</string>
+    <string name="channel_admin_revoke_confirm">Remove %1$s from channel admins?</string>
+    <string name="channel_admin_self">%1$s (you)</string>
+    <string name="channel_read_only">Only admins can post</string>
 </resources>

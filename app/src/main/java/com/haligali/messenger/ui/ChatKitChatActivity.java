@@ -1440,9 +1440,34 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     // ---------------- lifecycle / store ----------------
+    /**
+     * Channels are broadcast: subscribers get a read-only strip instead of the
+     * composer, the owner and admins keep it. Unknown roles keep posting so a
+     * failed affiliation lookup never locks the real owner out (the room itself
+     * rejects posts from non-admins).
+     */
+    private void applyChannelPermissions() {
+        if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
+        final View host = findViewById(R.id.composerHost);
+        final View readOnly = findViewById(R.id.channelReadOnly);
+        if (host == null) return;
+        new Thread(() -> {
+            boolean canPost = true;
+            try {
+                canPost = XmppManager.get(this).canPublishInChannel(peer);
+            } catch (Throwable ignored) {}
+            final boolean post = canPost;
+            ui.post(() -> {
+                host.setVisibility(post ? View.VISIBLE : View.GONE);
+                if (readOnly != null) readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
+            });
+        }, "channel-permissions").start();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
+        applyChannelPermissions();
         // MAM is synced on login/reconnect; don't re-read the archive on every
         // onResume — that used to re-add old messages and bury new ones.
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);

@@ -416,6 +416,106 @@ public class XmppManager {
         emitSocialChanged();
     }
 
+    /**
+     * Role of the signed-in account in a channel: OWNER, ADMIN, SUBSCRIBER or
+     * an empty string when it cannot be determined (not joined / no answer).
+     */
+    public String channelRole(String roomJid) {
+        if (roomJid == null) return "";
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return "";
+            return com.haligali.messenger.util.ChannelRoles
+                    .resolve(muc, ownBareJid()).name();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "role failed " + roomJid + ": " + t);
+            return "";
+        }
+    }
+
+    /**
+     * True when this account may publish in the channel. Unknown roles stay
+     * allowed: the room itself rejects posts from non-admins, and guessing
+     * "no" would lock a real owner out when an affiliation lookup fails.
+     */
+    public boolean canPublishInChannel(String roomJid) {
+        return !"SUBSCRIBER".equals(channelRole(roomJid));
+    }
+
+    /** Public switching for channels: members-only (private) or open (public). */
+    public boolean setChannelPrivate(String roomJid, boolean isPrivate) {
+        if (roomJid == null) return false;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
+            form.setModerated(true);
+            form.setMembersOnly(isPrivate);
+            form.setPublic(!isPrivate);
+            form.submitConfigurationForm();
+            com.haligali.messenger.util.ChannelSettings.setInviteOnly(ctx, roomJid, isPrivate);
+            com.haligali.messenger.util.DiagLog.i("MUC",
+                    "channel " + roomJid + (isPrivate ? " is now private" : " is now public"));
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "privacy change failed " + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Owners and admins of a channel, owner first; empty when not permitted. */
+    public java.util.List<String> channelAdmins(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (roomJid == null) return out;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return out;
+            addAffiliates(out, muc.getOwners());
+            addAffiliates(out, muc.getAdmins());
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "admins failed " + roomJid + ": " + t);
+        }
+        return out;
+    }
+
+    private void addAffiliates(java.util.List<String> out,
+                               java.util.List<org.jivesoftware.smackx.muc.Affiliate> list) {
+        if (list == null) return;
+        for (org.jivesoftware.smackx.muc.Affiliate a : list) {
+            try {
+                org.jxmpp.jid.Jid j = a.getJid();
+                if (j == null) continue;
+                String bare = j.asBareJid().toString();
+                boolean dup = false;
+                for (String s : out) if (s.equalsIgnoreCase(bare)) { dup = true; break; }
+                if (!dup) out.add(bare);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Grant or revoke the admin affiliation of a channel member (owner only). */
+    public boolean setChannelAdmin(String roomJid, String jid, boolean admin) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
+                    .entityBareFrom(normalizeJid(jid));
+            if (admin) muc.grantAdmin(bare);
+            else muc.revokeAdmin(bare);
+            com.haligali.messenger.util.DiagLog.i("MUC",
+                    (admin ? "granted admin to " : "revoked admin from ") + bare);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "admin change failed " + jid + ": " + t);
+            return false;
+        }
+    }
+
     /** Leave a MUC room and forget its cached chat object. */
     public boolean leaveChannel(String roomJid) {
         if (roomJid == null) return false;

@@ -54,6 +54,14 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private TextView memberCount;
     private LinearLayout memberList;
 
+    // Roles / privacy / admins (channel one-way publishing).
+    private TextView roleLabel;
+    private LinearLayout adminList;
+    private TextView addAdminButton;
+    private View privacyCard;
+    private SwitchCompat privateSwitch;
+    private boolean bindingPrivate;
+
     private final ActivityResultLauncher<String> pickPhoto =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
                 if (uri != null) savePhoto(uri);
@@ -91,6 +99,19 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
 
         findViewById(R.id.inviteButton).setOnClickListener(v -> showInviteDialog());
+
+        roleLabel = findViewById(R.id.channelRoleLabel);
+        adminList = findViewById(R.id.adminList);
+        addAdminButton = findViewById(R.id.addAdminButton);
+        privacyCard = findViewById(R.id.privacyCard);
+        privateSwitch = findViewById(R.id.privateSwitch);
+        privateSwitch.setChecked(ChannelSettings.inviteOnly(this, roomJid));
+        privateSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            if (bindingPrivate) return;
+            applyPrivacy(checked);
+        });
+        addAdminButton.setOnClickListener(v -> showAddAdminDialog());
+        applyRoleUi();
 
         bindAvatar();
         loadMembers();
@@ -404,6 +425,139 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             final boolean sent = ok;
             runOnUiThread(() -> callback.onResult(sent));
         }, "channel-invite-one").start();
+    }
+
+    /**
+     * Channel roles come from the room: owner/admin publish, subscribers read.
+     * The privacy switch and admin management are owner-only, so they are
+     * hidden until the role is known.
+     */
+    private void applyRoleUi() {
+        new Thread(() -> {
+            String role = "";
+            List<String> admins = new ArrayList<>();
+            try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
+            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            final String r = role;
+            final List<String> a = admins;
+            runOnUiThread(() -> {
+                boolean owner = "OWNER".equals(r);
+                boolean admin = owner || "ADMIN".equals(r);
+                if (roleLabel != null) {
+                    roleLabel.setText(owner ? R.string.channel_role_owner
+                            : admin ? R.string.channel_role_admin
+                            : "SUBSCRIBER".equals(r) ? R.string.channel_role_subscriber
+                            : R.string.channel_role_unknown);
+                    roleLabel.setVisibility(View.VISIBLE);
+                }
+                if (privacyCard != null) {
+                    privacyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                if (addAdminButton != null) {
+                    addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                renderAdmins(a, owner);
+            });
+        }, "channel-role").start();
+    }
+
+    private void renderAdmins(List<String> admins, boolean owner) {
+        if (adminList == null) return;
+        adminList.removeAllViews();
+        String own = XmppManager.get(this).ownBareJid();
+        for (String jid : admins) {
+            final boolean self = own != null && own.equalsIgnoreCase(jid);
+            TextView row = new TextView(this);
+            String name = XmppManager.displayName(jid);
+            row.setText(self ? getString(R.string.channel_admin_self, name) : name);
+            row.setTextColor(getColor(R.color.text_primary));
+            row.setTextSize(14);
+            row.setPadding(0, 6, 0, 6);
+            if (owner && !self) {
+                final String target = jid;
+                final String title = name;
+                row.setOnClickListener(v -> confirmRevokeAdmin(target, title));
+            }
+            adminList.addView(row);
+        }
+    }
+
+    private void confirmRevokeAdmin(String jid, String name) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_admin_revoke_title)
+                .setMessage(getString(R.string.channel_admin_revoke_confirm, name))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_admin_revoke, (d, w) -> changeAdmin(jid, false))
+                .show();
+    }
+
+    private void showAddAdminDialog() {
+        new Thread(() -> {
+            List<String> members = new ArrayList<>();
+            List<String> admins = new ArrayList<>();
+            try { members = xmpp.channelMembers(roomJid); } catch (Throwable ignored) {}
+            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            final List<String> candidates = new ArrayList<>();
+            for (String jid : members) {
+                boolean exists = false;
+                for (String a : admins) if (a.equalsIgnoreCase(jid)) { exists = true; break; }
+                if (!exists) candidates.add(jid);
+            }
+            runOnUiThread(() -> {
+                if (candidates.isEmpty()) {
+                    Toast.makeText(this, R.string.channel_admin_none, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] items = new String[candidates.size()];
+                for (int i = 0; i < candidates.size(); i++) {
+                    items[i] = XmppManager.displayName(candidates.get(i));
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.channel_admin_pick)
+                        .setItems(items, (d, which) -> changeAdmin(candidates.get(which), true))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        }, "channel-admin-pick").start();
+    }
+
+    private void changeAdmin(String jid, boolean admin) {
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.setChannelAdmin(roomJid, jid, admin); } catch (Throwable ignored) {}
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                Toast.makeText(this, done
+                                ? (admin ? R.string.channel_admin_added : R.string.channel_admin_removed)
+                                : R.string.channel_admin_failed,
+                        Toast.LENGTH_SHORT).show();
+                applyRoleUi();
+            });
+        }, "channel-admin").start();
+    }
+
+    private void applyPrivacy(boolean isPrivate) {
+        privateSwitch.setEnabled(false);
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.setChannelPrivate(roomJid, isPrivate); }
+            catch (Throwable t) { DiagLog.w("CHANNEL", "privacy: " + t); }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                privateSwitch.setEnabled(true);
+                if (done) {
+                    Toast.makeText(this,
+                            isPrivate ? R.string.channel_private_on : R.string.channel_private_off,
+                            Toast.LENGTH_SHORT).show();
+                    loadMembers();
+                } else {
+                    bindingPrivate = true;
+                    privateSwitch.setChecked(!isPrivate);
+                    bindingPrivate = false;
+                    Toast.makeText(this, R.string.channel_private_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "channel-privacy").start();
     }
 
     private void loadMembers() {

@@ -41,6 +41,10 @@
                 android:textSize="22sp" android:textStyle="bold"/>
             <TextView android:id="@+id/channelJid" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+            <TextView android:id="@+id/channelRoleLabel" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                android:textStyle="bold" android:visibility="gone"/>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp" android:orientation="vertical"
@@ -75,6 +79,41 @@
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/omemoSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <!-- Owner only: switch between a public and a members-only channel. -->
+            <LinearLayout android:id="@+id/privacyCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:background="@drawable/bg_card" android:padding="14dp" android:visibility="gone">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/channel_private" android:textColor="@color/text_primary"
+                        android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" android:text="@string/channel_private_hint"
+                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/privateSwitch"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <!-- Owner and admins of the channel; owner can appoint and revoke. -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:orientation="vertical"
+                android:background="@drawable/bg_card" android:padding="14dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/channel_admin_section" android:textColor="@color/text_primary"
+                    android:textSize="15sp" android:textStyle="bold"/>
+                <LinearLayout android:id="@+id/adminList" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                    android:orientation="vertical"/>
+                <TextView android:id="@+id/addAdminButton" android:layout_width="match_parent"
+                    android:layout_height="40dp" android:layout_marginTop="8dp" android:gravity="center"
+                    android:text="@string/channel_admin_pick" android:textColor="@color/hg_primary_text"
+                    android:textSize="14sp" android:textStyle="bold"
+                    android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
