@@ -118,16 +118,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euxo pipefail
+          echo "gh version: $(gh --version |  head -1)"
           gh release view apk-latest >/dev/null 2>&1 || \
             gh release create apk-latest --title "Latest test APK" --prerelease \
               --notes "Auto-updated test builds for alice and bob"
-          cp app/build/outputs/apk/alice/debug/app-alice-debug.apk \
-            app/build/outputs/apk/alice/debug/app-alice-${{ github.run_number }}.apk
-          cp app/build/outputs/apk/bob/debug/app-bob-debug.apk \
-            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk \
           gh release upload apk-latest \
             app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/bob/debug/app-bob-debug.apk \
-            app/build/outputs/apk/alice/debug/app-alice-${{ github.run_number }}.apk \
-            app/build/outputs/apk/bob/debug/app-bob-${{ github.run_number }}.apk
             --clobber
