@@ -132,6 +132,12 @@ public final class ChatStore {
             com.haligali.messenger.util.DiagLog.i("STORE", "skip deleted msg id=" + (m == null ? null : m.id));
             return false;
         }
+        if (m == null) return false;
+        if (m.peer != null && appCtx != null
+                && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+            com.haligali.messenger.util.DiagLog.i("STORE", "skip pre-clear msg id=" + m.id + " peer=" + m.peer);
+            return false;
+        }
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
         if (m.id != null) {
@@ -822,13 +828,22 @@ public final class ChatStore {
     public static synchronized void clearMessages(String peer) {
         if (peer == null) return;
         List<Msg> list = threads.get(peer);
-        if (list != null) list.clear();
+        if (list != null) {
+            // Belt-and-braces with ClearedStore: known ids can never be re-imported
+            // from live/MAM delivery, even if server timestamps are missing.
+            for (Msg m : list) {
+                if (m == null || m.id == null || m.id.isEmpty()) continue;
+                try { markDeleted(peer, m.id); } catch (Throwable ignored) {}
+            }
+            list.clear();
+        }
         if (appCtx != null) {
             try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
         }
         unread.put(peer, 0);
         mentions.put(peer, false);
         upsertConversationFor(peer);
+        saveLegacyJsonBackup();
         notifyChanged();
     }
 
@@ -1031,6 +1046,11 @@ public final class ChatStore {
             List<MessageEntity> all = db.messages().all();
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
+                // Never restore messages at/before a persistent per-chat clearing marker.
+                if (m.peer != null && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
+                    continue;
+                }
                 List<Msg> list = threads.get(m.peer);
                 if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
                 // avoid dup
@@ -1140,7 +1160,9 @@ public final class ChatStore {
                             m.imageUri = o.optString("img", null);
                             if (m.imageUri != null && m.imageUri.isEmpty()) m.imageUri = null;
                             m.status = o.optInt("st", m.outgoing ? 1 : 0);
-                            list.add(m);
+                            if (m.peer == null || !com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+                                list.add(m);
+                            }
                         }
                     }
                     threads.put(peer, list);

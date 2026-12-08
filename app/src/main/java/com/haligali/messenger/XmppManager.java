@@ -38,6 +38,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class XmppManager {
 
+    /** Application-level shared clear-history control; server MAM filtering is per-chat. */
+    public static final String CLEAR_PREFIX = "HGCLEAR1:";
+
     public interface XmppListener {
         void onConnected(String ownBareJid);
         void onDisconnected(String reason);
@@ -2041,6 +2044,46 @@ public class XmppManager {
     private void announceKey(String peerBare) { announceKey(peerBare, false); }
 
     /**
+     * Clear this chat for both participants. Local history is removed
+     * immediately; a custom XMPP control message asks the other client to do
+     * the same. Persistent clear markers also filter older server MAM replays.
+     */
+    public boolean clearChatHistory(String peerBareJid) {
+        String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
+        if (peer.isEmpty()) return false;
+        long clearTimestamp = System.currentTimeMillis();
+        applyClearedChat(peer, clearTimestamp);
+
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isAuthenticated()) return false;
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(CLEAR_PREFIX + clearTimestamp)
+                    .build();
+            c.sendStanza(msg);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CLEAR", "sync failed peer=" + peer + ": " + t);
+            return false;
+        }
+    }
+
+    /** Apply a local or remotely received clear marker; returns false if already applied. */
+    private boolean applyClearedChat(String peer, long clearTimestamp) {
+        if (peer == null || peer.isEmpty() || clearTimestamp <= 0L) return false;
+        String p = peer.trim();
+        long previous = com.haligali.messenger.util.ClearedStore.get(ctx, p);
+        if (clearTimestamp <= previous) return false;
+        com.haligali.messenger.util.ClearedStore.markClearedAt(ctx, p, clearTimestamp);
+        ChatStore.clearMessages(p);
+        try { com.haligali.messenger.util.PinnedStore.clear(ctx, p); } catch (Throwable ignored) {}
+        com.haligali.messenger.util.DiagLog.i("CLEAR", "chat cleared peer=" + p + " at=" + clearTimestamp);
+        return true;
+    }
+
+    /**
      * Share our public key with a peer.
      *
      * <p>Rate limited, because both clients used to answer every key announcement with their
@@ -2136,10 +2179,34 @@ public class XmppManager {
         // stanzas with an empty/to-self recipient) — they must never create a
         // "chat with alice" inside alice's app.
         if (peer.isEmpty() || peer.equalsIgnoreCase(self) || fromBare.equalsIgnoreCase(toBare)) return;
-        // Messages the user cleared must not come back from the server archive.
-        if (archived && timestampOverride > 0L
-                && com.haligali.messenger.util.ClearedStore.isCleared(ctx, peer, timestampOverride)) {
-            com.haligali.messenger.util.DiagLog.i("MAM", "skip cleared history for " + peer);
+        // Shared clear-history control from either participant. It is not a chat
+        // message; apply a monotonically increasing per-chat clearing marker.
+        if (body.startsWith(CLEAR_PREFIX)) {
+            long clearTimestamp = 0L;
+            try { clearTimestamp = Long.parseLong(body.substring(CLEAR_PREFIX.length()).trim()); }
+            catch (Throwable ignored) {}
+            if (clearTimestamp <= 0L) clearTimestamp = timestampOverride;
+            if (clearTimestamp <= 0L) clearTimestamp = System.currentTimeMillis();
+            applyClearedChat(peer, clearTimestamp);
+            return;
+        }
+
+        // Messages the user cleared must not come back from live delivery or
+        // server archive replay. Old server entries stay stored server-side but
+        // are filtered per participant instead of re-entering this chat.
+        long clearCheckTimestamp = timestampOverride;
+        if (clearCheckTimestamp <= 0L) {
+            try {
+                org.jivesoftware.smackx.delay.packet.DelayInformation di =
+                        org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
+                if (di != null && di.getStamp() != null) clearCheckTimestamp = di.getStamp().getTime();
+            } catch (Throwable ignored) {}
+        }
+        if (clearCheckTimestamp <= 0L && !archived) clearCheckTimestamp = System.currentTimeMillis();
+        if (clearCheckTimestamp > 0L
+                && com.haligali.messenger.util.ClearedStore.isCleared(ctx, peer, clearCheckTimestamp)) {
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "skip cleared message peer=" + peer
+                    + " timestamp=" + clearCheckTimestamp + " id=" + (stableId != null ? stableId : m.getStanzaId()));
             return;
         }
 

@@ -6,7 +6,9 @@ import android.content.SharedPreferences;
 /**
  * Timestamp of the last "clear history" for a chat. History that the server
  * archive returns with an older delay stamp is skipped, so the chat stays empty
- * instead of instantly reloading itself from MAM.
+ * instead of instantly reloading itself from MAM. The marker is persistent and
+ * can also be synced from the other participant with a clear-history control
+ * message; old server archive entries are filtered, not shown again.
  */
 public final class ClearedStore {
     private static final String PREFS = "cleared_chats";
@@ -17,24 +19,42 @@ public final class ClearedStore {
     }
 
     private static String key(String peer) {
-        return "c_" + (peer == null ? "" : peer.toLowerCase());
+        return "c_" + (peer == null ? "" : peer.toLowerCase(java.util.Locale.ROOT));
     }
 
-    public static long get(Context ctx, String peer) {
+    public static synchronized long get(Context ctx, String peer) {
         try { return sp(ctx).getLong(key(peer), 0L); } catch (Throwable t) { return 0L; }
     }
 
-    public static void markCleared(Context ctx, String peer) {
-        try { sp(ctx).edit().putLong(key(peer), System.currentTimeMillis()).apply(); } catch (Throwable ignored) {}
+    public static synchronized void markCleared(Context ctx, String peer) {
+        markClearedAt(ctx, peer, System.currentTimeMillis());
     }
 
-    /** True when an archived message should stay hidden because the chat was cleared. */
+    /** Record when a chat was cleared. Never moves an existing clear marker backwards. */
+    public static synchronized void markClearedAt(Context ctx, String peer, long clearedAt) {
+        if (ctx == null || clearedAt <= 0L) return;
+        try {
+            String k = key(peer);
+            SharedPreferences prefs = sp(ctx);
+            long old = prefs.getLong(k, 0L);
+            if (clearedAt < old) return;
+            prefs.edit().putLong(k, clearedAt).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    /** True when an archived or live message should stay hidden because the chat was cleared. */
     public static boolean isCleared(Context ctx, String peer, long timestamp) {
-        if (timestamp <= 0L) return false;
-        return timestamp <= get(ctx, peer);
+        return isClearedAt(get(ctx, peer), timestamp);
     }
 
-    public static void forget(Context ctx, String peer) {
+    /** Pure timestamp check: messages at/before the clearing point stay gone. */
+    public static boolean isClearedAt(long clearedAt, long timestamp) {
+        if (clearedAt <= 0L) return false;
+        if (timestamp <= 0L) return true; // unknown timestamps must not resurrect old archive
+        return timestamp <= clearedAt;
+    }
+
+    public static synchronized void forget(Context ctx, String peer) {
         try { sp(ctx).edit().remove(key(peer)).apply(); } catch (Throwable ignored) {}
     }
 }
