@@ -165,3 +165,11 @@
 **Этап 9. Дополнительно (I55, I56, I58)**
 - Анонс смены названия, приветствие, автопостинг (по отдельной команде).
 
+## Обновление 2026-12-08 — настройки канала (название, безопасный HTML, панель форматирования, кнопка «Сохранить»)
+
+- Исправлен malformed XML в `app/src/main/res/layout/activity_channel_settings.xml` (атрибут `android:text` для `fmtQuote`: `&quot;`).
+- Сборка APK успешна: GitHub Actions run 48032385109 (status success).
+- Прямые ссылки APK (run 358):
+  - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-358.apk
+  - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-358.apk
+- Изменённые файлы (ch13/ch14/ch15): `ChannelSettingsActivity.java`, `ChatKitChatActivity.java`, `activity_channel_settings.xml`, `strings.xml`.
