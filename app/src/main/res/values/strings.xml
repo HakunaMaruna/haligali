@@ -72,7 +72,6 @@
     <string name="channel_photo_failed">Не удалось изменить фото</string>
     <string name="channel_description">Описание канала</string>
     <string name="channel_description_hint">О чём этот канал</string>
-    <string name="channel_name_hint">Название канала</string>
     <string name="channel_save">Сохранить</string>
     <string name="channel_saved">Сохранено</string>
     <string name="channel_encryption_omemo">Шифрование OMEMO</string>
