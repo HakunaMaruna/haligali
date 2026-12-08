@@ -664,10 +664,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
-        // Photo-only keeps its original border. Captioned photos get a stronger
-        // modal-colored frame; both retain the original inset inside the image.
-        h.image.setBackgroundResource(hasCaption ? R.drawable.bg_photo_stroke_caption : R.drawable.bg_photo_stroke);
-        int photoPad = dp(h, hasCaption ? 3 : 2);
+        // Photos and videos are border-free; retain only the existing inner inset.
+        h.image.setBackgroundResource(0);
+        int photoPad = dp(h, 2);
         h.image.setPadding(photoPad, photoPad, photoPad, photoPad);
         if (hasCaption) {
             // Keep bubble for caption readability, but match it to the actual photo.
