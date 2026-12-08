@@ -1,2 +1,133 @@
+name: apply-captionfix
 "on":
   workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply changes
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          # 1. dialog_caption.xml: add HTML format bar
+          p = pathlib.Path('app/src/main/res/layout/dialog_caption.xml')
+          s = p.read_text(encoding='utf-8')
+          old = '    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"\n        android:orientation="horizontal" android:gravity="end" android:layout_marginTop="14dp">'
+          new = '''    <LinearLayout android:id="@+id/formatBar" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="4dp" android:paddingBottom="2dp"
+        android:visibility="visible">
+        <TextView android:id="@+id/fmtBold" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="B" android:textStyle="bold" android:textSize="14sp" android:padding="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <TextView android:id="@+id/fmtItalic" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="I" android:textStyle="italic" android:textSize="14sp" android:padding="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <TextView android:id="@+id/fmtCode" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="&lt;/&gt;" android:textSize="12sp" android:padding="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <TextView android:id="@+id/fmtQuote" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="❝" android:textSize="14sp" android:padding="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <TextView android:id="@+id/fmtLink" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="🔗" android:textSize="14sp" android:padding="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="end" android:layout_marginTop="14dp">'''
+          assert old in s, 'dialog_caption anchor not found'
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding='utf-8')
+          print('dialog_caption done')
+
+          # 2. item_message.xml: voice bubble padding
+          p = pathlib.Path('app/src/main/res/layout/item_message.xml')
+          s = p.read_text(encoding='utf-8')
+          old = '            android:paddingStart="8dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="2dp"\n            android:visibility="gone">\n            <ImageButton\n                android:id="@+id/voicePlay"'
+          new = '            android:paddingStart="4dp" android:paddingEnd="8dp" android:paddingTop="6dp" android:paddingBottom="2dp"\n            android:visibility="gone">\n            <ImageButton\n                android:id="@+id/voicePlay"'
+          assert old in s, 'voiceRow padding anchor not found'
+          s = s.replace(old, new, 1)
+          old2 = '                android:layout_width="0dp" android:layout_height="wrap_content"\n                android:layout_weight="1" android:layout_marginStart="10dp"\n                android:orientation="vertical" android:gravity="center_vertical">'
+          new2 = '                android:layout_width="0dp" android:layout_height="wrap_content"\n                android:layout_weight="1" android:layout_marginStart="6dp"\n                android:orientation="vertical" android:gravity="center_vertical">'
+          assert old2 in s, 'voiceRow margin anchor not found'
+          s = s.replace(old2, new2, 1)
+          p.write_text(s, encoding='utf-8')
+          print('item_message done')
+
+          # 3. ChatKitChatActivity.java
+          p = pathlib.Path('app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java')
+          s = p.read_text(encoding='utf-8')
+
+          # 3a. wireCaptionFormat call in askCaptionAndSend
+          old = '        EditText cap = v.findViewById(R.id.captionInput);\n        // HTML markup editor for the caption (same tags as the composer).\n'
+          # In original there is no comment; match original anchor
+          old = '        EditText cap = v.findViewById(R.id.captionInput);\n        if (MediaStore.KIND_IMAGE.equals(kind)) {'
+          new = '        EditText cap = v.findViewById(R.id.captionInput);\n        // HTML markup editor for the caption (same tags as the composer).\n        wireCaptionFormat(v, cap);\n        if (MediaStore.KIND_IMAGE.equals(kind)) {'
+          assert old in s, 'askCaptionAndSend anchor not found'
+          s = s.replace(old, new, 1)
+
+          # 3b. green lock: startRecording show hint
+          old = '            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);\n            if (recordHint != null) recordHint.setText(R.string.recording_in_progress);'
+          new = '            if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);\n            if (recordHint != null) recordHint.setText(R.string.recording_in_progress);'
+          assert old in s, 'startRecording lock hint anchor not found'
+          s = s.replace(old, new, 1)
+
+          # 3c. lockRecording: hide hint
+          old = '        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);\n        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();'
+          new = '        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);\n        if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);\n        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();'
+          assert old in s, 'lockRecording anchor not found'
+          s = s.replace(old, new, 1)
+
+          # 3d. insert wireCaptionFormat + insertFormatTag(EditText,...) before insertFormatTag(String,String)
+          helper = '''    private void wireCaptionFormat(View root, EditText target) {
+        if (root == null || target == null) return;
+        View b = root.findViewById(R.id.fmtBold); if (b != null) b.setOnClickListener(x -> insertFormatTag(target, "<b>", "</b>"));
+        View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
+        View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
+        View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
+        View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\\"\\"\\">", "</a>"));
+    }
+
+    private void insertFormatTag(EditText target, String open, String close) {
+        if (target == null) return;
+        int start = target.getSelectionStart();
+        int end = target.getSelectionEnd();
+        if (start < 0) { start = target.getText().length(); end = start; }
+        int a = Math.min(start, end);
+        int b = Math.max(start, end);
+        String sel = "";
+        try { sel = target.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+        String replacement = open + sel + close;
+        try { target.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+        int newPos = a + open.length() + sel.length();
+        try { target.setSelection(newPos); } catch (Throwable ignored) {}
+    }
+
+'''
+          anchor = '    private void insertFormatTag(String open, String close) {\n        if (input == null) return;'
+          assert anchor in s, 'insertFormatTag anchor not found'
+          s = s.replace(anchor, helper + anchor, 1)
+
+          p.write_text(s, encoding='utf-8')
+          print('ChatKitChatActivity done')
+          PY
+      - name: Commit
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git commit -m "feat: caption HTML editor, green lock visibility, voice bubble alignment" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
+      - name: Remove workflow
+        run: |
+          git rm .github/workflows/apply-captionfix.yml || true
+          git commit -m "chore: remove apply-captionfix workflow" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
