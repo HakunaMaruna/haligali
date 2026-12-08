@@ -199,8 +199,10 @@
     <string name="pause">Пауза</string>
     <string name="recording">Запись…</string>
     <string name="record_cancel">Отмена</string>
+    <string name="record_cancel_confirm">Отменить запись?</string>
     <string name="record_lock">Закрепить</string>
     <string name="record_pause">Пауза</string>
+    <string name="record_stop">Стоп</string>
     <string name="record_resume">Продолжить</string>
     <string name="recording_in_progress">Идёт запись…</string>
     <string name="record_locked_hint">Запись закреплена</string>
