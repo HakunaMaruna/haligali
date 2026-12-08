@@ -118,7 +118,7 @@ index 76603a8..b4d56c6 100644
 -            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
 -            updateSendIcon();
 -            Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
--        } else if (dx > dp(80)) {
+-        } else if (dx > dp(120)) {
 -            cancelRecording();
 -            Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show();
 -        } else {
