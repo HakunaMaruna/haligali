@@ -558,14 +558,14 @@ private void insertFormatTag(EditText target, String open, String close) {
             if (MediaStore.KIND_IMAGE.equals(kind)) {
                 View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
                 final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                        menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-                popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                popup.setOutsideTouchable(true);
-                popup.setElevation(dp(8));
-                PopupKit.close(menu, popup::dismiss);
+                        menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
                 menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
                 menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
-                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+                View root = findViewById(android.R.id.content);
+                if (root == null) root = list;
+                com.haligali.messenger.ui.modal.ModalUi.showCentered(this, root, menu, popup);
                 return;
             }
             askCaptionAndSend(uri, kind, false);
