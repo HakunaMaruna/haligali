@@ -1,0 +1,22 @@
+name: fix-fmtlink
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix fmtLink
+        run: echo "cCA9ICJhcHAvc3JjL21haW4vamF2YS9jb20vaGFsaWdhbGkvbWVzc2VuZ2VyL3VpL0NoYXRLaXRDaGF0QWN0aXZpdHkuamF2YSIKcyA9IG9wZW4ocCkucmVhZCgpCmltcG9ydCByZQojIFJlcGxhY2UgdGhlIGNvcnJ1cHRlZCBmbXRMaW5rIGxpbmUgd2l0aCB0aGUgY2xlYW4gb25lCmJhZCA9IE5vbmUKZm9yIGxpbmUgaW4gcy5zcGxpdCgiXG4iKToKICAgIGlmICJmbXRMaW5rIiBpbiBsaW5lIGFuZCAiaW5zZXJ0Rm9ybWF0VGFnIiBpbiBsaW5lIGFuZCAidGFyZ2V0IiBpbiBsaW5lOgogICAgICAgIGJhZCA9IGxpbmUKICAgICAgICBicmVhawpwcmludCgiZm91bmQgYmFkIGxpbmU6IiwgcmVwcihiYWRbOjgwXSkgaWYgYmFkIGVsc2UgTm9uZSkKY2xlYW4gPSAnICAgIFZpZXcgbCA9IHJvb3QuZmluZFZpZXdCeUlkKFIuaWQuZm10TGluayk7IGlmIChsICE9IG51bGwpIGwuc2V0T25DbGlja0xpc3RlbmVyKHggLT4gaW5zZXJ0Rm9ybWF0VGFnKHRhcmdldCwgIjxhIGhyZWY9XCdcJz4iLCAiPC9hPiIpKTsnCmlmIGJhZCBpcyBub3QgTm9uZSBhbmQgYmFkICE9IGNsZWFuOgogICAgcyA9IHMucmVwbGFjZShiYWQsIGNsZWFuLCAxKQogICAgb3BlbihwLCAidyIpLndyaXRlKHMpCiAgICBwcmludCgiZml4ZWQiKQplbHNlOgogICAgcHJpbnQoIm5vdGhpbmcgdG8gZml4IikK" | base64 -d | python3
+      - name: Commit and push
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git diff --stat
+          git diff --quiet || git commit -m "fix: fmtLink corrupted line"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
