@@ -1,0 +1,39 @@
+name: fixbyline
+permissions:
+  contents: write
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  fixbyline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix by line number
+        run: |
+          python3 -c "
+          p='app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java'
+          lines=open(p).read().split(chr(10))
+          print('total lines:', len(lines))
+          # Line 323 (index 322): restore fmtLink decl
+          lines[322]='        View fmtLink = findViewById(R.id.fmtLink);'
+          # Line 324 (index 323): restore fmtLink click handler with single quotes
+          lines[323]='        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag(\"<a href=\x27\x27>\", \"</a>\"));'
+          open(p,'w').write(chr(10).join(lines))
+          print('done')
+          "
+          echo "=== check 320-328 ==="
+          sed -n '320,328p' app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          echo "=== check 465-472 ==="
+          sed -n '465,472p' app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "fix: restore fmtLink lines in onCreate"
+          git push
