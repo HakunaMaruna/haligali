@@ -650,7 +650,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void confirmRevokeAdmin(String jid, String name) {
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.channel_admin_revoke_title)
                 .setMessage(getString(R.string.channel_admin_revoke_confirm, name))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -679,7 +679,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 for (int i = 0; i < candidates.size(); i++) {
                     items[i] = XmppManager.displayName(candidates.get(i));
                 }
-                new AlertDialog.Builder(this)
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setTitle(R.string.channel_admin_pick)
                         .setItems(items, (d, which) -> changeAdmin(candidates.get(which), true))
                         .setNegativeButton(android.R.string.cancel, null)
@@ -760,7 +760,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 getString(R.string.channel_link_month),
                 getString(R.string.channel_link_forever)
         };
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.channel_link_expiry)
                 .setItems(expiry, (d, which) -> showLinkUsesDialog(days[which]))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -772,7 +772,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         final String[] labels = {
                 "1", "10", "100", getString(R.string.channel_link_unlimited)
         };
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.channel_link_uses)
                 .setItems(labels, (d, which) -> {
                     ChannelInviteLinks.create(this, roomJid, days, uses[which]);
@@ -872,7 +872,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 getString(R.string.channel_autodelete_day),
                 getString(R.string.channel_autodelete_week)
         };
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.channel_autodelete)
                 .setItems(labels, (d, which) -> {
                     ChannelSettings.setAutoDeleteSeconds(this, roomJid, vals[which]);

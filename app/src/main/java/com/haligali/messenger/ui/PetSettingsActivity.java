@@ -101,7 +101,7 @@ public final class PetSettingsActivity extends AppCompatActivity {
 
     private void confirmChange() {
         String name = nameField.getText().toString();
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.pet_change_title)
                 .setMessage(R.string.pet_change_message)
                 .setPositiveButton(R.string.pet_change, (d, w) -> {

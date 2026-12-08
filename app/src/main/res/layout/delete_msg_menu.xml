@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="280dp" android:layout_height="wrap_content"
-    android:orientation="vertical" android:background="@drawable/island_bg"
-    android:padding="8dp" android:elevation="12dp">
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@drawable/bg_app_modal"
+    android:padding="10dp" android:elevation="@dimen/hg_menu_elevation">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
@@ -10,30 +10,30 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:paddingTop="8dp" android:paddingBottom="8dp"
             android:text="@string/msg_delete" android:textColor="@color/text_primary"
-            android:textSize="15sp" android:textStyle="bold"/>
-        <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
-            android:layout_height="36dp" android:src="@drawable/ic_close"
+            android:textSize="17sp" android:textStyle="bold"/>
+        <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
+            android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp" android:scaleType="centerInside"
+            android:padding="10dp" android:scaleType="centerInside"
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionDeleteLocal" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_trash"/>
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_trash"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/action_delete_local"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+            android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_delete_local"
+            android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionDeleteAll" android:layout_width="match_parent"
-        android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tab_ripple" android:paddingStart="12dp" android:paddingEnd="12dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_trash"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_trash"
             android:tint="@color/hg_danger"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="14dp" android:text="@string/action_delete_for_all"
-            android:textColor="@color/hg_danger" android:textSize="15sp"/>
+            android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_delete_for_all"
+            android:textColor="@color/hg_danger" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 </LinearLayout>

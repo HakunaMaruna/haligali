@@ -33,6 +33,16 @@
     <dimen name="hg_bubble_padding_v">8dp</dimen>
     <dimen name="hg_list_divider_inset">76dp</dimen>
 
+    <!-- Modal/menu tokens (unified) -->
+    <dimen name="hg_menu_radius">18dp</dimen>
+    <dimen name="hg_menu_stroke">1dp</dimen>
+    <dimen name="hg_menu_row_h">52dp</dimen>
+    <dimen name="hg_menu_icon">24dp</dimen>
+    <dimen name="hg_menu_pad_h">16dp</dimen>
+    <dimen name="hg_menu_pad_v">8dp</dimen>
+    <dimen name="hg_menu_icon_gap">12dp</dimen>
+    <dimen name="hg_menu_elevation">10dp</dimen>
+
     <!-- Type scale (sp) -->
     <dimen name="hg_text_display">28sp</dimen>
     <dimen name="hg_text_h1">22sp</dimen>

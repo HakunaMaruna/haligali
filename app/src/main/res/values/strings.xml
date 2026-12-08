@@ -140,6 +140,10 @@
     <string name="msg_reply">Ответить</string>
     <string name="msg_reply_quote">Ответ</string>
     <string name="msg_reply_message">Сообщение</string>
+    <string name="msg_status_read_at">Прочитано в %1$s</string>
+    <string name="msg_status_delivered_at">Доставлено в %1$s</string>
+    <string name="msg_status_sent_at">Отправлено в %1$s</string>
+    <string name="msg_status_received_at">Получено в %1$s</string>
     <string name="you_sender">Вы</string>
     <string name="msg_reply_photo">Фото</string>
     <string name="msg_reply_voice">Голосовое сообщение</string>

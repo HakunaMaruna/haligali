@@ -147,7 +147,7 @@ public class SettingsActivity extends AppCompatActivity {
         final java.util.List<String> existing = com.haligali.messenger.util.ChatFolders.folders(this);
         for (String f : existing) items.add("Удалить: " + f);
         String[] arr = items.toArray(new String[0]);
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.folders_manage)
                 .setItems(arr, (d, which) -> {
                     if (which == 0) {
@@ -168,7 +168,7 @@ public class SettingsActivity extends AppCompatActivity {
         input.setHint(R.string.folder_name_hint);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         input.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.folder_new)
                 .setView(input)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -187,7 +187,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void showLogsDialog() {
         String[] items = new String[]{getString(R.string.logs_menu_send), getString(R.string.logs_menu_save), getString(R.string.logs_menu_clear)};
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.settings_logs)
                 .setItems(items, (d, which) -> {
                     if (which == 0) shareLogs();
@@ -208,7 +208,7 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void confirmClearLogs() {
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.logs_clear_title)
                 .setPositiveButton(R.string.clear, (d, w) -> {
                     DiagLog.clear();
