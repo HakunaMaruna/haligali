@@ -1,4 +1,5 @@
-"on": workflow_dispatch
+"on":
+  workflow_dispatch:
 name: apply-ch3
 permissions: contents: write
 jobs:
