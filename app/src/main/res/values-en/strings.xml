@@ -132,4 +132,27 @@
     <string name="channel_admin_revoke_confirm">Remove %1$s from channel admins?</string>
     <string name="channel_admin_self">%1$s (you)</string>
     <string name="channel_read_only">Only admins can post</string>
+    <string name="channel_address_section">Channel address</string>
+    <string name="channel_address_username">Channel name: @%1$s</string>
+    <string name="channel_address_copy">Copy public link</string>
+    <string name="channel_address_copied">Link copied</string>
+    <string name="channel_links_section">Invite links</string>
+    <string name="channel_links_hint">Limit a link by expiry and number of joins, and revoke it when it is no longer needed.</string>
+    <string name="channel_link_create">Create invite link</string>
+    <string name="channel_link_expiry">Link lifetime</string>
+    <string name="channel_link_uses">Usage limit</string>
+    <string name="channel_link_days">%1$d days</string>
+    <string name="channel_link_day_one">1 day</string>
+    <string name="channel_link_week">7 days</string>
+    <string name="channel_link_month">30 days</string>
+    <string name="channel_link_forever">No expiry</string>
+    <string name="channel_link_unlimited">Unlimited</string>
+    <string name="channel_link_created">Link created</string>
+    <string name="channel_link_revoke">Revoke</string>
+    <string name="channel_link_revoked">Link revoked</string>
+    <string name="channel_link_meta">Uses: %1$d of %2$s</string>
+    <string name="channel_link_meta_dead">Link is no longer valid</string>
+    <string name="channel_link_expires">until %1$s</string>
+    <string name="channel_link_copy_hint">Tap to copy</string>
+    <string name="channel_link_empty">No links yet</string>
 </resources>

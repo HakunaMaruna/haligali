@@ -1,0 +1,48 @@
+package com.haligali.messenger.util;
+
+import com.haligali.messenger.XmppDefaults;
+
+/**
+ * Public address of a channel. A channel is a MUC room, so its address is the
+ * room's localpart: {@code room@conference.<domain>} is {@code @room}. The
+ * public link is built on the same server the app talks to, so it never points
+ * at a host this build does not know about.
+ */
+public final class ChannelAddress {
+    /** Base for public links (the build's XMPP host). */
+    private static final String BASE = "https://" + XmppDefaults.XMPP_HOST;
+
+    private ChannelAddress() {}
+
+    /** Channel name without '@': localpart of the room JID. */
+    public static String username(String roomJid) {
+        if (roomJid == null) return "";
+        String s = roomJid.trim();
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        int at = s.indexOf('@');
+        return at > 0 ? s.substring(0, at) : s;
+    }
+
+    /** https://host/c/<username>, or an empty string for an unusable JID. */
+    public static String publicLink(String roomJid) {
+        String u = username(roomJid);
+        return u.isEmpty() ? "" : BASE + "/c/" + u;
+    }
+
+    /** https://host/join/<username>?t=<token> */
+    public static String inviteLink(String roomJid, String token) {
+        String u = username(roomJid);
+        if (u.isEmpty() || token == null || token.isEmpty()) return "";
+        return BASE + "/join/" + u + "?t=" + token;
+    }
+
+    /** Same rules as the account login: 5-32 chars, a-z 0-9 . _ - */
+    public static boolean isValidUsername(String candidate) {
+        if (candidate == null) return false;
+        String u = candidate.trim().toLowerCase(java.util.Locale.ROOT);
+        if (u.length() < 5 || u.length() > 32) return false;
+        if (!u.matches("[a-z0-9._-]+")) return false;
+        return !u.startsWith(".") && !u.startsWith("-") && !u.startsWith("_");
+    }
+}

@@ -23,6 +23,8 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelAddress;
+import com.haligali.messenger.util.ChannelInviteLinks;
 import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.FriendsStore;
@@ -61,6 +63,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private View privacyCard;
     private SwitchCompat privateSwitch;
     private boolean bindingPrivate;
+
+    // Public address (@username) and invite links with expiry / usage limit.
+    private TextView channelUsername;
+    private TextView channelPublicLink;
+    private View inviteLinksCard;
+    private LinearLayout inviteLinkList;
 
     private final ActivityResultLauncher<String> pickPhoto =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -111,6 +119,17 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             applyPrivacy(checked);
         });
         addAdminButton.setOnClickListener(v -> showAddAdminDialog());
+
+        channelUsername = findViewById(R.id.channelUsername);
+        channelPublicLink = findViewById(R.id.channelPublicLink);
+        inviteLinksCard = findViewById(R.id.inviteLinksCard);
+        inviteLinkList = findViewById(R.id.inviteLinkList);
+        bindAddress();
+        findViewById(R.id.copyPublicLink).setOnClickListener(
+                v -> copyText(ChannelAddress.publicLink(roomJid)));
+        findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
+        renderInviteLinks();
+
         applyRoleUi();
 
         bindAvatar();
@@ -456,6 +475,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (addAdminButton != null) {
                     addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
+                if (inviteLinksCard != null) {
+                    inviteLinksCard.setVisibility(admin ? View.VISIBLE : View.GONE);
+                }
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();
@@ -558,6 +580,132 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 }
             });
         }, "channel-privacy").start();
+    }
+
+    /** @username is the MUC room localpart, so it only has to be displayed. */
+    private void bindAddress() {
+        String username = ChannelAddress.username(roomJid);
+        if (channelUsername != null) {
+            channelUsername.setText(username.isEmpty() ? roomJid
+                    : getString(R.string.channel_address_username, username));
+        }
+        if (channelPublicLink != null) {
+            channelPublicLink.setText(ChannelAddress.publicLink(roomJid));
+        }
+    }
+
+    private void copyText(String text) {
+        if (text == null || text.isEmpty()) return;
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("HaliGali", text));
+            Toast.makeText(this, R.string.channel_address_copied, Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            DiagLog.w("CHANNEL", "clipboard: " + t);
+        }
+    }
+
+    /** Two short pickers: link lifetime, then usage limit. */
+    private void showCreateLinkDialog() {
+        final int[] days = {1, 7, 30, 0};
+        final String[] expiry = {
+                getString(R.string.channel_link_day_one),
+                getString(R.string.channel_link_week),
+                getString(R.string.channel_link_month),
+                getString(R.string.channel_link_forever)
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_link_expiry)
+                .setItems(expiry, (d, which) -> showLinkUsesDialog(days[which]))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showLinkUsesDialog(final int days) {
+        final int[] uses = {1, 10, 100, 0};
+        final String[] labels = {
+                "1", "10", "100", getString(R.string.channel_link_unlimited)
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_link_uses)
+                .setItems(labels, (d, which) -> {
+                    ChannelInviteLinks.create(this, roomJid, days, uses[which]);
+                    renderInviteLinks();
+                    Toast.makeText(this, R.string.channel_link_created, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void renderInviteLinks() {
+        if (inviteLinkList == null) return;
+        inviteLinkList.removeAllViews();
+        List<ChannelInviteLinks.Link> links = ChannelInviteLinks.list(this, roomJid);
+        if (links.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.channel_link_empty);
+            empty.setTextColor(getColor(R.color.text_secondary));
+            empty.setTextSize(12);
+            empty.setPadding(0, 4, 0, 4);
+            inviteLinkList.addView(empty);
+            return;
+        }
+        final java.text.DateFormat df =
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT);
+        for (final ChannelInviteLinks.Link link : links) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 6, 0, 6);
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+
+            TextView url = new TextView(this);
+            url.setText(ChannelAddress.inviteLink(roomJid, link.token));
+            url.setTextColor(getColor(R.color.text_primary));
+            url.setTextSize(13);
+            col.addView(url);
+
+            String limit = link.maxUses > 0
+                    ? String.valueOf(link.maxUses) : getString(R.string.channel_link_unlimited);
+            StringBuilder meta = new StringBuilder(
+                    getString(R.string.channel_link_meta, link.uses, limit));
+            if (link.expiresAt > 0L) {
+                meta.append(" · ").append(getString(R.string.channel_link_expires,
+                        df.format(new java.util.Date(link.expiresAt))));
+            }
+            if (!link.usable()) {
+                meta.append(" · ").append(getString(R.string.channel_link_meta_dead));
+            }
+            TextView metaView = new TextView(this);
+            metaView.setText(meta.toString());
+            metaView.setTextColor(getColor(R.color.text_secondary));
+            metaView.setTextSize(11);
+            col.addView(metaView);
+
+            row.addView(col, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (link.usable()) {
+                TextView revoke = new TextView(this);
+                revoke.setText(R.string.channel_link_revoke);
+                revoke.setTextColor(getColor(R.color.hg_primary_text));
+                revoke.setTextSize(13);
+                revoke.setPadding(12, 8, 0, 8);
+                revoke.setOnClickListener(v -> {
+                    ChannelInviteLinks.revoke(this, roomJid, link.token);
+                    renderInviteLinks();
+                    Toast.makeText(this, R.string.channel_link_revoked, Toast.LENGTH_SHORT).show();
+                });
+                row.addView(revoke);
+            }
+
+            row.setOnClickListener(v -> copyText(link.url(roomJid)));
+            row.setContentDescription(getString(R.string.channel_link_copy_hint));
+            inviteLinkList.addView(row);
+        }
     }
 
     private void loadMembers() {

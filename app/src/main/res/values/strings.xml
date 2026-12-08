@@ -489,4 +489,27 @@
     <string name="channel_admin_revoke_confirm">Снять %1$s с роли администратора?</string>
     <string name="channel_admin_self">%1$s (вы)</string>
     <string name="channel_read_only">Только администраторы могут публиковать</string>
+    <string name="channel_address_section">Адрес канала</string>
+    <string name="channel_address_username">Имя канала: @%1$s</string>
+    <string name="channel_address_copy">Скопировать публичную ссылку</string>
+    <string name="channel_address_copied">Ссылка скопирована</string>
+    <string name="channel_links_section">Инвайт-ссылки</string>
+    <string name="channel_links_hint">Ссылку можно ограничить сроком и числом входов, а ненужную — отозвать.</string>
+    <string name="channel_link_create">Создать инвайт-ссылку</string>
+    <string name="channel_link_expiry">Срок действия ссылки</string>
+    <string name="channel_link_uses">Лимит использований</string>
+    <string name="channel_link_days">%1$d дн.</string>
+    <string name="channel_link_day_one">1 день</string>
+    <string name="channel_link_week">7 дней</string>
+    <string name="channel_link_month">30 дней</string>
+    <string name="channel_link_forever">Бессрочно</string>
+    <string name="channel_link_unlimited">Без ограничений</string>
+    <string name="channel_link_created">Ссылка создана</string>
+    <string name="channel_link_revoke">Отозвать</string>
+    <string name="channel_link_revoked">Ссылка отозвана</string>
+    <string name="channel_link_meta">Использований: %1$d из %2$s</string>
+    <string name="channel_link_meta_dead">Ссылка недействительна</string>
+    <string name="channel_link_expires">до %1$s</string>
+    <string name="channel_link_copy_hint">Нажмите, чтобы скопировать</string>
+    <string name="channel_link_empty">Ссылок пока нет</string>
 </resources>
