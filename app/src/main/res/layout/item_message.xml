@@ -213,6 +213,24 @@
             android:paddingEnd="@dimen/hg_bubble_padding_h"
             android:paddingTop="@dimen/hg_bubble_padding_v" />
 
+        <LinearLayout android:id="@+id/albumContainer"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone"
+            android:paddingStart="@dimen/hg_bubble_padding_h" android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingTop="4dp" android:paddingBottom="4dp"/>
+
+        <LinearLayout android:id="@+id/pollContainer"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone"
+            android:paddingStart="@dimen/hg_bubble_padding_h" android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingTop="4dp" android:paddingBottom="4dp"/>
+
+        <LinearLayout android:id="@+id/buttonsContainer"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone"
+            android:paddingStart="@dimen/hg_bubble_padding_h" android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingTop="4dp" android:paddingBottom="4dp"/>
+
         <LinearLayout android:id="@+id/linkPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:visibility="gone" android:background="@drawable/bg_link_preview_in"
             android:clipToOutline="true"
