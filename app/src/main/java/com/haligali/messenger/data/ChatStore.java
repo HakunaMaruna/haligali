@@ -128,6 +128,10 @@ public final class ChatStore {
     /** @return true if the message was new, false if it was already stored (duplicate). */
     public static synchronized boolean addMessage(Msg m) {
         init(appCtx);
+        if (isDeleted(m)) {
+            com.haligali.messenger.util.DiagLog.i("STORE", "skip deleted msg id=" + (m == null ? null : m.id));
+            return false;
+        }
         List<Msg> list = threads.get(m.peer);
         if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
         if (m.id != null) {
@@ -565,6 +569,7 @@ public final class ChatStore {
     }
 
     public static synchronized void deleteMessageLocal(String peer, String msgId) {
+        markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);
         if (list == null) return;
         for (int i=0;i<list.size();i++) {
@@ -574,6 +579,7 @@ public final class ChatStore {
     }
 
     public static synchronized void deleteMessageForAll(String peer, String msgId) {
+        markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);
         if (list == null) return;
         for (Msg m : list) {
@@ -596,6 +602,113 @@ public final class ChatStore {
             android.content.SharedPreferences sp = appCtx.getSharedPreferences("tombstones", android.content.Context.MODE_PRIVATE);
             sp.edit().putLong(msgId, System.currentTimeMillis()).apply();
         } catch (Throwable ignored) {}
+    }
+
+    // ---- Persistent blocklist of deleted messages (prevents MAM/live re-import) ----
+    private static final String DELETED_PREF = "deleted_msgs";
+    private static android.content.SharedPreferences deletedSp() {
+        return appCtx.getSharedPreferences(DELETED_PREF, android.content.Context.MODE_PRIVATE);
+    }
+
+    private static String deletedContentKey(Msg m) {
+        if (m == null) return "";
+        String text = m.text == null ? "" : m.text;
+        String kind = m.mediaKind == null ? "" : m.mediaKind;
+        String media = m.mediaUrl != null ? m.mediaUrl : (m.mediaLocalPath != null ? m.mediaLocalPath : "");
+        return (m.peer == null ? "" : m.peer) + "|" + m.outgoing + "|" + kind + "|" + media + "|" + text;
+    }
+
+    /** Record a message as deleted so MAM/live delivery cannot re-add it. */
+    public static synchronized void markDeleted(String peer, String msgId) {
+        if (appCtx == null) return;
+        Msg target = null;
+        List<Msg> list = threads.get(peer);
+        if (list != null && msgId != null) {
+            for (Msg m : list) if (msgId.equals(m.id)) { target = m; break; }
+        }
+        try {
+            android.content.SharedPreferences sp = deletedSp();
+            if (msgId != null && !msgId.isEmpty()) {
+                java.util.Set<String> ids = new java.util.HashSet<>(sp.getStringSet("ids", new java.util.HashSet<>()));
+                ids.add(msgId);
+                sp.edit().putStringSet("ids", ids).apply();
+            }
+            if (target != null && (target.id == null || target.id.isEmpty())) {
+                java.util.Set<String> sigs = new java.util.HashSet<>(sp.getStringSet("sigs", new java.util.HashSet<>()));
+                sigs.add(deletedContentKey(target));
+                sp.edit().putStringSet("sigs", sigs).apply();
+            }
+            if (target != null && target.deletedForAll) {
+                // already tombstoned; keep id either way
+                if (target.id != null && !target.id.isEmpty()) {
+                    java.util.Set<String> ids = new java.util.HashSet<>(sp.getStringSet("ids", new java.util.HashSet<>()));
+                    ids.add(target.id);
+                    sp.edit().putStringSet("ids", ids).apply();
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (target != null) markDeletedMsg(target);
+    }
+
+    private static void markDeletedMsg(Msg m) {
+        if (appCtx == null || m == null) return;
+        try {
+            android.content.SharedPreferences sp = deletedSp();
+            if (m.id != null && !m.id.isEmpty()) {
+                java.util.Set<String> ids = new java.util.HashSet<>(sp.getStringSet("ids", new java.util.HashSet<>()));
+                ids.add(m.id);
+                sp.edit().putStringSet("ids", ids).apply();
+            } else {
+                java.util.Set<String> sigs = new java.util.HashSet<>(sp.getStringSet("sigs", new java.util.HashSet<>()));
+                sigs.add(deletedContentKey(m));
+                sp.edit().putStringSet("sigs", sigs).apply();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static synchronized boolean isDeletedId(String id) {
+        if (appCtx == null || id == null || id.isEmpty()) return false;
+        try {
+            java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
+            return ids != null && ids.contains(id);
+        } catch (Throwable ignored) { return false; }
+    }
+
+    public static synchronized boolean isDeleted(Msg m) {
+        if (appCtx == null || m == null) return false;
+        try {
+            if (m.id != null && !m.id.isEmpty()) {
+                java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
+                if (ids != null && ids.contains(m.id)) return true;
+            } else {
+                java.util.Set<String> sigs = deletedSp().getStringSet("sigs", null);
+                if (sigs != null && sigs.contains(deletedContentKey(m))) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Migrate legacy tombstones on load so already-deleted messages stay gone. */
+    private static synchronized void migrateDeletedOnLoad() {
+        if (appCtx == null) return;
+        try {
+            // tombstones prefs: id -> timestamp
+            android.content.SharedPreferences tsp = appCtx.getSharedPreferences("tombstones", android.content.Context.MODE_PRIVATE);
+            java.util.Map<String,?> all = tsp.getAll();
+            for (String id : all.keySet()) {
+                if (id == null || id.isEmpty()) continue;
+                java.util.Set<String> ids = new java.util.HashSet<>(deletedSp().getStringSet("ids", new java.util.HashSet<>()));
+                ids.add(id);
+                deletedSp().edit().putStringSet("ids", ids).apply();
+            }
+        } catch (Throwable ignored) {}
+        // deletedForAll rows still in DB
+        for (List<Msg> list : new java.util.ArrayList<>(threads.values())) {
+            if (list == null) continue;
+            for (Msg m : list) {
+                if (m != null && m.deletedForAll) markDeletedMsg(m);
+            }
+        }
     }
 
     /** Remove deleted-for-all tombstones after grace period (2 min) or if orphaned from old session. */
@@ -940,7 +1053,8 @@ public final class ChatStore {
                 if (c.unread > 0) unread.put(c.peer, c.unread);
                 if (c.mention) mentions.put(c.peer, true);
             }
-        } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {}
+        try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}
 
         // 2) if Room empty, import legacy JSON once
         if (threads.isEmpty()) {

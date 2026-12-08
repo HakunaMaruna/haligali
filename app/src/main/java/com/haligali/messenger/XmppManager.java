@@ -221,6 +221,7 @@ public class XmppManager {
                 try {
                     if (msg == null || msg.getBody() == null) return;
                     String sid = msg.getStanzaId();
+                    if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
                             && ChatStore.hasMessage(roomJid, sid)) return;
                     com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
@@ -1185,6 +1186,7 @@ public class XmppManager {
             ChatStore.ensureThread(room, null, ChatType.CHANNEL);
             String sid = null;
             if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
+            if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
             if (sid != null && !sid.isEmpty() && ChatStore.hasMessage(room, sid)) return;
             Msg m = new Msg(room, false, body, true);
             m.id = sid;
@@ -2201,6 +2203,11 @@ public class XmppManager {
         com.haligali.messenger.util.DiagLog.i("RECV", "peer=" + peer + " outgoing=" + outgoing
                 + " len=" + text.length() + " encrypted=" + encrypted
                 + " id=" + resolvedId);
+        // Deleted messages must never come back from MAM/live delivery.
+        if (resolvedId != null && !resolvedId.isEmpty() && com.haligali.messenger.data.ChatStore.isDeletedId(resolvedId)) {
+            com.haligali.messenger.util.DiagLog.i("RECV", "skip deleted id=" + resolvedId + " peer=" + peer);
+            return;
+        }
         // Early dedupe for MAM re-sync: avoid re-decrypt/re-download side effects.
         if (resolvedId != null && !resolvedId.isEmpty() && com.haligali.messenger.data.ChatStore.hasMessage(peer, resolvedId)) {
             // The stored copy was created from the device clock (live delivery or a
@@ -2255,6 +2262,10 @@ public class XmppManager {
             }
         }
 
+        if (com.haligali.messenger.data.ChatStore.isDeleted(msgObj)) {
+            com.haligali.messenger.util.DiagLog.i("RECV", "skip deleted msg peer=" + peer + " id=" + msgObj.id);
+            return;
+        }
         boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
         if (added) {
             if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
