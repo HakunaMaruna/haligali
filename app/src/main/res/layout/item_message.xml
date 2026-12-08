@@ -75,8 +75,7 @@
                 android:maxWidth="280dp"
                 android:maxHeight="420dp"
                 android:scaleType="fitCenter"
-                android:background="@android:color/transparent"
-                android:padding="2dp"
+
                 android:contentDescription="@string/attach_photo" />
             <LinearLayout
                 android:id="@+id/imageMetaBar"

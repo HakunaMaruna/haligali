@@ -140,17 +140,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
                 com.haligali.messenger.util.DiagLog.i("UI", "pickImages result count=" + (uris == null ? "null" : uris.size()));
                 if (uris == null || uris.isEmpty()) return;
-                // Одиночное фото из галереи — тот же путь, что и фото с камеры:
-                // выбор сжатия/файла и возможность написать подпись (caption).
-                if (uris.size() == 1) {
-                    Uri single = uris.get(0);
-                    if (single != null) {
-                        try { getContentResolver().takePersistableUriPermission(single, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-                        try { onMediaPicked(single, MediaStore.KIND_IMAGE); }
-                        catch (Throwable t) { com.haligali.messenger.util.DiagLog.e("UI", "pickImages single failed: " + t); Toast.makeText(this, "Не удалось открыть вложение: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
-                    }
-                    return;
-                }
                 int n = Math.min(10, uris.size());
                 for (int i = 0; i < n; i++) {
                     Uri uri = uris.get(i);
@@ -331,7 +320,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (fmtCode != null) fmtCode.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
         View fmtQuote = findViewById(R.id.fmtQuote);
         if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
-        View fmtLink = findViewById(R.id.fmtLink); if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
+        View fmtLink = findViewById(R.id.fmtLink);
+        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
