@@ -162,14 +162,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void showChatMenu(View anchor, Conversation c) {
         View menu = getLayoutInflater().inflate(R.layout.chat_context_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        // anchor under the tapped row
-        anchor.post(() -> popup.showAsDropDown(anchor, dp(24), -anchor.getHeight() + dp(8)));
+        com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
 
         TextView tArchive = menu.findViewById(R.id.textArchive);
         boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
@@ -203,6 +198,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             popup.dismiss();
             confirmDeleteChat(anchor, c);
         });
+        com.haligali.messenger.ui.modal.ModalUi.showAnchored(this, anchor, menu, popup);
     }
 
     private void showFolderPicker(Conversation c) {
@@ -212,12 +208,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         folders.add(getString(R.string.folder_new));
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
+                menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
+        com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
         ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.folder_pick);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         for (int i = 0; i < folders.size(); i++) {
@@ -243,7 +236,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             });
             items.addView(row);
         }
-        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
+        com.haligali.messenger.ui.modal.ModalUi.showCentered(this, findViewById(R.id.list), menu, popup);
     }
 
     private void promptCreateFolder(Conversation c) {
@@ -272,7 +265,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             Toast.makeText(this, R.string.folder_created, Toast.LENGTH_SHORT).show();
             refresh();
         });
-        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
+        com.haligali.messenger.ui.modal.ModalUi.showCentered(this, findViewById(R.id.list), menu, popup);
         input.requestFocus();
       } catch (Throwable t) {
         android.util.Log.e("HG", "promptCreateFolder", t);
@@ -301,7 +294,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             refresh();
         });
         menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
-        anchor.post(() -> popup.showAtLocation(anchor, android.view.Gravity.CENTER, 0, 0));
+        com.haligali.messenger.ui.modal.ModalUi.showCentered(this, anchor, menu, popup);
     }
 
     /** Star action in the header: list every message marked "В избранное". */
@@ -328,12 +321,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         }
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
+                menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
+        com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
         ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.favorites_title);
         android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
         for (int i : order) {
