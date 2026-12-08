@@ -1,0 +1,37 @@
+name: Restore CHANNELS_PROGRESS.md
+on: workflow_dispatch
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Restore full file from previous commit
+        run: |
+          git show bed6127:CHANNELS_PROGRESS.md > CHANNELS_PROGRESS.md
+          cat >> CHANNELS_PROGRESS.md << 'EOF'
+
+## Обновление 2026-12-08 — подпись (caption) для фото из галереи
+
+- Одиночное фото из галереи (множественный пикер, 1 фото) теперь использует тот же путь, что и фото с камеры: выбор сжатия/файла + диалог подписи (caption).
+- В `pickImages` callback при `uris.size() == 1` вызывается `onMediaPicked(single, KIND_IMAGE)`; множественный выбор отправляется без caption как раньше.
+- Исправлены строки fmtLink в `ChatKitChatActivity.java` (кавычки href).
+- Сборка APK успешна: GitHub Actions run 495 (status success).
+- Прямые ссылки APK (run 495):
+  - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-495.apk
+  - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-495.apk
+EOF
+      - name: Commit and push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "Dmitry Slonim"
+          git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
+          git add CHANNELS_PROGRESS.md
+          git commit -m "docs: restore full CHANNELS_PROGRESS.md + append caption gallery note"
+          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/HakunaMaruna/haligali.git
+          git push origin main
