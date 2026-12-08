@@ -1,5 +1,6 @@
 name: Restore CHANNELS_PROGRESS.md
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
   restore:
     runs-on: ubuntu-latest
@@ -10,7 +11,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
-      - name: Restore full file from previous commit
+      - name: Restore full file
         run: |
           git show bed6127:CHANNELS_PROGRESS.md > CHANNELS_PROGRESS.md
           cat >> CHANNELS_PROGRESS.md << 'EOF'
