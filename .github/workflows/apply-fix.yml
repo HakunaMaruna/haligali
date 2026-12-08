@@ -1,1 +1,18 @@
-PLACEHOLDER_WILL_BE_REPLACED
+name: apply-fix
+permissions:
+  contents: write
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore Java file from original and apply edits
+        run: |
+          python3 - << 'PYEOF'
+          import textwrap
+          p = 'app/...'
