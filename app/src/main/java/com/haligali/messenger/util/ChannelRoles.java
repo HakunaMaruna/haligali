@@ -33,9 +33,10 @@ public final class ChannelRoles {
         // Affiliation lists may be forbidden for a plain member; the occupant
         // role still tells us whether posting is allowed (visitor = no voice).
         try {
-            Occupant me = muc.getOccupant(muc.getNickname());
-            if (me != null) {
-                MUCRole role = me.getRole();
+            for (Occupant o : muc.getOccupants()) {
+                if (o.getJid() == null) continue;
+                if (!ownBareJid.equalsIgnoreCase(o.getJid().asBareJid().toString())) continue;
+                MUCRole role = o.getRole();
                 if (role == MUCRole.moderator || role == MUCRole.participant) return Role.ADMIN;
                 if (role == MUCRole.visitor) return Role.SUBSCRIBER;
             }
