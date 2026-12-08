@@ -1,4 +1,6 @@
 name: apply-java
+permissions:
+  contents: write
 on:
   push:
     branches: [main]
@@ -84,6 +86,7 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
+          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           git add -A
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -m "feat: caption html editor, voice bubble alignment, green lock visible"
@@ -93,6 +96,7 @@ jobs:
           rm -f .github/workflows/apply-java.yml
           git config user.name "github-actions"
           git config user.email "actions@github.com"
+          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           git add -A
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -m "chore: remove apply-java workflow"
