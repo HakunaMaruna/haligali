@@ -72,7 +72,8 @@
                 android:src="@drawable/ic_emoji" android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/emoji" android:padding="6dp" android:scaleType="centerInside"/>
 
-            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:clipChildren="false" android:clipToPadding="false">
                 <EditText android:id="@+id/input" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:hint="@string/type_message" android:background="@null" android:paddingTop="10dp" android:paddingBottom="10dp"
                     android:paddingStart="4dp" android:paddingEnd="4dp"
@@ -83,7 +84,8 @@
                 <LinearLayout android:id="@+id/recordingBar"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical"
-                    android:visibility="gone" android:paddingTop="6dp" android:paddingBottom="6dp">
+                    android:visibility="gone" android:paddingTop="6dp" android:paddingBottom="6dp"
+                    android:paddingEnd="8dp" android:clipChildren="false" android:clipToPadding="false">
                     <ImageButton android:id="@+id/recordDelete" android:layout_width="36dp" android:layout_height="36dp"
                         android:src="@drawable/ic_trash" android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/msg_delete" android:padding="6dp" android:scaleType="centerInside"/>
@@ -96,6 +98,7 @@
                         android:textColor="@color/text_primary" android:textSize="15sp" />
                     <TextView android:id="@+id/recordHint" android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_weight="1" android:layout_marginStart="10dp"
+                        android:minWidth="0dp" android:minHeight="0dp"
                         android:text="@string/recording_in_progress" android:textColor="@color/text_secondary"
                         android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
                     <ImageButton android:id="@+id/recordPause" android:layout_width="36dp" android:layout_height="36dp"
