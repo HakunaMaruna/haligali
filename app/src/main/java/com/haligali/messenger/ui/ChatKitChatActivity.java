@@ -1429,9 +1429,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (statusDot != null) statusDot.setVisibility(View.GONE);
             if (sub != null) {
                 String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
-                sub.setText(desc != null && !desc.trim().isEmpty() ? desc
-                        : getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
-                        ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+                if (desc != null && !desc.trim().isEmpty()) {
+                    sub.setText(android.text.Html.fromHtml(desc, android.text.Html.FROM_HTML_MODE_LEGACY));
+                } else {
+                    sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
+                            ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+                }
             }
             return;
         }

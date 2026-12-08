@@ -51,6 +51,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     private ImageView avatarPhoto;
     private TextView avatarLetter;
+    private EditText channelNameField;
     private EditText descriptionField;
     private SwitchCompat omemoSwitch;
     private TextView memberCount;
@@ -102,13 +103,15 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         memberCount = findViewById(R.id.memberCount);
         memberList = findViewById(R.id.memberList);
 
-        ((TextView) findViewById(R.id.channelName)).setText(XmppManager.displayName(title));
+        channelNameField = findViewById(R.id.channelName);
+        if (channelNameField != null) channelNameField.setText(title);
         ((TextView) findViewById(R.id.channelJid)).setText(roomJid);
 
         findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
 
         descriptionField.setText(ChannelSettings.description(this, roomJid));
         findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
+        bindFormatBar();
 
         omemoSwitch.setChecked(ChannelSettings.encrypted(this, roomJid));
         omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
@@ -258,14 +261,116 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }
     }
 
+    private void bindFormatBar() {
+        View b = findViewById(R.id.fmtBold);
+        if (b != null) b.setOnClickListener(v -> insertFormatTag("<b>", "</b>"));
+        View i = findViewById(R.id.fmtItalic);
+        if (i != null) i.setOnClickListener(v -> insertFormatTag("<i>", "</i>"));
+        View c = findViewById(R.id.fmtCode);
+        if (c != null) c.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
+        View q = findViewById(R.id.fmtQuote);
+        if (q != null) q.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
+        View l = findViewById(R.id.fmtLink);
+        if (l != null) l.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
+    }
+
+    private void insertFormatTag(String open, String close) {
+        if (descriptionField == null) return;
+        int start = descriptionField.getSelectionStart();
+        int end = descriptionField.getSelectionEnd();
+        if (start < 0) start = descriptionField.getText().length();
+        if (end < 0) end = start;
+        int a = Math.min(start, end);
+        int b = Math.max(start, end);
+        String sel = "";
+        try { sel = descriptionField.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+        String replacement = open + sel + close;
+        try { descriptionField.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+        int pos = a + open.length() + sel.length();
+        try { descriptionField.setSelection(pos); } catch (Throwable ignored) {}
+    }
+
     private void saveDescription() {
+        String name = title;
+        if (channelNameField != null) {
+            name = channelNameField.getText().toString().trim();
+            if (name.isEmpty()) name = title;
+        }
         String desc = descriptionField.getText().toString().trim();
-        ChannelSettings.setDescription(this, roomJid, desc);
+        desc = sanitizeDescription(desc);
+        final String safeDesc = desc;
+        final String safeName = name;
+        title = safeName;
+        ChannelSettings.setDescription(this, roomJid, safeDesc);
         Toast.makeText(this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
-        final String name = title;
         new Thread(() -> {
-            try { xmpp.updateChannelInfo(roomJid, name, desc); } catch (Throwable ignored) {}
+            try { xmpp.updateChannelInfo(roomJid, safeName, safeDesc); } catch (Throwable ignored) {}
         }, "channel-info").start();
+    }
+
+    /**
+     * Allow only a small, safe subset of HTML in channel descriptions:
+     * b, i, u, strong, em, code, blockquote, a (http/https href only), br, p.
+     * Everything else is stripped; scripts and event handlers are removed.
+     */
+    private static String sanitizeDescription(String input) {
+        if (input == null) return "";
+        String s = input;
+        // Drop dangerous blocks entirely.
+        s = s.replaceAll("(?is)<script[^>]*>.*?</script>", "");
+        s = s.replaceAll("(?is)<style[^>]*>.*?</style>", "");
+        s = s.replaceAll("(?is)<iframe[^>]*>.*?</iframe>", "");
+        s = s.replaceAll("(?is)<object[^>]*>.*?</object>", "");
+        s = s.replaceAll("(?is)<embed[^>]*>", "");
+        s = s.replaceAll("(?is)<form[^>]*>.*?</form>", "");
+        // Remove any event handler attributes.
+        s = s.replaceAll("(?i)\\s+on[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", "");
+        java.util.regex.Pattern tag = java.util.regex.Pattern.compile("(?is)<(/?)([a-z0-9]+)([^>]*)>");
+        java.util.regex.Matcher m = tag.matcher(s);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String slash = m.group(1);
+            String name = m.group(2).toLowerCase(java.util.Locale.ROOT);
+            String attrs = m.group(3);
+            boolean allowed = name.equals("b") || name.equals("i") || name.equals("u")
+                    || name.equals("strong") || name.equals("em") || name.equals("code")
+                    || name.equals("blockquote") || name.equals("br") || name.equals("p")
+                    || name.equals("ul") || name.equals("ol") || name.equals("li")
+                    || name.equals("a");
+            if (!allowed) {
+                m.appendReplacement(out, "");
+                continue;
+            }
+            String replacement;
+            if (name.equals("a")) {
+                String href = "";
+                java.util.regex.Matcher hm = java.util.regex.Pattern
+                        .compile("(?i)href\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))")
+                        .matcher(attrs);
+                if (hm.find()) {
+                    String h = hm.group(2) != null ? hm.group(2)
+                            : hm.group(3) != null ? hm.group(3) : hm.group(4);
+                    if (h != null) {
+                        h = h.trim();
+                        String low = h.toLowerCase(java.util.Locale.ROOT);
+                        if (low.startsWith("http://") || low.startsWith("https://")
+                                || low.startsWith("mailto:")) {
+                            href = " href=\"" + h.replace("\"", "") + "\"";
+                        }
+                    }
+                }
+                replacement = "<" + slash + "a" + href + ">";
+            } else {
+                replacement = "<" + slash + name + ">";
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        // Strip any leftover javascript:/data: schemes in text.
+        String result = out.toString();
+        result = result.replaceAll("(?i)javascript:", "");
+        result = result.replaceAll("(?i)data:text/html", "");
+        return result.trim();
     }
 
     private void setEncryption(boolean enabled) {
