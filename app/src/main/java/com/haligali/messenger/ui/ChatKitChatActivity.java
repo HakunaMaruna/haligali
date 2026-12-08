@@ -320,8 +320,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View fmtItalic = findViewById(R.id.fmtItalic);
         if (fmtItalic != null) fmtItalic.setOnClickListener(v -> insertFormatTag("<i>", "</i>"));
         View fmtCode = findViewById(R.id.fmtCode);
-        if (fmtCode != null) fmtCode.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
-        View fmtQuote = findViewById(R.id.fmtQuote);
+        View fmtLink = findViewById(R.id.fmtLink);
+        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=''>", "</a>"));
         if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
         View fmtLink = findViewById(R.id.fmtLink);
         if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
