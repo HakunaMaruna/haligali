@@ -331,6 +331,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.meta.setVisibility(View.VISIBLE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
         h.body.setMaxWidth(dp(h, 300));
+        android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
+        if (bodyLp != null) {
+            bodyLp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.body.setLayoutParams(bodyLp);
+        }
         h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
         if (groupedNext) {
             // Keep one meta line per group; the bubble gets the bottom padding instead.
@@ -659,18 +664,31 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
+        // Photo-only keeps its original border. Captioned photos get a stronger
+        // modal-colored frame; both retain the original inset inside the image.
+        h.image.setBackgroundResource(hasCaption ? R.drawable.bg_photo_stroke_caption : R.drawable.bg_photo_stroke);
+        int photoPad = dp(h, hasCaption ? 3 : 2);
+        h.image.setPadding(photoPad, photoPad, photoPad, photoPad);
         if (hasCaption) {
-            // Keep bubble for caption readability, but constrain width to image width.
+            // Keep bubble for caption readability, but match it to the actual photo.
             h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
             h.bubble.setClipToOutline(true);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
             h.body.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), 0);
+            android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
+            if (bodyLp != null) {
+                bodyLp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+                h.body.setLayoutParams(bodyLp);
+            }
             h.meta.setVisibility(View.VISIBLE);
             h.meta.setPadding(dp(h, 10), dp(h, 2), dp(h, 10), dp(h, 8));
             setMeta(h, h.meta, time, m);
             h.imageMeta.setVisibility(View.GONE);
+            // Captioned photos hug the rendered photo instead of leaving the
+            // recycled/default 75% bubble wider than the image.
+            h.bubble.post(() -> fitPhotoCaptionBubbleToImage(h, m, imgMax));
         } else {
             // Photo-only: no bubble behind image, time overlaid on photo.
             h.bubble.setBackgroundResource(0);
@@ -773,6 +791,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180) return 180;
         if (o == androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270) return 270;
         return 0;
+    }
+
+    /** Keep a captioned photo bubble exactly as wide as the rendered photo. */
+    private void fitPhotoCaptionBubbleToImage(H h, Msg m, int maxPhotoWidth) {
+        if (h.currentMsg != m || h.bubble == null || h.image == null || h.body == null) return;
+        int actualPhotoWidth = h.image.getWidth();
+        if (actualPhotoWidth <= 0 || maxPhotoWidth <= 0) return;
+
+        int photoWidth = Math.max(1, Math.min(actualPhotoWidth, maxPhotoWidth));
+        android.view.ViewGroup.LayoutParams rawLp = h.bubble.getLayoutParams();
+        if (rawLp instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
+            // Caption and photo-only bubbles are reset by bind(); don't alter
+            // horizontal padding or sender/outgoing gravity here.
+            int horizontalPadding = h.bubble.getPaddingLeft() + h.bubble.getPaddingRight();
+            int horizontalMargins = 0;
+            if (h.imageWrap != null && h.imageWrap.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams imageLp = (LinearLayout.LayoutParams) h.imageWrap.getLayoutParams();
+                horizontalMargins = imageLp.leftMargin + imageLp.rightMargin;
+            }
+            lp.width = photoWidth + horizontalPadding + horizontalMargins;
+            h.bubble.setLayoutParams(lp);
+        }
+
+        h.body.setMaxWidth(photoWidth);
+        h.bubble.requestLayout();
     }
 
     private void bindFile(H h, Msg m) {
