@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.Html;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -214,6 +215,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     @Override public int getItemCount() { return items.size(); }
 
+
+    private CharSequence formatBody(String text) {
+        if (text == null || text.isEmpty()) return "";
+        try { return Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY); }
+        catch (Throwable t) { return text; }
+    }
+
     private void bind(H h, Msg m, int pos) {
         h.currentMsg = m;
         Context ctx = h.itemView.getContext();
@@ -403,7 +411,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 bindFile(h, m);
             } else {
                 h.body.setVisibility(View.VISIBLE);
-                h.body.setText(m.text == null ? "" : m.text);
+                h.body.setText(formatBody(m.text));
             }
         } else {
             // keep media hidden for tombstones
@@ -557,7 +565,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
             h.bubble.setClipToOutline(true);
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText(m.text);
+            h.body.setText(formatBody(m.text));
             h.body.setMaxWidth(imgMax);
             h.body.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), 0);
             h.meta.setVisibility(View.VISIBLE);
@@ -680,7 +688,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileName.setText(name);
         if (m.text != null && !m.text.isEmpty() && !m.text.startsWith("📎") && !m.text.startsWith("🎬")) {
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText(m.text);
+            h.body.setText(formatBody(m.text));
         }
         bindFileAction(h, m);
         View.OnClickListener open = v -> open(h, m);

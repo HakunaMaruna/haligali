@@ -30,6 +30,13 @@ public class Msg {
     public String author;        // signature author name (if enabled)
     public boolean silent;      // quiet post (no sound)
     public long expiresAt;      // auto-delete timestamp (0 = never)
+    // ---- channel post content (stage 4) ----
+    public java.util.List<String> albumMediaUrls;
+    public String pollQuestion;
+    public java.util.List<String> pollOptions;
+    public int pollCorrectIndex = -1;
+    public java.util.List<String> buttonLabels;
+    public java.util.List<String> buttonUrls;
     public boolean deletedForAll;
 
     // transient UI state (not persisted)
