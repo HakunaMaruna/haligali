@@ -140,17 +140,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
                 com.haligali.messenger.util.DiagLog.i("UI", "pickImages result count=" + (uris == null ? "null" : uris.size()));
                 if (uris == null || uris.isEmpty()) return;
-                // Single photo chosen from gallery -> same flow as a camera photo:
-                // compression/file choice dialog + caption prompt.
-                if (uris.size() == 1) {
-                    Uri single = uris.get(0);
-                    if (single != null) {
-                        try { getContentResolver().takePersistableUriPermission(single, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-                        try { onMediaPicked(single, MediaStore.KIND_IMAGE); }
-                        catch (Throwable t) { com.haligali.messenger.util.DiagLog.e("UI", "pickImages single failed: " + t); Toast.makeText(this, "Не удалось открыть вложение: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
-                    }
-                    return;
-                }
                 int n = Math.min(10, uris.size());
                 for (int i = 0; i < n; i++) {
                     Uri uri = uris.get(i);
@@ -332,7 +321,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View fmtQuote = findViewById(R.id.fmtQuote);
         if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
         View fmtLink = findViewById(R.id.fmtLink);
-        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=''>", "</a>"));
+        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
@@ -477,7 +466,7 @@ private void wireCaptionFormat(View root, EditText target) {
     View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
     View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
     View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\"">", "</a>"));
+    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=''">", "</a>"));
 }
 
 private void insertFormatTag(EditText target, String open, String close) {
