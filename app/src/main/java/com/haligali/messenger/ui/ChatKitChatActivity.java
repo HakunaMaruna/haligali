@@ -2036,14 +2036,11 @@ private void insertFormatTag(EditText target, String open, String close) {
 
     private void confirmClearHistory() {
         showConfirm(R.string.menu_clear_history, R.string.clear_history_confirm, R.string.clear, () -> {
-            // Clears locally, records a persistent per-chat clearing marker,
-            // filters older server MAM replays, removes server history, and
-            // tells the other participant to clear the same chat. The chat
-            // itself stays in the list.
-            xmpp.clearChatHistory(peer);
-            com.haligali.messenger.util.DraftStore.clear(this, peer);
-            if (input != null) input.setText("");
-            clearReply();
+            ChatStore.clearMessages(peer);
+            // Remember the moment of clearing: the MAM/archive sync that runs right
+            // after opening a chat must not pour the same history back in.
+            com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
+            com.haligali.messenger.util.PinnedStore.clear(this, peer);
             pinnedSignature = null;
             pendingUnread = 0;
             refresh();
