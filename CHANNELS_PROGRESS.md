@@ -8,3 +8,13 @@ $(cat /tmp/cp.md)
 - Прямые ссылки APK (run 421):
   - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-421.apk
   - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-421.apk
+
+## Обновление 2026-12-08 — описание (caption) под фото из галереи
+
+- Изменение: в `ChatKitChatActivity.pickImages` при выборе ровно одного фото из галереи вызывается `onMediaPicked(single, KIND_IMAGE)` — тот же путь, что и для фото с камеры (popup сжатия/файла + диалог описания). Множественный выбор отправляется без описания как раньше.
+- Дополнительно исправлена повреждённая строка `fmtLink` (лишние бэкслэши) — `"<a href=''>"`.
+- Удалены leftover apply-*.yml и patch.patch с main.
+- Сборка APK успешна: GitHub Actions run 472 (status success).
+- Прямые ссылки APK (run 472):
+  - Alice: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-472.apk
+  - Bob: https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-472.apk
