@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import com.haligali.messenger.ui.modal.ModalUi;
+import com.haligali.messenger.ui.modal.AppDialogs;
+
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -197,7 +200,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         adapter = new MessageAdapter();
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
-            @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
+            @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg, anchor); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
         });
@@ -595,7 +598,7 @@ private void insertFormatTag(EditText target, String open, String close) {
             fileName.setVisibility(View.VISIBLE);
             fileName.setText(name);
         }
-        final AlertDialog dlg = new AlertDialog.Builder(this)
+        final AlertDialog dlg = AppDialogs.builder(this)
                 .setView(v)
                 .create();
         if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -663,7 +666,7 @@ private void insertFormatTag(EditText target, String open, String close) {
 
     private void showRetryDialog(Msg msg) {
         if (msg == null) return;
-        new AlertDialog.Builder(this)
+        AlertDialog retryDlg = AppDialogs.builder(this)
                 .setTitle(R.string.retry_title)
                 .setMessage(msg.text == null ? "" : msg.text)
                 .setPositiveButton(R.string.retry, (d,w) -> {
@@ -680,20 +683,17 @@ private void insertFormatTag(EditText target, String open, String close) {
                     }, "retry-send").start();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+        AppDialogs.showStyled(retryDlg);
     }
 
-    private void showMessageActions(Msg msg) {
+    private void showMessageActions(Msg msg, View anchor) {
         if (msg == null) return;
         View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        ModalUi.haptic(anchor != null ? anchor : menu);
 
         View save = menu.findViewById(R.id.actionSave);
         boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
@@ -707,12 +707,18 @@ private void insertFormatTag(EditText target, String open, String close) {
         boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
         if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
 
-        menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
-        View sel = menu.findViewById(R.id.actionSelect);
-        if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
+        TextView statusLine = menu.findViewById(R.id.menuStatusLine);
+        if (statusLine != null) statusLine.setText(ModalUi.statusLine(this, msg));
+
         TextView pinText = menu.findViewById(R.id.textPin);
         boolean pinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
         if (pinText != null) pinText.setText(pinned ? R.string.msg_unpin : R.string.msg_pin);
+
+        // main card actions
+        View replyBtn = menu.findViewById(R.id.actionReply);
+        if (replyBtn != null) replyBtn.setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
+        View sel = menu.findViewById(R.id.actionSelect);
+        if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
         View pinBtn = menu.findViewById(R.id.actionPin);
         if (pinBtn != null) pinBtn.setOnClickListener(v -> {
             popup.dismiss();
@@ -721,14 +727,16 @@ private void insertFormatTag(EditText target, String open, String close) {
             Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
             refreshPinnedBar();
         });
-        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
+        View copyBtn = menu.findViewById(R.id.actionCopy);
+        if (copyBtn != null) copyBtn.setOnClickListener(v -> {
             popup.dismiss();
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
             Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
         });
-        menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
-        menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
+        if (forwardBtn != null) forwardBtn.setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
+        View favBtn = menu.findViewById(R.id.actionFavorite);
+        if (favBtn != null) favBtn.setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
             Toast.makeText(this, com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id)
@@ -737,7 +745,29 @@ private void insertFormatTag(EditText target, String open, String close) {
         if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
         View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
         if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
-        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+        View delBtn = menu.findViewById(R.id.actionDelete);
+        if (delBtn != null) delBtn.setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+
+        // quick actions card
+        View qr = menu.findViewById(R.id.quickReply);
+        if (qr != null) qr.setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
+        View qc = menu.findViewById(R.id.quickCopy);
+        if (qc != null) qc.setOnClickListener(v -> {
+            popup.dismiss();
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        });
+        View qf = menu.findViewById(R.id.quickForward);
+        if (qf != null) {
+            if (protectedCh) qf.setVisibility(View.GONE);
+            qf.setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
+        }
+        View qd = menu.findViewById(R.id.quickDelete);
+        if (qd != null) qd.setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+
+        View viewAnchor = anchor != null ? anchor : list;
+        ModalUi.showAnchored(this, viewAnchor, menu, popup);
     }
 
     private void setReply(Msg msg) {
@@ -815,12 +845,13 @@ private void insertFormatTag(EditText target, String open, String close) {
     private void confirmDeleteMessage(Msg msg) {
         View menu = getLayoutInflater().inflate(R.layout.delete_msg_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, menuWidth(),
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
+        PopupKit.closeStyled(menu, popup::dismiss);
+        ModalUi.haptic(menu);
         View delAll = menu.findViewById(R.id.actionDeleteAll);
         if (delAll != null) delAll.setVisibility(msg.outgoing ? View.VISIBLE : View.GONE);
         menu.findViewById(R.id.actionDeleteLocal).setOnClickListener(v -> {
@@ -835,7 +866,7 @@ private void insertFormatTag(EditText target, String open, String close) {
             refresh();
             ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
         });
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        ModalUi.showCentered(this, list, menu, popup);
     }
 
     private void showForwardPicker(Msg msg) {
@@ -1022,7 +1053,7 @@ private void insertFormatTag(EditText target, String open, String close) {
                     });
                     if (!p.builtIn) {
                         chip.setOnLongClickListener(v -> {
-                            new AlertDialog.Builder(this)
+                            AlertDialog packDlg = AppDialogs.builder(this)
                                     .setTitle(R.string.pack_delete)
                                     .setMessage(p.name)
                                     .setPositiveButton(R.string.clear, (d, w) -> {
@@ -1031,7 +1062,8 @@ private void insertFormatTag(EditText target, String open, String close) {
                                         renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
                                     })
                                     .setNegativeButton(android.R.string.cancel, null)
-                                    .show();
+                                    .create();
+                            AppDialogs.showStyled(packDlg);
                             return true;
                         });
                     }
@@ -1070,7 +1102,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         field.setSingleLine(true);
         int pad = dp(16);
         field.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this)
+        AlertDialog addPackDlg = AppDialogs.builder(this)
                 .setTitle(R.string.add_pack_by_link)
                 .setView(field)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -1078,7 +1110,8 @@ private void insertFormatTag(EditText target, String open, String close) {
                     if (!url.isEmpty()) installPackFromLink(url);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+        AppDialogs.showStyled(addPackDlg);
     }
 
     /** Install a pack from a link: JSON {name, items[]}, a JSON array, or plain lines. */

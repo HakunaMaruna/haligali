@@ -27,7 +27,10 @@
             android:textColor="@color/text_secondary"
             android:textSize="@dimen/hg_text_body_sm"
             android:maxLines="1"
-            android:ellipsize="end" />
+            android:ellipsize="end"
+            android:drawableStart="@drawable/ic_check_circle_on"
+            android:drawablePadding="6dp"
+            android:drawableTint="@color/text_secondary" />
 
         <View
             android:layout_width="match_parent"
