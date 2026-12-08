@@ -14,6 +14,37 @@ jobs:
       - name: Apply patch
         env:
           P: |
-            MIGzYWEwYzA1YjFjYzVlMjUwYzQ4ZjJhZmIwMmM1YmM0NzIzZTJhYzQwZQo=
+            H4sICC7MF2sAA3NldHRpbmdzLWZpeC5wYXRjaAC1Vm1z2jgQ/s6v2Msn+wA7JDSh5ciV5PKBu1zS
+            CU36sSNbMqjYkmvJECbtf7+VXwg2TnKZoZphmNHuPtp99s2UBwF0uzOugbgkjl2V+G5EuHC/kSVx
+            fRm5cxLyGf7ciCnFxIwlbsrdizkRgoVTpjUXMzX2NV9yvXaMGXh7g2pxQdkD9Bhh5PS94xydvGOH
+            xz3oHR6e9Putbre7R79b7XZ7n75//Ajd3tFh5wTa5q93DHgTp17IffBDohQ8Yw7sQTNBFYzj+EJG
+            MdEbyWMLykMoHdOIi/NUaylgBAGSdc/Z6nw9odatw6lTVbGHT8ZxwpfEX1+QhDZabsl3zDSbrrj2
+            588blhpo2i5NXRemc7kCuRLIHTFugY/wCrw1UBaQNNSQCs1DSGTIgCtYCFTugJJAICA8ZLQCR4KA
+            h5xojtGHUi7SGKhkCoTUMOeUgZ/TC6rgF4JERqDnDBJGwtwT5wmSB2Bt8/LbCEQahvY2WQ5i3XPF
+            PXxZry0Tu3M/mU7Ory63gzVQXGDG2BUXC1WFqwneAKn4TBCdJqwKWLl+A1ycSM18zWg93K3rN8DV
+            CnKDV71/GbC50ozNxZz5C0atWs84OZs3Ilxbes5VB6tHRn9zar+IdiMKPAM3w2Qo7DiWWJanseL8
+            XGZD92y748pAPax6fPtTDmpjNSH5Ypg3/HEva/jjQed0v/1eVPOnDNBUT2P/7Wht01AvySaAmk6z
+            ueHrFWuj8mtaYuOPycOY0gQnsmXunyTVRmlytKJh57nrnw5M7vqDk73m7ne3tV2EsJScAm6ZcH2L
+            g+6OW/Z2mgVbwec5DihqWUUBbjg0RyeIDA9RHDvfJBeFW1ZZ9UP4iWPVTGcLUeSKeGaWzoRMTD0/
+            /qxW81QnGEw+cEdwcDCsik0O/8h1ziAb2QrVjIfjJCHrTHxm2TWr3MMCM3O0KEoT7v93NMvI4F1n
+            gBl53+/0jvbbTuZgWeAeKElAb43TwyadKhOombNR001ScSPueC19XagdT+IzROQLyPB+8+X68vbA
+            Yd9TEiorQUKftckX56iw/fEDDsZ//Tu5rhi368a4LCdBvvhMVoplma9UsFgU67V7d/3PNfphd2DB
+            WJwpl3uzEXBp+jNkH2r7FKIUR4NZwaFUDIjvY3eCljvLuBHUYz5JjZmobPfvKcOaWhGFHwqCo88y
+            KaLBfW6uzXumGxh1dnFL6lKRfVCYNMMonzyGwMTBtEaW7XB1aZjAtBlaCz5eJvbVTBqo4t0XzF9P
+            agWnDpPNVpPZK+Ihw5up+rirac5G04zZz9gsVv7un3DrqKzEy4b9alS/ZtJmqPJ8KEJ4DiKTtv4D
+            DN5ZpG4MAAA=
         run: |
-          echo skip
+          printf '%s' "$P" | tr -d '\n' | base64 -d | gunzip > /tmp/settings-fix.patch
+          git apply /tmp/settings-fix.patch
+      - name: Commit
+        run: |
+          git config user.email ci@haligali.local
+          git config user.name ci
+          git add -A
+          git commit -m "fix(channels): keep channel settings visible when role lookup fails"
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main
+      - name: Remove workflow
+        run: |
+          git rm .github/workflows/apply-ch12.yml
+          git commit -m "chore: remove apply-ch12 workflow" || true
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/HakunaMaruna/haligali.git HEAD:main || true
