@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
-@Database(entities = {MessageEntity.class, ConversationEntity.class}, version = 3, exportSchema = false)
+@Database(entities = {MessageEntity.class, ConversationEntity.class}, version = 4, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
     /** v1 -> v2: add media attachment columns (voice/photo/video/file). */
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
@@ -31,6 +31,13 @@ public abstract class AppDatabase extends RoomDatabase {
             db.execSQL("ALTER TABLE messages ADD COLUMN expiresAt INTEGER NOT NULL DEFAULT 0");
         }
     };
+    /** v3 -> v4: album media urls/keys. */
+    static final Migration MIGRATION_3_4 = new Migration(3, 4) {
+        @Override public void migrate(SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN albumUrls TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN albumKeys TEXT");
+        }
+    };
     private static volatile AppDatabase INSTANCE;
 
     public abstract MessageDao messages();
@@ -41,7 +48,7 @@ public abstract class AppDatabase extends RoomDatabase {
             synchronized (AppDatabase.class) {
                 if (INSTANCE == null) {
                     INSTANCE = Room.databaseBuilder(ctx.getApplicationContext(), AppDatabase.class, "haligali.db")
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                             .fallbackToDestructiveMigration()
                             .allowMainThreadQueries() // demo/simple; keep UI responsive by small data
                             .build();

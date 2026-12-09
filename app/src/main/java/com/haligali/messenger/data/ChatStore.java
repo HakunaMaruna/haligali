@@ -906,6 +906,31 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
+    public static synchronized void updateAlbumMedia(String msgId, java.util.List<String> urls, java.util.List<String> keys) {
+        if (msgId == null) return;
+        boolean changed = false;
+        for (java.util.List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (msgId.equals(m.id)) {
+                    m.albumMediaUrls = urls;
+                    m.albumMediaKeys = keys;
+                    if (urls != null && !urls.isEmpty()) {
+                        m.mediaUrl = urls.get(0);
+                        if (keys != null && !keys.isEmpty()) m.mediaKey = keys.get(0);
+                    }
+                    if (appCtx != null) {
+                        try {
+                            com.haligali.messenger.db.MessageEntity e = toEntity(m);
+                            AppDatabase.get(appCtx).messages().upsert(e);
+                        } catch (Throwable ignored) {}
+                    }
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
     public static synchronized void updateUploadProgress(String msgId, int percent, boolean uploading) {
         if (msgId == null) return;
         boolean changed = false;
@@ -971,6 +996,21 @@ public final class ChatStore {
         e.waveform = m.waveform;
         e.mediaLocalPath = m.mediaLocalPath;
         e.mediaKind = m.mediaKind;
+        // persist album lists as JSON arrays
+        if (m.albumMediaUrls != null) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (String u : m.albumMediaUrls) arr.put(u);
+                e.albumUrls = arr.toString();
+            } catch (Throwable ignored) { e.albumUrls = null; }
+        } else e.albumUrls = null;
+        if (m.albumMediaKeys != null) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (String k : m.albumMediaKeys) arr.put(k);
+                e.albumKeys = arr.toString();
+            } catch (Throwable ignored) { e.albumKeys = null; }
+        } else e.albumKeys = null;
         e.author = m.author;
         e.silent = m.silent;
         e.expiresAt = m.expiresAt;
@@ -1004,6 +1044,23 @@ public final class ChatStore {
         m.waveform = e.waveform;
         m.mediaLocalPath = e.mediaLocalPath;
         m.mediaKind = e.mediaKind;
+        // restore album lists
+        try {
+            if (e.albumUrls != null && !e.albumUrls.isEmpty()) {
+                org.json.JSONArray arr = new org.json.JSONArray(e.albumUrls);
+                java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) urls.add(arr.optString(i));
+                m.albumMediaUrls = urls;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            if (e.albumKeys != null && !e.albumKeys.isEmpty()) {
+                org.json.JSONArray arr = new org.json.JSONArray(e.albumKeys);
+                java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) keys.add(arr.optString(i));
+                m.albumMediaKeys = keys;
+            }
+        } catch (Throwable ignored) {}
         return m;
     }
 

@@ -647,8 +647,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             String text = RichText.toHtml(cap.getText()).trim();
             boolean keepOriginal = noCompress != null && noCompress.isChecked();
             dlg.dismiss();
-            for (int i = 0; i < uris.size(); i++) {
-                sendPickedMedia(uris.get(i), kind, i == 0 ? text : "", keepOriginal);
+            if (image && uris.size() > 1) {
+                new Thread(() -> {
+                    try {
+                        xmpp.sendAlbum(peer, uris, text, keepOriginal);
+                        ui.post(this::refresh);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.e("UI", "sendAlbum failed: " + t);
+                        ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
+                    }
+                }, "send-album").start();
+            } else {
+                for (int i = 0; i < uris.size(); i++) {
+                    sendPickedMedia(uris.get(i), kind, i == 0 ? text : "", keepOriginal);
+                }
             }
         });
         if (asFile != null) asFile.setOnClickListener(x -> {

@@ -125,3 +125,10 @@
 - Replaced text album listing with an adaptive media grid in MessageAdapter.bindAlbum.
 - Supports 1/2/3/4/5+ photos: 1x1, two columns, 1 large + 2 small, 2x2, and +N overlay for overflow.
 - Added placeholder/error icons and tap-to-open for each cell.
+
+## 2026-12-09 — Отправка нескольких фото одним альбомом
+
+- При выборе 2+ фото в галерее теперь отправляется одно сообщение-альбом с сеткой (через `XmppManager.sendAlbum`), а не набор отдельных сообщений.
+- Дескриптор `HGMEDIA1` расширен полем `items` (массив url/key/mime/name); приём разбирает альбом в `Msg.albumMediaUrls`/`albumMediaKeys`.
+- Добавлены колонки `albumUrls`/`albumKeys` в `messages` (миграция v3→v4) и сериализация в `ChatStore`.
+- Существующая сетка `MessageAdapter.bindAlbum` теперь получает реальные данные при отправке и приёме.

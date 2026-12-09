@@ -229,6 +229,45 @@ public final class MediaStore {
         }
     }
 
+    /** Build a media descriptor carrying several images (an album) in one message. */
+    public static String buildAlbumBody(java.util.List<UploadResult> ups,
+                                        java.util.List<String> mimes,
+                                        java.util.List<String> names,
+                                        String caption, boolean original) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("v", 1);
+            o.put("kind", KIND_IMAGE);
+            org.json.JSONArray items = new org.json.JSONArray();
+            String firstUrl = null, firstKey = null;
+            for (int i = 0; i < ups.size(); i++) {
+                UploadResult up = ups.get(i);
+                if (up == null) continue;
+                JSONObject it = new JSONObject();
+                it.put("url", up.url);
+                it.put("key", up.keyB64);
+                String mime = (mimes != null && i < mimes.size()) ? mimes.get(i) : null;
+                String name = (names != null && i < names.size()) ? names.get(i) : null;
+                if (mime != null) it.put("mime", mime);
+                if (name != null) it.put("name", name);
+                items.put(it);
+                if (firstUrl == null) { firstUrl = up.url; firstKey = up.keyB64; }
+            }
+            o.put("items", items);
+            // Back-compat single fields (first item).
+            if (firstUrl != null) { o.put("url", firstUrl); o.put("key", firstKey); }
+            if (caption != null) o.put("caption", caption);
+            if (original) o.put("orig", true);
+            return "HGMEDIA1:" + o.toString();
+        } catch (Throwable t) {
+            // Fallback: send first image only.
+            if (ups != null && !ups.isEmpty() && ups.get(0) != null) {
+                return buildMediaBody(KIND_IMAGE, ups.get(0), null, null, 0, null, caption, original);
+            }
+            return "HGMEDIA1:{}";
+        }
+    }
+
     public static boolean isMediaBody(String body) {
         return body != null && body.startsWith("HGMEDIA1:");
     }
@@ -247,6 +286,28 @@ public final class MediaStore {
             String caption = o.optString("caption", "");
             m.text = caption;
             m.original = o.optBoolean("orig", false);
+            // Album (multiple images) support.
+            if (o.has("items")) {
+                org.json.JSONArray items = o.optJSONArray("items");
+                if (items != null && items.length() > 0) {
+                    java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+                    java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject it = items.optJSONObject(i);
+                        if (it == null) continue;
+                        String u = it.optString("url", null);
+                        String k = it.optString("key", null);
+                        if (u != null && !u.isEmpty()) urls.add(u);
+                        if (k != null && !k.isEmpty()) keys.add(k);
+                    }
+                    if (!urls.isEmpty()) {
+                        m.albumMediaUrls = urls;
+                        m.albumMediaKeys = keys;
+                        if (m.mediaUrl == null) m.mediaUrl = urls.get(0);
+                        if (m.mediaKey == null && !keys.isEmpty()) m.mediaKey = keys.get(0);
+                    }
+                }
+            }
             // legacy field for image rendering in existing UI
             if (KIND_IMAGE.equals(m.mediaKind) && m.mediaLocalPath != null) m.imageUri = Uri.fromFile(new File(m.mediaLocalPath)).toString();
         } catch (Throwable ignored) {}

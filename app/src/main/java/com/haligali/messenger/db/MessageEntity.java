@@ -34,6 +34,8 @@ public class MessageEntity {
     public String waveform;
     public String mediaLocalPath;
     public String mediaKind;
+    public String albumUrls;  // JSON array of remote urls
+    public String albumKeys;  // JSON array of base64 keys
     // stage 3 channel post metadata
     public String author;
     public boolean silent;

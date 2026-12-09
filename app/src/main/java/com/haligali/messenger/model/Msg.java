@@ -34,6 +34,7 @@ public class Msg {
     public long expiresAt;      // auto-delete timestamp (0 = never)
     // ---- channel post content (stage 4) ----
     public java.util.List<String> albumMediaUrls;
+    public java.util.List<String> albumMediaKeys;
     public String pollQuestion;
     public java.util.List<String> pollOptions;
     public int pollCorrectIndex = -1;

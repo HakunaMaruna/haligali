@@ -1953,6 +1953,107 @@ public class XmppManager {
         return out;
     }
 
+    /** Send several images as one album message. Call off the UI thread. */
+    public Msg sendAlbum(String toBareJid, java.util.List<android.net.Uri> sources,
+                         String caption, boolean noCompress) {
+        String peer = bare(toBareJid);
+        Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
+        out.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
+        out.mediaLocalPath = (sources != null && !sources.isEmpty()) ? sources.get(0).toString() : null;
+        if (sources != null && !sources.isEmpty()) out.imageUri = sources.get(0).toString();
+        if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
+        out.silent = false;
+        if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
+            if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, peer)) out.author = username;
+            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, peer);
+            if (ad > 0) out.expiresAt = out.timestamp + ad * 1000L;
+        }
+        // Local album urls first (for immediate rendering).
+        java.util.ArrayList<String> localUrls = new java.util.ArrayList<>();
+        if (sources != null) for (android.net.Uri u : sources) localUrls.add(u.toString());
+        out.albumMediaUrls = localUrls;
+        com.haligali.messenger.data.ChatStore.addMessage(out);
+        scheduleAutoDelete(peer, out.id, out.expiresAt);
+        com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 0, true);
+        try {
+            ensureConnectedBlocking();
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                for (int i = 0; i < 40; i++) {
+                    try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    c = conn;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) break;
+                    if (i % 10 == 0) ensureConnectedBlocking();
+                }
+            }
+            // Upload every image.
+            java.util.ArrayList<com.haligali.messenger.util.MediaStore.UploadResult> ups = new java.util.ArrayList<>();
+            java.util.ArrayList<String> mimes = new java.util.ArrayList<>();
+            java.util.ArrayList<String> names = new java.util.ArrayList<>();
+            java.util.ArrayList<String> remoteUrls = new java.util.ArrayList<>();
+            java.util.ArrayList<String> remoteKeys = new java.util.ArrayList<>();
+            int total = (sources == null) ? 0 : sources.size();
+            int idx = 0;
+            if (sources != null) {
+                for (android.net.Uri src : sources) {
+                    android.net.Uri sendUri = src;
+                    if (!noCompress) {
+                        try {
+                            android.net.Uri compressed = com.haligali.messenger.util.MediaStore.compressImage(ctx, src, 1600, 82);
+                            if (compressed != null) sendUri = compressed;
+                        } catch (Throwable ignored) {}
+                    }
+                    com.haligali.messenger.util.MediaStore.UploadResult up =
+                            com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, sendUri,
+                                    pct -> com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, (idx * 100 + pct) / Math.max(1, total), true));
+                    ups.add(up);
+                    mimes.add(com.haligali.messenger.util.MediaStore.guessMime(ctx, sendUri, null));
+                    names.add(com.haligali.messenger.util.MediaStore.guessName(ctx, sendUri, com.haligali.messenger.util.MediaStore.KIND_IMAGE));
+                    remoteUrls.add(up.url);
+                    remoteKeys.add(up.keyB64);
+                    idx++;
+                }
+            }
+            out.mediaUrl = remoteUrls.isEmpty() ? null : remoteUrls.get(0);
+            out.mediaKey = remoteKeys.isEmpty() ? null : remoteKeys.get(0);
+            out.albumMediaUrls = remoteUrls;
+            out.albumMediaKeys = remoteKeys;
+            com.haligali.messenger.data.ChatStore.updateAlbumMedia(out.id, remoteUrls, remoteKeys);
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 100, false);
+
+            c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                emitError("Вложение загружено, но нет соединения — откройте чат снова");
+                return out;
+            }
+            String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress);
+            PublicKey recipient = contactPublicKey(peer);
+            String wire;
+            boolean encrypted;
+            if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
+            else { wire = body; encrypted = false; announceKey(peer); }
+            String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
+            out.id = stanzaId;
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(wire)
+                    .build();
+            msg.setStanzaId(stanzaId);
+            try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
+            c.sendStanza(msg);
+            com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.e("SEND", "album failed: " + t);
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+            emitError("Не отправлено: " + describe(t));
+            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
     /** Retry sending an already-uploaded media descriptor. */
     public boolean resendMediaDescriptor(Msg msg) {
         if (msg == null || msg.mediaUrl == null || msg.mediaKey == null) return false;
