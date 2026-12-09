@@ -1996,6 +1996,7 @@ public class XmppManager {
             int idx = 0;
             if (sources != null) {
                 for (android.net.Uri src : sources) {
+                    final int curIdx = idx;
                     android.net.Uri sendUri = src;
                     if (!noCompress) {
                         try {
@@ -2005,7 +2006,7 @@ public class XmppManager {
                     }
                     com.haligali.messenger.util.MediaStore.UploadResult up =
                             com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, sendUri,
-                                    pct -> com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, (idx * 100 + pct) / Math.max(1, total), true));
+                                    pct -> com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, (curIdx * 100 + pct) / Math.max(1, total), true));
                     ups.add(up);
                     mimes.add(com.haligali.messenger.util.MediaStore.guessMime(ctx, sendUri, null));
                     names.add(com.haligali.messenger.util.MediaStore.guessName(ctx, sendUri, com.haligali.messenger.util.MediaStore.KIND_IMAGE));
