@@ -74,6 +74,11 @@ public final class WallpaperStore {
 
     public static void setPreset(Context ctx, String peer, int preset) {
         if (preset < 0 || preset >= PRESET_COUNT) preset = 0;
+        // Replacing a custom wallpaper with a preset frees the old file.
+        String old = sp(ctx).getString(key(peer), null);
+        if (old != null && old.startsWith("custom:")) {
+            try { new File(old.substring("custom:".length()).trim()).delete(); } catch (Throwable ignored) {}
+        }
         sp(ctx).edit().putString(key(peer), "preset:" + preset).apply();
     }
 
@@ -129,7 +134,13 @@ public final class WallpaperStore {
     /** Applies the effective wallpaper to a view (and an optional image view for photos). */
     public static void apply(Context ctx, String peer, View target, ImageView photoView) {
         if (ctx == null || target == null) return;
-        String s = effectiveSpec(ctx, peer);
+        applySpec(ctx, effectiveSpec(ctx, peer), target, photoView);
+    }
+
+    /** Applies an arbitrary stored spec string to a view. */
+    public static void applySpec(Context ctx, String spec, View target, ImageView photoView) {
+        if (ctx == null || target == null) return;
+        String s = (spec == null || spec.trim().isEmpty()) ? "preset:0" : spec.trim();
         if (s.startsWith("custom:")) {
             String path = s.substring("custom:".length()).trim();
             File f = new File(path);

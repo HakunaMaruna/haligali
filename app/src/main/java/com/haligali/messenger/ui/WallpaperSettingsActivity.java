@@ -5,7 +5,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -24,11 +23,19 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
     private String peer;
     private ImageView previewImage;
     private FrameLayout previewFrame;
+
+    // Draft state: nothing is written to storage until "Save".
+    private int draftPreset = 0;
+    private boolean draftCustom = false;
+    private Uri draftUri = null;
+    private String committedCustomPath = null;
+
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
                 if (uri == null) return;
-                boolean ok = WallpaperStore.setCustom(this, peer, uri);
-                Toast.makeText(this, ok ? "Обои сохранены" : "Не удалось сохранить обои", Toast.LENGTH_SHORT).show();
+                draftCustom = true;
+                draftPreset = -1;
+                draftUri = uri;
                 refreshPreview();
             });
 
@@ -46,53 +53,117 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
         previewFrame = findViewById(R.id.previewFrame);
         previewImage = findViewById(R.id.previewImage);
 
-        GridLayout grid = findViewById(R.id.presetGrid);
+        // Load the currently stored wallpaper into the draft.
+        String spec = WallpaperStore.effectiveSpec(this, peer);
+        if (spec.startsWith("custom:")) {
+            draftCustom = true;
+            draftPreset = -1;
+            committedCustomPath = spec.substring("custom:".length()).trim();
+        } else {
+            draftCustom = false;
+            draftUri = null;
+            committedCustomPath = null;
+            draftPreset = WallpaperStore.effectivePreset(this, peer);
+            if (draftPreset < 0) draftPreset = 0;
+        }
+
+        LinearLayout grid = findViewById(R.id.presetGrid);
         String[] labels = WallpaperStore.presetLabels();
+        int columns = 3;
+        LinearLayout row = null;
         for (int i = 0; i < WallpaperStore.PRESET_COUNT; i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setWeightSum(columns);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rlp.topMargin = dp(8);
+                row.setLayoutParams(rlp);
+                if (grid != null) grid.addView(row);
+            }
             final int preset = i;
             LinearLayout tile = new LinearLayout(this);
             tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setPadding(dp(6), dp(6), dp(6), dp(6));
+            tile.setPadding(dp(4), dp(4), dp(4), dp(4));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            tile.setLayoutParams(tlp);
+
             View swatch = new View(this);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(92), dp(118));
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(96));
             swatch.setLayoutParams(slp);
             swatch.setBackground(WallpaperStore.presetDrawable(this, preset));
+
             TextView label = new TextView(this);
             label.setText(labels[i]);
-            label.setTextSize(12f);
-            label.setTextColor(getColor(R.color.text_secondary));
+            label.setTextSize(11f);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setGravity(android.view.Gravity.CENTER);
-            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(92), LinearLayout.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             llp.topMargin = dp(4);
             label.setLayoutParams(llp);
+
             tile.addView(swatch);
             tile.addView(label);
             tile.setOnClickListener(v -> {
-                WallpaperStore.setPreset(this, peer, preset);
+                draftCustom = false;
+                draftUri = null;
+                draftPreset = preset;
                 refreshPreview();
             });
-            GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
-            glp.width = GridLayout.LayoutParams.WRAP_CONTENT;
-            glp.height = GridLayout.LayoutParams.WRAP_CONTENT;
-            tile.setLayoutParams(glp);
-            if (grid != null) grid.addView(tile);
+            if (row != null) row.addView(tile);
         }
 
         View pick = findViewById(R.id.pickWallpaper);
         if (pick != null) pick.setOnClickListener(v -> pickImage.launch("image/*"));
         View reset = findViewById(R.id.resetWallpaper);
         if (reset != null) reset.setOnClickListener(v -> {
-            WallpaperStore.reset(this, peer);
-            Toast.makeText(this, "Сброшено", Toast.LENGTH_SHORT).show();
+            draftCustom = false;
+            draftUri = null;
+            draftPreset = 0;
             refreshPreview();
         });
+        View save = findViewById(R.id.saveWallpaper);
+        if (save != null) save.setOnClickListener(v -> saveDraft());
 
         refreshPreview();
     }
 
     private void refreshPreview() {
         if (previewFrame == null) return;
-        WallpaperStore.apply(this, peer, previewFrame, previewImage);
+        if (draftCustom) {
+            if (draftUri != null) {
+                previewImage.setImageURI(draftUri);
+                previewImage.setVisibility(View.VISIBLE);
+                previewFrame.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            } else if (committedCustomPath != null && !committedCustomPath.isEmpty()) {
+                WallpaperStore.applySpec(this, "custom:" + committedCustomPath, previewFrame, previewImage);
+            } else {
+                previewImage.setVisibility(View.GONE);
+                previewFrame.setBackground(WallpaperStore.presetDrawable(this, 0));
+            }
+        } else {
+            previewImage.setVisibility(View.GONE);
+            previewImage.setImageDrawable(null);
+            previewFrame.setBackground(WallpaperStore.presetDrawable(this, draftPreset));
+        }
+    }
+
+    private void saveDraft() {
+        boolean ok = true;
+        if (draftCustom) {
+            if (draftUri != null) {
+                ok = WallpaperStore.setCustom(this, peer, draftUri);
+            }
+            // If draftUri is null, the already stored custom wallpaper stays as is.
+        } else {
+            WallpaperStore.setPreset(this, peer, draftPreset);
+        }
+        Toast.makeText(this, ok ? "Обои сохранены" : "Не удалось сохранить обои", Toast.LENGTH_SHORT).show();
+        if (ok) finish();
     }
 
     private int dp(int v) {
