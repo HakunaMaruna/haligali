@@ -9,6 +9,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.Html;
+import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -108,6 +109,12 @@ public final class RichText {
         }
 
         @Override public int getLeadingMargin(boolean first) { return dp(14); }
+
+        /** Nothing to draw in the margin: the plate and bar come from drawBackground. */
+        @Override public void drawLeadingMargin(Canvas c, Paint p, int x, int dir, int top,
+                                               int baseline, int bottom, CharSequence text,
+                                               int start, int end, boolean first, Layout layout) {
+        }
 
         @Override public void drawBackground(Canvas c, Paint p, int left, int right, int top,
                                             int baseline, int bottom, CharSequence text,
