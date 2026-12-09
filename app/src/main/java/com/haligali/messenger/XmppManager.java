@@ -2603,7 +2603,7 @@ public class XmppManager {
         if (normalized == null || normalized.isEmpty()) return false;
         if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) return true;
         org.jxmpp.jid.EntityBareJid e;
-        try { e = org.jxmpp.jid.JidCreate.entityBareFrom(normalized); }
+        try { e = org.jxmpp.jid.impl.JidCreate.entityBareFrom(normalized); }
         catch (Throwable t) { return false; }
         org.jivesoftware.smack.AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return false;
@@ -2638,32 +2638,37 @@ public class XmppManager {
                 org.jxmpp.jid.DomainBareJid serviceJid;
                 try {
                     if (svc instanceof org.jxmpp.jid.DomainBareJid) serviceJid = (org.jxmpp.jid.DomainBareJid) svc;
-                    else serviceJid = org.jxmpp.jid.JidCreate.domainBareFrom(String.valueOf(svc));
+                    else serviceJid = org.jxmpp.jid.impl.JidCreate.domainBareFrom(String.valueOf(svc));
                 } catch (Throwable t) { continue; }
                 try {
                     org.jivesoftware.smackx.xdata.form.Form form = usm.getSearchForm(serviceJid);
                     if (form == null) continue;
                     org.jivesoftware.smackx.xdata.form.FillableForm ff = form.getFillableForm();
                     boolean set = false;
-                    for (org.jivesoftware.smackx.xdata.FormField f : form.getDataForm().getFields()) {
-                        String name = f.getVariable();
+                    for (org.jivesoftware.smackx.xdata.FormField f : ff.getFields()) {
+                        String name = (f.getQName() == null) ? null : f.getQName().getLocalPart();
                         if (name == null) continue;
                         String ln = name.toLowerCase(java.util.Locale.ROOT);
                         if (ln.contains("user") || ln.contains("name") || ln.contains("search") || ln.contains("jid")) {
-                            try { ff.getFieldOrThrow(name).setValue(q); set = true; } catch (Throwable ignored) {}
+                            try { f.setValue(q); set = true; } catch (Throwable ignored) {}
                         }
                     }
                     if (!set) {
-                        try { ff.getFieldOrThrow("Username").setValue(q); } catch (Throwable ignored) {}
+                        for (org.jivesoftware.smackx.xdata.FormField f : ff.getFields()) {
+                            String name = (f.getQName() == null) ? null : f.getQName().getLocalPart();
+                            if (name != null && name.equalsIgnoreCase("Username")) {
+                                try { f.setValue(q); set = true; } catch (Throwable ignored) {}
+                            }
+                        }
                     }
-                    org.jivesoftware.smackx.search.ReportedData data = usm.search(serviceJid, ff);
+                    org.jivesoftware.smackx.search.ReportedData data = usm.search(ff, serviceJid);
                     if (data == null) continue;
                     for (org.jivesoftware.smackx.search.ReportedData.Row row : data.getRows()) {
                         String jid = null;
                         for (String candidate : new String[] { "jid", "JID", "Username", "username", "user", "User", "Name", "name" }) {
                             try {
-                                java.util.List<String> vals = row.getValues(candidate);
-                                if (vals != null && !vals.isEmpty()) { jid = vals.get(0); break; }
+                                java.util.List<? extends CharSequence> vals = row.getValues(candidate);
+                                if (vals != null && !vals.isEmpty() && vals.get(0) != null) { jid = vals.get(0).toString(); break; }
                             } catch (Throwable ignored) {}
                         }
                         if (jid == null || jid.trim().isEmpty()) continue;
