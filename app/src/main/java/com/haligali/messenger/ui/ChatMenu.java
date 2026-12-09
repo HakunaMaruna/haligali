@@ -61,8 +61,8 @@ public final class ChatMenu {
         }
     }
 
-    private static final int WIDTH_DP = 300;
-    private static final int MAX_WIDTH_MARGIN_DP = 32;
+    private static final int WIDTH_DP = 232;
+    private static final int MAX_WIDTH_MARGIN_DP = 56;
     private static final int GROUP_GAP_DP = 8;
     private static final int OPEN_MS = 180;
     private static final int CLOSE_MS = 120;
