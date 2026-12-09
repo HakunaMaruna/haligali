@@ -1842,6 +1842,9 @@ private void insertFormatTag(EditText target, String open, String close) {
             items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
                     v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
             items.addView(menuDivider());
+            items.addView(menuRow(R.drawable.ic_wallpaper, R.string.menu_wallpaper, false,
+                    v -> { popup.dismiss(); showWallpaperActions(); }));
+            items.addView(menuDivider());
             items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
                     v -> { popup.dismiss(); confirmClearHistory(); }));
             items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
