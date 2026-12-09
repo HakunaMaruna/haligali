@@ -120,7 +120,7 @@
             android:id="@+id/chatWallpaper"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:scaleType="centerCrop"
-            android:contentDescription="@string/chat_wallpaper"
+            android:contentDescription="@string/chat_wallpaper_title"
             android:visibility="gone"/>
 
         <androidx.recyclerview.widget.RecyclerView
