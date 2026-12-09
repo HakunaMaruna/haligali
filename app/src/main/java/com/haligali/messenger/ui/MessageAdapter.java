@@ -1445,7 +1445,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.fileAction.setVisibility(View.GONE);
             return;
         }
-        h.fileAction.setText(video ? R.string.media_play : R.string.media_save);
+        h.fileAction.setImageResource(video ? R.drawable.ic_play : R.drawable.ic_download);
+        h.fileAction.setContentDescription(h.itemView.getContext().getString(
+                video ? R.string.media_play : R.string.media_save));
         h.fileAction.setOnClickListener(v -> {
             if (video) open(h, m);
             else if (remote) downloadFile(h, m, false);
@@ -1655,7 +1657,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction, signature;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, signature;
+        final ImageView fileAction;
         final ImageView videoBadge;
         final View likeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;

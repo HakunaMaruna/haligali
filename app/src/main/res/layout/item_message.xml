@@ -195,16 +195,17 @@
                 android:maxWidth="252dp"
                 android:textColor="@color/text_primary" android:textSize="14sp"
                 android:maxLines="2" android:ellipsize="end"/>
-            <TextView
-                android:id="@+id/fileAction"
-                android:layout_width="wrap_content" android:layout_height="28dp"
-                android:layout_marginStart="10dp"
-                android:gravity="center"
-                android:paddingStart="10dp" android:paddingEnd="10dp"
-                android:background="@drawable/bg_chip_stroke"
-                android:textColor="@color/hg_on_primary" android:textSize="11sp"
-                android:textStyle="bold" android:visibility="gone"
-                android:text="@string/media_save"/>
+                            <ImageView
+                    android:id="@+id/fileAction"
+                    android:layout_width="40dp" android:layout_height="40dp"
+                    android:layout_marginStart="10dp"
+                    android:padding="8dp"
+                    android:background="@drawable/bg_chip_stroke"
+                    android:src="@drawable/ic_download"
+                    android:tint="@color/hg_on_primary"
+                    android:scaleType="centerInside"
+                    android:visibility="gone"
+                    android:contentDescription="@string/media_save"/>
         </LinearLayout>
 
         <TextView
