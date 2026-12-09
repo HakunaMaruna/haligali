@@ -19,6 +19,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.pet.PetStore;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.ThemePrefs;
+import com.haligali.messenger.util.WallpaperStore;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -280,6 +281,15 @@ public class SettingsActivity extends AppCompatActivity {
         super.onResume();
         updateCacheInfo();
         updateLogsInfo();
+        TextView wi = findViewById(R.id.wallpaperInfo);
+        if (wi != null) {
+            int p = WallpaperStore.effectivePreset(this, null);
+            if (p == WallpaperStore.CUSTOM) wi.setText("Своё фото");
+            else {
+                String[] labels = WallpaperStore.presetLabels();
+                wi.setText(labels[Math.max(0, Math.min(p, labels.length - 1))]);
+            }
+        }
         BottomIsland.updateBadges(this);
     }
 }
