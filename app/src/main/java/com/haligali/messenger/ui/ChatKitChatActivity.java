@@ -837,8 +837,35 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
-            Toast.makeText(this, com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id)
-                    ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
+            boolean nowFav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+            String favPeer = com.haligali.messenger.data.ChatStore.favoritesPeer();
+            com.haligali.messenger.data.ChatStore.ensureThread(favPeer, getString(R.string.favorites_title),
+                    com.haligali.messenger.model.ChatType.FAVORITES);
+            com.haligali.messenger.data.ChatStore.setType(favPeer, com.haligali.messenger.model.ChatType.FAVORITES);
+            if (nowFav) {
+                com.haligali.messenger.model.Msg copy = new com.haligali.messenger.model.Msg();
+                copy.id = msg.id;
+                copy.peer = favPeer;
+                copy.outgoing = false;
+                copy.text = msg.text;
+                copy.encrypted = msg.encrypted;
+                copy.timestamp = msg.timestamp > 0 ? msg.timestamp : System.currentTimeMillis();
+                copy.imageUri = msg.imageUri;
+                copy.status = 2;
+                copy.mediaUrl = msg.mediaUrl;
+                copy.mediaKey = msg.mediaKey;
+                copy.mime = msg.mime;
+                copy.fileName = msg.fileName;
+                copy.durationMs = msg.durationMs;
+                copy.waveform = msg.waveform;
+                copy.mediaLocalPath = msg.mediaLocalPath;
+                copy.mediaKind = msg.mediaKind;
+                copy.author = msg.author;
+                com.haligali.messenger.data.ChatStore.addMessage(copy);
+            } else {
+                com.haligali.messenger.data.ChatStore.deleteMessageLocal(favPeer, msg.id);
+            }
+            Toast.makeText(this, nowFav ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
         });
         if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
         View jumpFirst = menu.findViewById(R.id.actionJumpFirst);

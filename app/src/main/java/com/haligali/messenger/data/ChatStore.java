@@ -469,6 +469,7 @@ public final class ChatStore {
     }
 
     public static synchronized void setTitle(String peer, String title) {
+        if (isFavoritesPeer(peer)) return; // fixed title
         titles.put(peer, title);
         upsertConversationFor(peer);
         notifyChanged();
@@ -541,6 +542,17 @@ public final class ChatStore {
         if (peer == null) return false;
         com.haligali.messenger.model.ChatType t = types.get(peer);
         return t == com.haligali.messenger.model.ChatType.CHANNEL;
+    }
+
+    /** Synthetic per-account "saved messages" thread. */
+    public static synchronized String favoritesPeer() {
+        String local = ownLocal;
+        if (local == null || local.trim().isEmpty()) local = "me";
+        return "favorites." + local + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
+    }
+
+    public static synchronized boolean isFavoritesPeer(String peer) {
+        return peer != null && peer.equalsIgnoreCase(favoritesPeer());
     }
 
     public static synchronized java.util.List<String> channelPeers() {

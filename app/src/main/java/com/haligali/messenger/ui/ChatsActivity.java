@@ -89,7 +89,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         View addFolder = findViewById(R.id.btnAddFolder);
         if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
         View fav = findViewById(R.id.btnFavorites);
-        if (fav != null) fav.setOnClickListener(v -> showFavorites());
+        if (fav != null) fav.setOnClickListener(v -> openFavoritesChat());
         View dl = findViewById(R.id.btnDownloads);
         if (dl != null) dl.setOnClickListener(v -> openDownloads());
 
@@ -281,6 +281,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void confirmDeleteChat(View anchor, Conversation c) {
+        if (c != null && com.haligali.messenger.data.ChatStore.isFavoritesPeer(c.peer)) {
+            Toast.makeText(this, R.string.favorites_title, Toast.LENGTH_SHORT).show();
+            return;
+        }
         View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, ViewGroup.LayoutParams.MATCH_PARENT,
@@ -367,6 +371,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         if (!text.isEmpty()) return text;
         if (m.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(m);
         return getString(R.string.favorite_message);
+    }
+
+    private void openFavoritesChat() {
+        String peer = com.haligali.messenger.data.ChatStore.favoritesPeer();
+        com.haligali.messenger.data.ChatStore.ensureThread(peer, getString(R.string.favorites_title),
+                com.haligali.messenger.model.ChatType.FAVORITES);
+        com.haligali.messenger.data.ChatStore.setType(peer, com.haligali.messenger.model.ChatType.FAVORITES);
+        Intent i = new Intent(this, chatActivityClass());
+        i.putExtra(ChatActivity.EXTRA_PEER, peer);
+        i.putExtra(ChatActivity.EXTRA_TITLE, getString(R.string.favorites_title));
+        startActivity(i);
     }
 
     private void openDownloads() {
@@ -897,17 +912,23 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
             }
 
-            String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
-            avatar.setText(letter);
-            android.graphics.Bitmap av = c.isShop ? null
-                    : com.haligali.messenger.util.AvatarStore.load(getContext(), c.peer);
-            if (av != null) {
-                avatarPhoto.setImageBitmap(av);
+            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES) {
+                avatarPhoto.setImageResource(R.drawable.ic_star);
                 avatarPhoto.setVisibility(View.VISIBLE);
                 avatar.setVisibility(View.GONE);
             } else {
-                avatarPhoto.setVisibility(View.GONE);
-                avatar.setVisibility(View.VISIBLE);
+                String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
+                avatar.setText(letter);
+                android.graphics.Bitmap av = c.isShop ? null
+                        : com.haligali.messenger.util.AvatarStore.load(getContext(), c.peer);
+                if (av != null) {
+                    avatarPhoto.setImageBitmap(av);
+                    avatarPhoto.setVisibility(View.VISIBLE);
+                    avatar.setVisibility(View.GONE);
+                } else {
+                    avatarPhoto.setVisibility(View.GONE);
+                    avatar.setVisibility(View.VISIBLE);
+                }
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
             String previewText = c.lastMessage == null ? "" : RichText.toPlain(c.lastMessage).replace('\n', ' ');
@@ -961,6 +982,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
                 case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
                 case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
+                case FAVORITES: label = getString(R.string.favorites_title); bg = R.drawable.tag_chat; break;
                 case DIRECT:
                 default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
             }

@@ -5,5 +5,6 @@ public enum ChatType {
     DIRECT,  // 1:1
     GROUP,   // group chat (XEP-0045 MUC)
     CHANNEL, // channel (broadcast; XMPP PubSub-style / one-way)
-    SHOP     // shop storefront in a chat
+    SHOP,    // shop storefront in a chat
+    FAVORITES // fixed "saved messages" chat
 }
