@@ -70,11 +70,7 @@ public final class RichTextPanel {
         }
         View plain = root.findViewById(R.id.fmtPlain);
         if (plain != null) {
-            plain.setOnClickListener(v -> {
-                RichText.clearFormatting(input);
-                input.requestFocus();
-                refresh();
-            });
+            plain.setOnClickListener(v -> applyPlain());
         }
 
         toggle.setOnClickListener(v -> setExpanded(!expanded));
@@ -83,12 +79,14 @@ public final class RichTextPanel {
         input.setSelectionListener((start, end) -> refresh());
         input.setShortcutListener(new RichEditText.ShortcutListener() {
             @Override public void onStyleShortcut(RichText.Style style) {
-                RichText.toggle(input, style);
-                refresh();
+                applyStyle(style);
             }
             @Override public void onLinkShortcut() {
                 askLink();
                 refresh();
+            }
+            @Override public void onClearShortcut() {
+                applyPlain();
             }
             @Override public void onEscape() {
                 collapse();
@@ -101,11 +99,24 @@ public final class RichTextPanel {
         View button = root.findViewById(id);
         if (button == null) return;
         styles.put(button, style);
-        button.setOnClickListener(v -> {
-            RichText.toggle(input, style);
-            input.requestFocus();
-            refresh();
-        });
+        button.setOnClickListener(v -> applyStyle(style));
+    }
+
+    /** Apply a style to the selection, or to the last one when the focus moved away. */
+    private void applyStyle(RichText.Style style) {
+        int[] range = input.actionRange();
+        RichText.toggle(input, style, range[0], range[1]);
+        input.clearSavedSelection();
+        input.requestFocus();
+        refresh();
+    }
+
+    private void applyPlain() {
+        int[] range = input.actionRange();
+        RichText.clearFormatting(input, range[0], range[1]);
+        input.clearSavedSelection();
+        input.requestFocus();
+        refresh();
     }
 
     /** Highlight the styles that are active at the caret or selection. */
@@ -165,6 +176,7 @@ public final class RichTextPanel {
     }
 
     private void askLink() {
+        final int[] range = input.actionRange();
         Context context = input.getContext();
         final EditText field = new EditText(context);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -188,9 +200,10 @@ public final class RichTextPanel {
                             && !lower.startsWith("mailto:")) {
                         url = "https://" + url;
                     }
-                    RichText.applyLink(input, url);
+                    RichText.applyLink(input, url, range[0], range[1]);
                 }
                 dialog.dismiss();
+                input.clearSavedSelection();
                 input.requestFocus();
                 refresh();
             });

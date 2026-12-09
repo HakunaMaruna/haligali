@@ -145,12 +145,11 @@ public final class RichText {
         }
     }
 
-    public static void toggle(EditText input, Style style) {
+    /** Apply or remove {@code style} on the given range, or at the caret when the range is empty. */
+    public static void toggle(EditText input, Style style, int start, int end) {
         if (input == null) return;
         Editable text = input.getText();
         if (text == null) return;
-        int start = input.getSelectionStart();
-        int end = input.getSelectionEnd();
         if (start < 0) start = text.length();
         if (end < 0) end = start;
         int a = Math.min(start, end);
@@ -228,12 +227,11 @@ public final class RichText {
         try { input.setSelection(b); } catch (Throwable ignored) {}
     }
 
-    public static void applyLink(EditText input, String url) {
+    /** Add a link on the given range, or insert the URL as its own label at the caret. */
+    public static void applyLink(EditText input, String url, int start, int end) {
         if (input == null || url == null || url.trim().isEmpty()) return;
         Editable text = input.getText();
         if (text == null) return;
-        int start = input.getSelectionStart();
-        int end = input.getSelectionEnd();
         if (start < 0) start = text.length();
         if (end < 0) end = start;
         int a = Math.min(start, end);
@@ -250,12 +248,11 @@ public final class RichText {
     }
 
     /** Reset formatting on the selection, or the whole message when nothing is selected. */
-    public static void clearFormatting(EditText input) {
+    /** Reset formatting on the given range, or on the whole text when the range is empty. */
+    public static void clearFormatting(EditText input, int start, int end) {
         if (input == null) return;
         Editable text = input.getText();
         if (text == null) return;
-        int start = input.getSelectionStart();
-        int end = input.getSelectionEnd();
         if (start < 0) start = 0;
         if (end < 0) end = text.length();
         if (end <= start) { start = 0; end = text.length(); }
