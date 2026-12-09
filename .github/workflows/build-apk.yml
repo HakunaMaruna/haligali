@@ -85,13 +85,14 @@ jobs:
         shell: bash
         run: |
           [ -f /tmp/gradle-build.log ] || exit 0
-          tail -c 400000 /tmp/gradle-build.log > ci-build-log.txt
+          log_name="ci-build-log-${GITHUB_RUN_ID}.txt"
+          tail -c 400000 /tmp/gradle-build.log > "$log_name"
           git config user.name "CI"
           git config user.email "ci@haligali.local"
-          git checkout -B ci-log
-          git add -f ci-build-log.txt
+          git checkout -B "ci-log-${GITHUB_RUN_ID}"
+          git add -f "$log_name"
           git commit -m "CI build log for ${GITHUB_SHA}" || true
-          git push --force origin ci-log
+          git push --force origin "ci-log-${GITHUB_RUN_ID}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
