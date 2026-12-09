@@ -116,3 +116,7 @@
 - Chat screen uses edge-to-edge: status/navigation bar insets are applied to the header and floating composer; wallpaper/content frame reaches the bottom of the screen.
 - Composer is now a semi-transparent floating island over the wallpaper; opaque strip under Aa removed; jump-bottom button uses the same island surface.
 - Message list scrolls under the composer with bottom padding updated from composer height and insets (clipToPadding=false).
+
+## 2026-12-09 — Replace download text buttons with download icons globally
+- Photo bubble download action (`imageAction`) is now an `ImageView` using `ic_download` instead of a text "Скачать" chip.
+- File bubble download action already uses `ic_download`/`ic_play` icons; both now share the same icon style and touch target.

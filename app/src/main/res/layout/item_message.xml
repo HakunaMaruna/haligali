@@ -82,16 +82,17 @@
                 android:layout_gravity="bottom|end"
                 android:layout_margin="6dp"
                 android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView
+                <ImageView
                     android:id="@+id/imageAction"
-                    android:layout_width="wrap_content" android:layout_height="28dp"
+                    android:layout_width="32dp" android:layout_height="32dp"
                     android:layout_marginEnd="6dp"
-                    android:gravity="center"
-                    android:paddingStart="10dp" android:paddingEnd="10dp"
+                    android:padding="6dp"
                     android:background="@drawable/bg_chip_stroke"
-                    android:textColor="@color/hg_on_primary" android:textSize="11sp"
-                    android:textStyle="bold" android:visibility="gone"
-                    android:text="@string/media_save"/>
+                    android:src="@drawable/ic_download"
+                    android:tint="@color/hg_on_primary"
+                    android:scaleType="centerInside"
+                    android:visibility="gone"
+                    android:contentDescription="@string/media_save"/>
                 <TextView
                     android:id="@+id/imageMeta"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
