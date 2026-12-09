@@ -2629,66 +2629,85 @@ public class XmppManager {
         if (q.isEmpty()) return out;
         org.jivesoftware.smack.AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return out;
+
+        java.util.List<Object> services = new java.util.ArrayList<>();
         try {
-            java.util.List<?> services = org.jivesoftware.smackx.search.UserSearchManager.getSearchServices(c);
-            if (services == null || services.isEmpty()) return out;
-            org.jivesoftware.smackx.search.UserSearchManager usm =
-                    org.jivesoftware.smackx.search.UserSearchManager.getInstanceFor(c);
-            for (Object svc : services) {
-                org.jxmpp.jid.DomainBareJid serviceJid;
-                try {
-                    if (svc instanceof org.jxmpp.jid.DomainBareJid) serviceJid = (org.jxmpp.jid.DomainBareJid) svc;
-                    else serviceJid = org.jxmpp.jid.impl.JidCreate.domainBareFrom(String.valueOf(svc));
-                } catch (Throwable t) { continue; }
-                try {
-                    org.jivesoftware.smackx.xdata.form.Form form = usm.getSearchForm(serviceJid);
-                    if (form == null) continue;
-                    org.jivesoftware.smackx.xdata.form.FillableForm ff = form.getFillableForm();
-                    boolean set = false;
-                    java.util.Iterator<?> fit = form.getDataForm().iterator();
-                    while (fit.hasNext()) {
-                        Object o = fit.next();
-                        if (!(o instanceof org.jivesoftware.smackx.xdata.FormField)) continue;
-                        org.jivesoftware.smackx.xdata.FormField f = (org.jivesoftware.smackx.xdata.FormField) o;
-                        String name = (f.getQName() == null) ? null : f.getQName().getLocalPart();
-                        if (name == null) continue;
-                        String ln = name.toLowerCase(java.util.Locale.ROOT);
-                        if (ln.contains("user") || ln.contains("name") || ln.contains("search") || ln.contains("jid")) {
-                            try {
-                                org.jivesoftware.smackx.xdata.FormField filled =
-                                        ff.textSingleBuilder(name).setValue(q).build();
-                                ff.addFields(java.util.Collections.singleton(filled));
-                                set = true;
-                            } catch (Throwable ignored) {}
-                        }
-                    }
-                    if (!set) {
-                        try {
-                            org.jivesoftware.smackx.xdata.FormField filled =
-                                    ff.textSingleBuilder("Username").setValue(q).build();
-                            ff.addFields(java.util.Collections.singleton(filled));
-                            set = true;
-                        } catch (Throwable ignored) {}
-                    }
-                    org.jivesoftware.smackx.search.ReportedData data = usm.sendSimpleSearchForm(ff.getSubmitForm(), serviceJid);
-                    if (data == null) continue;
-                    for (org.jivesoftware.smackx.search.ReportedData.Row row : data.getRows()) {
-                        String jid = null;
-                        for (String candidate : new String[] { "jid", "JID", "Username", "username", "user", "User", "Name", "name" }) {
-                            try {
-                                java.util.List<? extends CharSequence> vals = row.getValues(candidate);
-                                if (vals != null && !vals.isEmpty() && vals.get(0) != null) { jid = vals.get(0).toString(); break; }
-                            } catch (Throwable ignored) {}
-                        }
-                        if (jid == null || jid.trim().isEmpty()) continue;
-                        String normalized = normalizeJid(jid.trim());
-                        if (normalized.isEmpty()) continue;
-                        if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) continue;
-                        if (!out.contains(normalized)) out.add(normalized);
-                    }
-                } catch (Throwable ignored) {}
-            }
+            java.util.List<?> s = org.jivesoftware.smackx.search.UserSearchManager.getSearchServices(c);
+            if (s != null) services.addAll(s);
         } catch (Throwable ignored) {}
+        if (services.isEmpty()) {
+            try { services.add(org.jxmpp.jid.impl.JidCreate.domainBareFrom("search." + domain)); } catch (Throwable ignored) {}
+        }
+
+        java.util.regex.Pattern itemPattern =
+                java.util.regex.Pattern.compile("<item[^>]*>(.*?)</item>", java.util.regex.Pattern.DOTALL);
+        java.util.regex.Pattern fieldPattern =
+                java.util.regex.Pattern.compile("<field[^>]*var=['\"]([^'\"]+)['\"][^>]*>(.*?)</field>", java.util.regex.Pattern.DOTALL);
+        java.util.regex.Pattern valuePattern =
+                java.util.regex.Pattern.compile("<value>([^<]*)</value>");
+
+        for (Object svc : services) {
+            org.jxmpp.jid.DomainBareJid serviceJid;
+            try {
+                if (svc instanceof org.jxmpp.jid.DomainBareJid) serviceJid = (org.jxmpp.jid.DomainBareJid) svc;
+                else serviceJid = org.jxmpp.jid.impl.JidCreate.domainBareFrom(String.valueOf(svc));
+            } catch (Throwable t) { continue; }
+            try {
+                final String queryFinal = q;
+                org.jivesoftware.smack.packet.IQ iq = new org.jivesoftware.smack.packet.IQ("query", "jabber:iq:search") {
+                    @Override
+                    protected org.jivesoftware.smack.util.XmlStringBuilder getIQChildElementBuilder(
+                            org.jivesoftware.smack.util.XmlStringBuilder xml) {
+                        xml.rightAngleBracket();
+                        xml.halfOpenElement("x").xmlnsAttribute("jabber:x:data").attribute("type", "submit").rightAngleBracket();
+                        xml.halfOpenElement("field").attribute("var", "FORM_TYPE").attribute("type", "hidden").rightAngleBracket();
+                        xml.halfOpenElement("value").rightAngleBracket();
+                        xml.escape("jabber:iq:search");
+                        xml.closeElement("value");
+                        xml.closeElement("field");
+                        xml.halfOpenElement("field").attribute("var", "Username").rightAngleBracket();
+                        xml.halfOpenElement("value").rightAngleBracket();
+                        xml.escape(queryFinal);
+                        xml.closeElement("value");
+                        xml.closeElement("field");
+                        xml.closeElement("x");
+                        return xml;
+                    }
+                };
+                iq.setType(org.jivesoftware.smack.packet.IQ.Type.set);
+                iq.setTo(serviceJid);
+                org.jivesoftware.smack.StanzaCollector collector = c.createStanzaCollectorAndSend(iq);
+                org.jivesoftware.smack.packet.Stanza response = collector.nextResult(10000);
+                collector.cancel();
+                if (!(response instanceof org.jivesoftware.smack.packet.IQ)) continue;
+                org.jivesoftware.smack.packet.IQ iqResp = (org.jivesoftware.smack.packet.IQ) response;
+                if (iqResp.getType() != org.jivesoftware.smack.packet.IQ.Type.result) continue;
+                String xml = iqResp.toXML().toString();
+                java.util.regex.Matcher itemMatcher = itemPattern.matcher(xml);
+                while (itemMatcher.find()) {
+                    String itemXml = itemMatcher.group(1);
+                    String candidate = null;
+                    java.util.regex.Matcher fieldMatcher = fieldPattern.matcher(itemXml);
+                    while (fieldMatcher.find()) {
+                        String var = fieldMatcher.group(1);
+                        String fieldXml = fieldMatcher.group(2);
+                        String lower = var.toLowerCase(java.util.Locale.ROOT);
+                        if (lower.contains("jid") || lower.contains("user") || lower.contains("name")) {
+                            java.util.regex.Matcher valueMatcher = valuePattern.matcher(fieldXml);
+                            if (valueMatcher.find()) {
+                                String val = valueMatcher.group(1).trim();
+                                if (!val.isEmpty()) { candidate = val; break; }
+                            }
+                        }
+                    }
+                    if (candidate == null) continue;
+                    String normalized = normalizeJid(candidate);
+                    if (normalized.isEmpty()) continue;
+                    if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) continue;
+                    if (!out.contains(normalized)) out.add(normalized);
+                }
+            } catch (Throwable ignored) {}
+        }
         return out;
     }
 
