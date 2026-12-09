@@ -377,8 +377,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         lp.width = bubbleMax; // cap at 75%
         h.bubble.setLayoutParams(lp);
-        h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+        h.bubble.setBackground(new BubbleDrawable(ctx, out,
+                ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
         h.bubble.setClipToOutline(true);
+        h.bubble.setElevation(dp(h, 2));
+        h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         // align content (esp. narrow/vertical photos) to sender side
         int contentGravity = out ? Gravity.END : Gravity.START;
         if (h.imageWrap != null) {
@@ -397,7 +401,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         }
         if (m.deletedForAll) {
-            h.bubble.setBackgroundResource(R.drawable.bg_tombstone);
+            h.bubble.setBackground(new BubbleDrawable(ctx, out,
+                    ContextCompat.getColor(ctx, R.color.hg_surface_2),
+                    ContextCompat.getColor(ctx, R.color.hg_surface_2)));
+            h.bubble.setClipToOutline(true);
+            h.bubble.setElevation(dp(h, 2));
+            h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         }
         h.bubble.setHapticFeedbackEnabled(true);
         h.itemView.setHapticFeedbackEnabled(true);
@@ -494,9 +503,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (groupedNext) {
             // Keep one meta line per group; the bubble gets the bottom padding instead.
             h.meta.setVisibility(View.GONE);
-            h.bubble.setPadding(0, 0, 0, dp(h, 8));
+            h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, dp(h, 8));
         } else {
-            h.bubble.setPadding(0, 0, 0, 0);
+            h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         }
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
 
@@ -845,9 +854,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.image.setPadding(0, 0, 0, 0);
         if (hasCaption) {
             // One bubble: media flush to the top and side edges, caption plate below.
-            h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+            h.bubble.setBackground(new BubbleDrawable(ctx, m.outgoing,
+                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
             h.bubble.setClipToOutline(true);
-            h.bubble.setPadding(0, 0, 0, 0);
+            h.bubble.setElevation(dp(h, 2));
+            h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            h.bubble.setPadding(m.outgoing ? 0 : dp(h, 8), 0, m.outgoing ? dp(h, 8) : 0, 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
@@ -1047,9 +1060,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindProgress(h, m);
 
         if (hasCaption) {
-            h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+            h.bubble.setBackground(new BubbleDrawable(ctx, m.outgoing,
+                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
             h.bubble.setClipToOutline(true);
-            h.bubble.setPadding(0, 0, 0, 0);
+            h.bubble.setElevation(dp(h, 2));
+            h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            h.bubble.setPadding(m.outgoing ? 0 : dp(h, 8), 0, m.outgoing ? dp(h, 8) : 0, 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
