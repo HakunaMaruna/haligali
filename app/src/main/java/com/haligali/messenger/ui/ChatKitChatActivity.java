@@ -64,6 +64,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton jumpBottom;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
+    /** OWNER / ADMIN / SUBSCRIBER of the current channel; empty when unknown. */
+    private volatile String channelRole = "";
     private long lastComposingSent = 0;
     private View recordingBar;
     private View recordLockHint;
@@ -1536,11 +1538,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (host == null) return;
         new Thread(() -> {
             boolean canPost = true;
+            String role = "";
             try {
                 canPost = XmppManager.get(this).canPublishInChannel(peer);
+                role = XmppManager.get(this).channelRole(peer);
             } catch (Throwable ignored) {}
             final boolean post = canPost;
+            final String resolvedRole = role == null ? "" : role;
             ui.post(() -> {
+                // The three-dot menu is built from this role when it opens.
+                channelRole = resolvedRole;
                 host.setVisibility(post ? View.VISIBLE : View.GONE);
                 if (readOnly != null) readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
             });
@@ -1769,73 +1776,64 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * One three-dot menu for both chat types. The common actions always come in
+     * the same order (search, notifications, then context actions, then danger),
+     * and only the middle block depends on the chat type and the channel role.
+     */
     private void showChatMenu(View anchor) {
-        if (ChatStore.isChannel(peer)) {
-            showChannelMenu(anchor);
-            return;
-        }
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(titleBase != null ? titleBase : getString(R.string.chat_menu_title));
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_jump_first, false,
-                    v -> { popup.dismiss(); jumpToFirstMessage(); }));
-            items.addView(menuRow(R.drawable.ic_history, R.string.menu_history, false,
-                    v -> { popup.dismiss(); showChatHistory(); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_search, R.string.menu_search, false,
-                    v -> { popup.dismiss(); showSearchInChat(); }));
-            items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
-                    v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
-                    v -> { popup.dismiss(); confirmClearHistory(); }));
-            items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
-                    v -> { popup.dismiss(); confirmDeleteChat(); }));
-        }
-        popup.showAtLocation(anchor != null ? anchor : list,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+        java.util.List<ChatMenu.Item> items = new java.util.ArrayList<>();
+        boolean channel = ChatStore.isChannel(peer);
+        boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+        items.add(ChatMenu.Item.of(R.drawable.ic_search,
+                getString(channel ? R.string.menu_channel_search : R.string.menu_search),
+                this::showSearchInChat));
+        items.add(ChatMenu.Item.of(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
+                getString(muted ? R.string.unmute_chat : R.string.mute_chat),
+                this::toggleMute));
+        items.add(ChatMenu.Item.gap());
+        if (channel) addChannelItems(items);
+        else addDirectChatItems(items);
+        ChatMenu.show(this, anchor, items);
     }
 
-    /** Channels get their own menu: no chat-only actions, settings and invites instead. */
-    private void showChannelMenu(View anchor) {
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(R.string.channel_menu_title);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            items.addView(menuRow(R.drawable.ic_settings, R.string.channel_settings, false,
-                    v -> { popup.dismiss(); openChannelSettings(false); }));
-            items.addView(menuRow(R.drawable.ic_group, R.string.channel_invite, false,
-                    v -> { popup.dismiss(); openChannelSettings(true); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_search, R.string.menu_channel_search, false,
-                    v -> { popup.dismiss(); showSearchInChat(); }));
-            items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_channel_jump_first, false,
-                    v -> { popup.dismiss(); jumpToFirstMessage(); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_flag, R.string.menu_channel_report, false,
-                    v -> { popup.dismiss(); showChannelReport(); }));
-            items.addView(menuRow(R.drawable.ic_logout, R.string.menu_channel_leave, true,
-                    v -> { popup.dismiss(); confirmLeaveChannel(); }));
+    /** Actions that only a direct chat has. */
+    private void addDirectChatItems(java.util.List<ChatMenu.Item> items) {
+        items.add(ChatMenu.Item.of(R.drawable.ic_jump_first,
+                getString(R.string.menu_jump_first), this::jumpToFirstMessage));
+        items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                getString(R.string.menu_history), this::showChatHistory));
+        items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                getString(R.string.menu_clear_history), this::confirmClearHistory));
+        items.add(ChatMenu.Item.gap());
+        items.add(ChatMenu.Item.danger(R.drawable.ic_trash,
+                getString(R.string.menu_delete_chat), this::confirmDeleteChat));
+    }
+
+    /**
+     * Actions of a channel, chosen by the role of this account: an owner or an
+     * admin manages the channel, a plain member reports or leaves it. An unknown
+     * role stays allowed, like posting does, so a failed lookup never hides the
+     * real owner's controls.
+     */
+    private void addChannelItems(java.util.List<ChatMenu.Item> items) {
+        boolean manager = !"SUBSCRIBER".equals(channelRole);
+        if (manager) {
+            items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(R.string.channel_settings),
+                    () -> openChannelSettings(false)));
+            items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(R.string.channel_invite),
+                    () -> openChannelSettings(true)));
+            items.add(ChatMenu.Item.gap());
         }
-        popup.showAtLocation(anchor != null ? anchor : list,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+        items.add(ChatMenu.Item.of(R.drawable.ic_jump_first,
+                getString(R.string.menu_channel_jump_first), this::jumpToFirstMessage));
+        if (!manager) {
+            items.add(ChatMenu.Item.of(R.drawable.ic_flag,
+                    getString(R.string.menu_channel_report), this::showChannelReport));
+        }
+        items.add(ChatMenu.Item.gap());
+        items.add(ChatMenu.Item.danger(R.drawable.ic_logout,
+                getString(R.string.menu_channel_leave), this::confirmLeaveChannel));
     }
 
     /** Channel complaint reasons; the report itself goes to the owners, not to the room. */
@@ -1917,34 +1915,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         android.view.View v = getLayoutInflater().inflate(R.layout.menu_section, null, false);
         if (v instanceof TextView) ((TextView) v).setText(titleRes);
         return v;
-    }
-
-    private android.view.View menuDivider() {
-        return getLayoutInflater().inflate(R.layout.menu_divider, null, false);
-    }
-
-    private void showNotificationsSubmenu(View anchor) {
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true); popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle); if (title != null) title.setText(R.string.menu_section_notifications);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
-            items.addView(menuRow(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
-                    muted ? R.string.unmute_chat : R.string.mute_chat, false,
-                    v -> { popup.dismiss(); toggleMute(); }));
-            items.addView(menuRow(R.drawable.ic_settings, R.string.menu_settings, false,
-                    v -> { popup.dismiss(); startActivity(new android.content.Intent(this, com.haligali.messenger.ui.SettingsActivity.class)); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(com.haligali.messenger.util.IconPack.back(this), R.string.menu_back, false,
-                    v -> popup.dismiss()));
-        }
-        popup.showAtLocation(anchor != null ? anchor : list,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
     }
 
     private void showSearchInChat() {

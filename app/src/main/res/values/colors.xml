@@ -57,6 +57,12 @@
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
 
+    <!-- Shared three-dot menu (one surface for chats and channels, both themes) -->
+    <color name="hg_menu_surface">#26242E</color>
+    <color name="hg_menu_text">#F0F0F5</color>
+    <color name="hg_menu_icon">#D5D5DE</color>
+    <color name="hg_menu_ripple">#26FFFFFF</color>
+
     <!-- Neon rim for popup menus -->
     <color name="hg_neon_a">#35D6FF</color>
     <color name="hg_neon_b">#8A6BFF</color>
