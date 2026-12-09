@@ -125,6 +125,10 @@ public class SettingsActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.pickPhoto).setOnClickListener(v -> pickImage.launch("image/*"));
+        View wallpaperRow = findViewById(R.id.wallpaperRow);
+        if (wallpaperRow != null) wallpaperRow.setOnClickListener(v ->
+                startActivity(new Intent(this, WallpaperSettingsActivity.class)));
+
         findViewById(R.id.back).setOnClickListener(v -> finish());
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
     }

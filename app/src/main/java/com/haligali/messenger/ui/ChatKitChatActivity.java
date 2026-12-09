@@ -205,6 +205,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
+        View chatWallpaper = findViewById(R.id.chatWallpaper);
+        com.haligali.messenger.util.WallpaperStore.apply(this, peer, list,
+                (android.widget.ImageView) chatWallpaper);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
         list.setLayoutManager(lm);
@@ -1648,6 +1651,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     @Override protected void onResume() {
         super.onResume();
+        View chatWallpaper = findViewById(R.id.chatWallpaper);
+        com.haligali.messenger.util.WallpaperStore.apply(this, peer, list,
+                (android.widget.ImageView) chatWallpaper);
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         applyChannelPermissions();
         // MAM is synced on login/reconnect; don't re-read the archive on every
@@ -1873,6 +1879,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
      * the same order (search, notifications, then context actions, then danger),
      * and only the middle block depends on the chat type and the channel role.
      */
+    private void openWallpaperSettings() {
+        Intent i = new Intent(this, WallpaperSettingsActivity.class);
+        i.putExtra(WallpaperSettingsActivity.EXTRA_PEER, peer);
+        startActivity(i);
+    }
+
     private void showChatMenu(View anchor) {
         java.util.List<ChatMenu.Item> items = new java.util.ArrayList<>();
         boolean channel = ChatStore.isChannel(peer);
@@ -1883,6 +1895,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         items.add(ChatMenu.Item.of(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
                 getString(muted ? R.string.unmute_chat : R.string.mute_chat),
                 this::toggleMute));
+        items.add(ChatMenu.Item.of(R.drawable.ic_settings,
+                getString(R.string.menu_wallpaper),
+                this::openWallpaperSettings));
         items.add(ChatMenu.Item.gap());
         if (channel) addChannelItems(items);
         else addDirectChatItems(items);
