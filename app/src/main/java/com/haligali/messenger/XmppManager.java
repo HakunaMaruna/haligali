@@ -2645,23 +2645,32 @@ public class XmppManager {
                     if (form == null) continue;
                     org.jivesoftware.smackx.xdata.form.FillableForm ff = form.getFillableForm();
                     boolean set = false;
-                    for (org.jivesoftware.smackx.xdata.FormField f : ff.getFields()) {
+                    java.util.Iterator<?> fit = form.getDataForm().iterator();
+                    while (fit.hasNext()) {
+                        Object o = fit.next();
+                        if (!(o instanceof org.jivesoftware.smackx.xdata.FormField)) continue;
+                        org.jivesoftware.smackx.xdata.FormField f = (org.jivesoftware.smackx.xdata.FormField) o;
                         String name = (f.getQName() == null) ? null : f.getQName().getLocalPart();
                         if (name == null) continue;
                         String ln = name.toLowerCase(java.util.Locale.ROOT);
                         if (ln.contains("user") || ln.contains("name") || ln.contains("search") || ln.contains("jid")) {
-                            try { f.setValue(q); set = true; } catch (Throwable ignored) {}
+                            try {
+                                org.jivesoftware.smackx.xdata.FormField filled =
+                                        ff.textSingleBuilder(name).setValue(q).build();
+                                ff.addFields(java.util.Collections.singleton(filled));
+                                set = true;
+                            } catch (Throwable ignored) {}
                         }
                     }
                     if (!set) {
-                        for (org.jivesoftware.smackx.xdata.FormField f : ff.getFields()) {
-                            String name = (f.getQName() == null) ? null : f.getQName().getLocalPart();
-                            if (name != null && name.equalsIgnoreCase("Username")) {
-                                try { f.setValue(q); set = true; } catch (Throwable ignored) {}
-                            }
-                        }
+                        try {
+                            org.jivesoftware.smackx.xdata.FormField filled =
+                                    ff.textSingleBuilder("Username").setValue(q).build();
+                            ff.addFields(java.util.Collections.singleton(filled));
+                            set = true;
+                        } catch (Throwable ignored) {}
                     }
-                    org.jivesoftware.smackx.search.ReportedData data = usm.search(ff, serviceJid);
+                    org.jivesoftware.smackx.search.ReportedData data = usm.sendSimpleSearchForm(ff.getSubmitForm(), serviceJid);
                     if (data == null) continue;
                     for (org.jivesoftware.smackx.search.ReportedData.Row row : data.getRows()) {
                         String jid = null;
