@@ -251,7 +251,7 @@ public class NewChatActivity extends AppCompatActivity {
                 tv.setTextColor(getResources().getColor(R.color.text_secondary));
                 tv.setTextSize(13f);
                 tv.setPadding(dp(12), dp(12), dp(12), dp(4));
-                tv.setBackgroundColor(getResources().getColor(R.color.background));
+                tv.setBackgroundColor(getResources().getColor(R.color.hg_bg));
                 return tv;
             }
             View v = convertView;
