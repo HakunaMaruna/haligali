@@ -1,0 +1,5 @@
+hydra.h2onetwork.pro {
+    root * /srv
+    file_server
+    encode zstd gzip
+}

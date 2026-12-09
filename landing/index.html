@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HaliGali — мессенджер с защитой переписки</title>
+<meta name="description" content="HaliGali — быстрый мессенджер с E2EE/OMEMO, каналами, фото и голосовыми. Откройте приложение или скачайте сборку.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="/"><span class="logo">HG</span>HaliGali</a>
+  <nav>
+    <a href="#features">Возможности</a>
+    <a href="#security">Безопасность</a>
+    <a href="#download">Скачать</a>
+    <a href="#links">Ссылки</a>
+  </nav>
+  <a class="btn btnPrimary" href="hydra://download">Открыть приложение</a>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="heroInner">
+      <div class="badge">E2EE · OMEMO · каналы · фото · голос</div>
+      <h1>Мессенджер, который не выслушивает лишних.</h1>
+      <p class="lead">HaliGali — быстрые личные чаты и каналы с end-to-end шифрованием. Отправляйте фото с подписью, голосовые, приглашения — без лишнего шума.</p>
+      <div class="cta">
+        <a class="btn btnPrimary" href="#download">Скачать APK</a>
+        <a class="btn btnGhost" href="hydra://">Открыть HaliGali</a>
+      </div>
+      <p class="hint">Android (тестовые сборки alice/bob) · домен hydra.h2onetwork.pro</p>
+    </div>
+  </section>
+
+  <section id="features" class="section">
+    <h2>Возможности</h2>
+    <div class="grid">
+      <div class="card"><h3>Личные чаты</h3><p>Быстрые сообщения, ответы, пересылка, закрепление, выбор, редактирование-просмотр, чистка истории.</p></div>
+      <div class="card"><h3>Каналы</h3><p>Публичные и приватные каналы, приглашения, роли, модерация, защищённые каналы, настройки.</p></div>
+      <div class="card"><h3>Фото и медиа</h3><p>Фото + подпись, выбор из галереи, камера, файлы, превью ссылок, обои чата.</p></div>
+      <div class="card"><h3>Голос</h3><p>Голосовые сообщения, запись, прослушивание, удобный композер.</p></div>
+      <div class="card"><h3>Оформление</h3><p>Светлая/тёмная тема, единые меню и модалки, папки, избранное, поиск.</p></div>
+      <div class="card"><h3>Приглашения</h3><p>Ссылки-приглашения вида hydra.h2onetwork.pro с токенами, сроком и лимитами.</p></div>
+    </div>
+  </section>
+
+  <section id="security" class="section alt">
+    <h2>Безопасность</h2>
+    <ul class="checks">
+      <li><b>E2EE / OMEMO</b> — end-to-end шифрование по умолчанию, без silent plaintext.</li>
+      <li><b>Без чтения переписки</b> — сервер и админка не выводят тела сообщений.</li>
+      <li><b>Прозрачность</b> — защищённые настройки каналов, проверка получателей, журналы.</li>
+    </ul>
+  </section>
+
+  <section id="download" class="section">
+    <h2>Скачать</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Alice (debug APK)</h3>
+        <p>Тестовый аккаунт alice, полная ссылка:</p>
+        <a class="btn btnPrimary" href="https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-debug.apk">app-alice-debug.apk</a>
+      </div>
+      <div class="card">
+        <h3>Bob (debug APK)</h3>
+        <p>Тестовый аккаунт bob, полная ссылка:</p>
+        <a class="btn btnPrimary" href="https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-debug.apk">app-bob-debug.apk</a>
+      </div>
+    </div>
+    <p class="muted">Релиз-страница: <a href="https://github.com/HakunaMaruna/haligali/releases/tag/apk-latest">github.com/HakunaMaruna/haligali/releases/tag/apk-latest</a></p>
+  </section>
+
+  <section id="links" class="section alt">
+    <h2>Ссылки</h2>
+    <div class="code">https://hydra.h2onetwork.pro</div>
+    <div class="code">https://hydra.h2onetwork.pro/c/&lt;channel&gt;        — открыть канал</div>
+    <div class="code">https://hydra.h2onetwork.pro/join/&lt;channel&gt;?t=&lt;token&gt;  — приглашение</div>
+    <div class="code">https://hydra.h2onetwork.pro/chat/&lt;user&gt;       — личный чат</div>
+    <div class="code">https://hydra.h2onetwork.pro/share?text=...     — поделиться</div>
+    <div class="code">hydra://c/&lt;channel&gt;   hydra://join/...   hydra://chat/...</div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>HaliGali © 2026</span>
+  <a href="/privacy.html">Конфиденциальность</a>
+  <a href="/support.html">Поддержка</a>
+  <a href="mailto:support@h2onetwork.pro">support@h2onetwork.pro</a>
+</footer>
+</body>
+</html>
