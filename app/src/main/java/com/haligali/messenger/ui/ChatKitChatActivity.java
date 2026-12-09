@@ -176,6 +176,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         super.onCreate(savedInstanceState);
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
+        // Edge-to-edge chat: wallpaper and messages extend under the system bars,
+        // while the header and the composer keep the needed insets.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
         try {
             androidx.core.content.ContextCompat.startForegroundService(this,
@@ -205,8 +210,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
+        View wallpaperTarget = findViewById(R.id.chatContent);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
-        com.haligali.messenger.util.WallpaperStore.apply(this, peer, list,
+        com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                 (android.widget.ImageView) chatWallpaper);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
@@ -327,6 +333,35 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }).attachToRecyclerView(list);
 
         input = findViewById(R.id.input);
+        // Keep the header below the status bar and the floating composer above the
+        // navigation bar / IME, while the message list gets matching bottom padding.
+        View chatHeader = findViewById(R.id.chatHeader);
+        if (chatHeader != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
+                androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                v.setPadding(v.getPaddingStart(), status.top, v.getPaddingEnd(), v.getPaddingBottom());
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
+        }
+        View composerHost = findViewById(R.id.composerHost);
+        if (composerHost != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composerHost, (v, insets) -> {
+                androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(nav.bottom, ime.bottom);
+                v.setPadding(v.getPaddingStart(), v.getPaddingTop(), v.getPaddingEnd(), bottom + dp(8));
+                refreshChatListBottomPadding();
+                return androidx.core.view.WindowInsetsCompat.CONSUMED;
+            });
+            composerHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+            androidx.core.view.ViewCompat.requestApplyInsets(composerHost);
+        }
+        View channelReadOnly = findViewById(R.id.channelReadOnly);
+        if (channelReadOnly != null) {
+            channelReadOnly.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+        }
+        refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
         // Visual formatting panel above the composer. Markup is never shown:
         // styles live as spans and become safe HTML only on send.
@@ -876,6 +911,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    /** Keeps the last message visible above the floating composer/island. */
+    private void refreshChatListBottomPadding() {
+        if (list == null) return;
+        View composer = findViewById(R.id.composerHost);
+        View readOnly = findViewById(R.id.channelReadOnly);
+        int overlayH = 0;
+        if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
+        if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
+        list.setPadding(list.getPaddingStart(), list.getPaddingTop(), list.getPaddingEnd(), overlayH + dp(12));
+        list.setClipToPadding(false);
+    }
 
     /** Width for the three-dot/list menus: roomy enough for 17sp labels, never edge-to-edge. */
     private int menuWidth() {
@@ -1651,8 +1698,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     @Override protected void onResume() {
         super.onResume();
+        View wallpaperTarget = findViewById(R.id.chatContent);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
-        com.haligali.messenger.util.WallpaperStore.apply(this, peer, list,
+        com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                 (android.widget.ImageView) chatWallpaper);
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         applyChannelPermissions();

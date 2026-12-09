@@ -85,6 +85,10 @@
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
 
+    <!-- Semi-transparent composer island over chat wallpaper -->
+    <color name="hg_composer_island_bg">#CCEEF1F7</color>
+    <color name="hg_composer_island_stroke">#80D8DEEA</color>
+
     <!-- Legacy aliases (Messenger UI Kit names) -->
     <color name="messenger_blue">@color/hg_primary</color>
     <color name="messenger_blue_alt">@color/hg_primary</color>

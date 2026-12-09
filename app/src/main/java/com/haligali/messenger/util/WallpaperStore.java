@@ -169,6 +169,14 @@ public final class WallpaperStore {
             try { preset = Integer.parseInt(s.substring("preset:".length()).trim()); }
             catch (Throwable ignored) { preset = 0; }
         }
+        if (preset == PRESET_DEFAULT && photoView != null) {
+            photoView.setImageResource(R.drawable.wallpaper_default);
+            photoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photoView.setVisibility(View.VISIBLE);
+            target.setBackground(null);
+            target.setBackgroundColor(Color.TRANSPARENT);
+            return;
+        }
         Drawable d = presetDrawable(ctx, preset);
         target.setBackground(d);
     }
@@ -196,8 +204,10 @@ public final class WallpaperStore {
                 return g;
             }
             case PRESET_DEFAULT:
-            default:
-                return new ColorDrawable(ContextCompat.getColor(ctx, R.color.screen_bg));
+            default: {
+                Drawable d = ContextCompat.getDrawable(ctx, R.drawable.wallpaper_default);
+                return d != null ? d : new ColorDrawable(ContextCompat.getColor(ctx, R.color.screen_bg));
+            }
         }
     }
 

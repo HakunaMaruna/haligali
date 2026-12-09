@@ -89,11 +89,16 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             tile.setLayoutParams(tlp);
 
-            View swatch = new View(this);
+            ImageView swatch = new ImageView(this);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(96));
             swatch.setLayoutParams(slp);
-            swatch.setBackground(WallpaperStore.presetDrawable(this, preset));
+            swatch.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            if (preset == WallpaperStore.PRESET_DEFAULT) {
+                swatch.setImageResource(R.drawable.wallpaper_default);
+            } else {
+                swatch.setBackground(WallpaperStore.presetDrawable(this, preset));
+            }
 
             TextView label = new TextView(this);
             label.setText(labels[i]);
@@ -142,9 +147,18 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
             } else if (committedCustomPath != null && !committedCustomPath.isEmpty()) {
                 WallpaperStore.applySpec(this, "custom:" + committedCustomPath, previewFrame, previewImage);
             } else {
-                previewImage.setVisibility(View.GONE);
-                previewFrame.setBackground(WallpaperStore.presetDrawable(this, 0));
+                previewImage.setImageResource(R.drawable.wallpaper_default);
+                previewImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                previewImage.setVisibility(View.VISIBLE);
+                previewFrame.setBackground(null);
+                previewFrame.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             }
+        } else if (draftPreset == WallpaperStore.PRESET_DEFAULT) {
+            previewImage.setImageResource(R.drawable.wallpaper_default);
+            previewImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            previewImage.setVisibility(View.VISIBLE);
+            previewFrame.setBackground(null);
+            previewFrame.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         } else {
             previewImage.setVisibility(View.GONE);
             previewImage.setImageDrawable(null);

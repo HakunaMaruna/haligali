@@ -3,10 +3,12 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/screen_bg">
 
-    <LinearLayout android:layout_width="match_parent"
+    <LinearLayout android:id="@+id/chatHeader"
+        android:layout_width="match_parent"
         android:layout_height="@dimen/hg_header_height"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="4dp" android:paddingEnd="12dp">
+        android:paddingStart="4dp" android:paddingEnd="12dp"
+        android:background="@color/screen_bg">
         <ImageButton android:id="@+id/back" android:layout_width="@dimen/hg_touch_target"
             android:layout_height="@dimen/hg_touch_target"
             android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
@@ -23,8 +25,6 @@
                 android:contentDescription="@string/channel_settings_title"/>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:orientation="vertical">
-                <!-- wrap_content so the presence dot sits right after the name instead of
-                     being pushed to the far end by a weight-1 title -->
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -35,7 +35,6 @@
                     <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
                         android:layout_height="@dimen/hg_presence_dot"
                         android:layout_marginStart="6dp" android:background="@drawable/status_offline"/>
-                    <!-- Mute lives next to the presence dot instead of floating over the messages. -->
                     <ImageButton android:id="@+id/mute" android:layout_width="30dp"
                         android:layout_height="30dp" android:layout_marginStart="2dp"
                         android:src="@drawable/ic_volume_on"
@@ -78,8 +77,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Pinned messages: a compact strip right under the header. Cards stack
-         vertically and scroll by finger; tap jumps to the message, X unpins it. -->
     <LinearLayout
         android:id="@+id/pinnedBar"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -113,7 +110,8 @@
         </ScrollView>
     </LinearLayout>
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+    <FrameLayout android:id="@+id/chatContent"
+        android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">
 
         <ImageView android:id="@+id/chatWallpaper"
@@ -132,11 +130,27 @@
             android:paddingTop="8dp"
             android:paddingBottom="8dp"/>
 
-        <!-- Appears only while reading old messages; one tap returns to the newest. -->
+        <TextView android:id="@+id/channelReadOnly"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:padding="14dp" android:gravity="center"
+            android:text="@string/channel_read_only"
+            android:textColor="@color/text_secondary" android:textSize="13sp"
+            android:background="@android:color/transparent"
+            android:visibility="gone"/>
+
+        <LinearLayout android:id="@+id/composerHost"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:orientation="vertical"
+            android:background="@android:color/transparent">
+            <include layout="@layout/composer_bar"/>
+        </LinearLayout>
+
         <ImageButton android:id="@+id/jumpBottom"
             android:layout_width="40dp" android:layout_height="40dp"
             android:layout_gravity="bottom|end"
-            android:layout_marginEnd="10dp" android:layout_marginBottom="10dp"
+            android:layout_marginEnd="10dp" android:layout_marginBottom="96dp"
             android:src="@drawable/ic_arrow_down"
             android:background="@drawable/bg_mute_button"
             android:padding="10dp" android:scaleType="centerInside"
@@ -144,19 +158,4 @@
             android:visibility="gone"
             android:contentDescription="@string/jump_to_latest"/>
     </FrameLayout>
-
-    <!-- Channels: shown instead of the composer when the viewer cannot publish. -->
-    <TextView android:id="@+id/channelReadOnly"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:padding="14dp" android:gravity="center"
-        android:text="@string/channel_read_only"
-        android:textColor="@color/text_secondary" android:textSize="13sp"
-        android:background="@color/screen_bg"
-        android:visibility="gone"/>
-
-    <LinearLayout android:id="@+id/composerHost"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical">
-        <include layout="@layout/composer_bar"/>
-    </LinearLayout>
 </LinearLayout>

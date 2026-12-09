@@ -72,4 +72,8 @@
     <color name="hg_progress_face">#A0FFFFFF</color>
 
     <color name="hg_transparent">#00000000</color>
+
+    <!-- Semi-transparent composer island over chat wallpaper -->
+    <color name="hg_composer_island_bg">#CC1B202B</color>
+    <color name="hg_composer_island_stroke">#802C3444</color>
 </resources>

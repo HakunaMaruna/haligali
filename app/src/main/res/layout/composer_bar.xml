@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:background="@color/screen_bg">
+    android:orientation="vertical" android:background="@android:color/transparent">
 
     <LinearLayout
         android:id="@+id/recordLockHint"
@@ -19,7 +19,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
         android:paddingStart="12dp" android:paddingEnd="8dp" android:paddingTop="6dp" android:paddingBottom="6dp"
-        android:background="@color/screen_bg" android:visibility="gone">
+        android:background="@color/hg_composer_island_bg" android:visibility="gone">
         <View android:layout_width="3dp" android:layout_height="match_parent"
             android:minHeight="32dp" android:background="@color/hg_primary"/>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -45,7 +45,8 @@
 
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:background="@drawable/bg_input" android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:background="@drawable/bg_composer_island" android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:elevation="6dp"
             android:minHeight="48dp">
 
             <ImageButton android:id="@+id/emoji" android:layout_width="44dp" android:layout_height="44dp"

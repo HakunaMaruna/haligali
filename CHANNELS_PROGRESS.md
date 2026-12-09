@@ -108,3 +108,11 @@
 - `MessageAdapter.bindImage`: captioned photos now fill the card width instead of shrinking to the rendered photo width; caption stretches to card width.
 - Removed `fitPhotoCaptionBubbleToImage` width override for captioned photos.
 - Build: 48324717171 (success), commit 2af0fe1.
+
+## 2026-12-09 — Chat bottom UI, edge-to-edge wallpaper and default wallpaper image
+
+- Downloaded https://basepic.com/6zuVLEmH full-resolution image into app/src/main/res/drawable/wallpaper_default.jpg and made it the default preset.
+- WallpaperStore.applySpec now shows the default image through the chat wallpaper ImageView with center crop; WallpaperSettingsActivity shows it as "По умолчанию".
+- Chat screen uses edge-to-edge: status/navigation bar insets are applied to the header and floating composer; wallpaper/content frame reaches the bottom of the screen.
+- Composer is now a semi-transparent floating island over the wallpaper; opaque strip under Aa removed; jump-bottom button uses the same island surface.
+- Message list scrolls under the composer with bottom padding updated from composer height and insets (clipToPadding=false).
