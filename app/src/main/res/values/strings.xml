@@ -416,7 +416,14 @@
     <string name="menu_call">Позвонить</string>
     <string name="menu_video_call">Видеозвонок</string>
     <string name="menu_search">Поиск</string>
-    <string name="menu_wallpaper">Изменить обои</string>
+    <string name="chat_wallpaper_title">Обои чата</string>
+    <string name="menu_wallpaper">Обои чата</string>
+    <string name="menu_wallpaper_set">Выбрать из галереи</string>
+    <string name="menu_wallpaper_remove">Убрать обои</string>
+    <string name="wallpaper_set_from_gallery">Выбрать из галереи</string>
+    <string name="wallpaper_removed">Обои удалены</string>
+    <string name="wallpaper_error">Ошибка при выборе обоев</string>
+    <string name="wallpaper_set">Обои установлены</string>
     <string name="menu_clear_history">Очистить чат</string>
     <string name="menu_delete_chat">Удалить чат</string>
     <string name="menu_notifications">Настройки уведомлений</string>
