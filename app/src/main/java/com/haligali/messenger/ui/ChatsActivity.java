@@ -629,37 +629,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void showChannelCatalog() {
-      new Thread(() -> {
-        java.util.List<String> rooms = new java.util.ArrayList<>();
-        try { rooms = XmppManager.get(this).listChannels(); } catch (Throwable ignored) {}
-        final java.util.List<String> r = rooms;
-        ui.post(() -> {
-          if (r == null || r.isEmpty()) {
-            Toast.makeText(this, R.string.channel_catalog_empty, Toast.LENGTH_SHORT).show();
-            return;
-          }
-          String[] items = r.toArray(new String[0]);
-          new android.app.AlertDialog.Builder(this)
-            .setTitle(R.string.channel_catalog)
-            .setItems(items, (d, which) -> {
-              String roomJid = items[which];
-              new Thread(() -> {
-                XmppManager.get(this).joinChannel(roomJid);
-                com.haligali.messenger.util.DeletedChatsStore.forget(this, roomJid);
-                ChatStore.ensureThread(roomJid, roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
-                ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
-                ui.post(() -> {
-                  Intent i = new Intent(this, chatActivityClass());
-                  i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
-                  i.putExtra(ChatActivity.EXTRA_TITLE, roomJid);
-                  startActivity(i);
-                });
-              }, "join-channel").start();
-            })
-            .setNegativeButton(android.R.string.cancel, null)
-            .show();
-        });
-      }, "channel-catalog").start();
+        startActivity(new Intent(this, ChannelCatalogActivity.class));
     }
 
     @Override protected void onResume() {

@@ -62,6 +62,7 @@
     <string name="channel_name_hint">Название канала</string>
     <string name="channel_created">Канал создан</string>
     <string name="channel_catalog">Каталог каналов</string>
+    <string name="channel_catalog_search_hint">Поиск по названию канала</string>
     <string name="channel_catalog_empty">Каналы не найдены</string>
     <string name="channel_join">Подписаться</string>
     <string name="channel_settings_title">Настройки канала</string>

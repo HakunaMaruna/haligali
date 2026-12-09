@@ -1,0 +1,214 @@
+package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.ui.ChatActivity;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.Channel;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.DeletedChatsStore;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class ChannelCatalogActivity extends AppCompatActivity {
+
+    private EditText search;
+    private View clearBtn;
+    private ProgressBar progress;
+    private TextView status;
+    private ListView list;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final List<Channel> all = new ArrayList<>();
+    private final List<Channel> shown = new ArrayList<>();
+    private ChannelAdapter adapter;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_channel_catalog);
+
+        search = findViewById(R.id.search);
+        clearBtn = findViewById(R.id.clear);
+        progress = findViewById(R.id.progress);
+        status = findViewById(R.id.status);
+        list = findViewById(R.id.list);
+
+        adapter = new ChannelAdapter();
+        list.setAdapter(adapter);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        if (clearBtn != null) clearBtn.setOnClickListener(v -> {
+            search.setText("");
+            search.requestFocus();
+        });
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateClear(s);
+                applyFilter(s == null ? "" : s.toString());
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= shown.size()) return;
+            Channel ch = shown.get(position);
+            if (ch == null || ch.jid == null) return;
+            openChannel(ch);
+        });
+
+        loadChannels();
+    }
+
+    private void updateClear(CharSequence s) {
+        if (clearBtn == null) return;
+        clearBtn.setVisibility((s != null && s.length() > 0) ? View.VISIBLE : View.GONE);
+    }
+
+    private void loadChannels() {
+        progress.setVisibility(View.VISIBLE);
+        hideStatus();
+        adapter.notifyDataSetChanged();
+        new Thread(() -> {
+            List<Channel> res = new ArrayList<>();
+            try { res = XmppManager.get(this).listChannelCatalog(); } catch (Throwable ignored) {}
+            final List<Channel> r = res == null ? new ArrayList<>() : res;
+            java.util.Collections.sort(r, (a, b) -> {
+                if (a == null || b == null) return 0;
+                if (b.subscriberCount != a.subscriberCount) return Integer.compare(b.subscriberCount, a.subscriberCount);
+                String an = a.name == null ? "" : a.name;
+                String bn = b.name == null ? "" : b.name;
+                return an.compareToIgnoreCase(bn);
+            });
+            ui.post(() -> {
+                progress.setVisibility(View.GONE);
+                all.clear();
+                all.addAll(r);
+                applyFilter(search.getText() == null ? "" : search.getText().toString());
+            });
+        }, "channel-catalog-load").start();
+    }
+
+    private void applyFilter(String q) {
+        String lower = (q == null ? "" : q).trim().toLowerCase(Locale.getDefault());
+        shown.clear();
+        for (Channel ch : all) {
+            if (ch == null) continue;
+            String name = ch.name == null ? "" : ch.name;
+            String desc = ch.description == null ? "" : ch.description;
+            if (lower.isEmpty()
+                    || name.toLowerCase(Locale.getDefault()).contains(lower)
+                    || desc.toLowerCase(Locale.getDefault()).contains(lower)) {
+                shown.add(ch);
+            }
+        }
+        if (shown.isEmpty()) {
+            if (all.isEmpty()) showStatus(getString(R.string.channel_catalog_empty));
+            else showStatus("Ничего не найдено");
+        } else {
+            hideStatus();
+        }
+        adapter.notifyDataSetChanged();
+    }
+
+    private void openChannel(Channel ch) {
+        String roomJid = ch.jid;
+        new Thread(() -> {
+            try { XmppManager.get(this).joinChannel(roomJid); } catch (Throwable ignored) {}
+            DeletedChatsStore.forget(this, roomJid);
+            ChatStore.ensureThread(roomJid, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name,
+                    com.haligali.messenger.model.ChatType.CHANNEL);
+            ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+            ui.post(() -> {
+                Intent i = new Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
+                i.putExtra(ChatActivity.EXTRA_TITLE, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name);
+                startActivity(i);
+            });
+        }, "open-channel").start();
+    }
+
+    private void showStatus(String text) {
+        if (status == null) return;
+        status.setText(text);
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private void hideStatus() {
+        if (status == null) return;
+        status.setVisibility(View.GONE);
+    }
+
+    private String formatMembers(int count) {
+        if (count < 0) count = 0;
+        if (count >= 5000) {
+            return (count / 1000) + "k";
+        }
+        return String.valueOf(count);
+    }
+
+    private class ChannelAdapter extends BaseAdapter {
+        @Override public int getCount() { return shown.size(); }
+        @Override public Object getItem(int position) { return shown.get(position); }
+        @Override public long getItemId(int position) { return position; }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            Channel ch = shown.get(position);
+            View v = convertView;
+            if (v == null) {
+                v = LayoutInflater.from(ChannelCatalogActivity.this).inflate(R.layout.item_channel_catalog, parent, false);
+            }
+            TextView avatar = v.findViewById(R.id.avatar);
+            ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
+            TextView name = v.findViewById(R.id.name);
+            TextView desc = v.findViewById(R.id.description);
+            TextView members = v.findViewById(R.id.members);
+
+            String title = (ch.name == null || ch.name.isEmpty()) ? ch.jid : ch.name;
+            String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
+            avatar.setText(letter);
+            android.graphics.Bitmap bmp = AvatarStore.load(ChannelCatalogActivity.this, ch.jid);
+            if (bmp != null) {
+                avatarPhoto.setImageBitmap(bmp);
+                avatarPhoto.setVisibility(View.VISIBLE);
+                avatar.setVisibility(View.GONE);
+            } else {
+                avatarPhoto.setVisibility(View.GONE);
+                avatar.setVisibility(View.VISIBLE);
+            }
+            name.setText(title);
+            String d = ch.description == null ? "" : ch.description.trim();
+            desc.setText(d.isEmpty() ? getString(R.string.channel_description_hint) : d);
+            desc.setVisibility(View.VISIBLE);
+            int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;
+            if (cnt >= 5000) {
+                members.setText((cnt / 1000) + "k участников");
+            } else {
+                members.setText(getResources().getQuantityString(R.plurals.channel_members_count, cnt, cnt));
+            }
+            return v;
+        }
+    }
+}

@@ -58,6 +58,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ui.ChannelCatalogActivity"
+            android:exported="false"
+            android:label="@string/channel_catalog"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.ShareActivity"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"

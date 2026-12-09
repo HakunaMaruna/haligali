@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.Crypto;
@@ -321,6 +322,52 @@ public class XmppManager {
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "list failed: " + t);
+        }
+        return out;
+    }
+
+    /** Rich catalog of public MUC rooms: name, description, member count. */
+    public java.util.List<Channel> listChannelCatalog() {
+        java.util.List<Channel> out = new java.util.ArrayList<>();
+        if (conn == null) return out;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
+                    org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
+            org.jxmpp.jid.DomainBareJid service =
+                    org.jxmpp.jid.impl.JidCreate.domainBareFrom("conference." + domain);
+            for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getRoomsHostedBy(service).values()) {
+                try {
+                    if (r == null || r.getJid() == null) continue;
+                    Channel ch = new Channel();
+                    ch.jid = r.getJid().toString();
+                    String nm = r.getName();
+                    if (nm == null || nm.trim().isEmpty()) {
+                        String local = ch.jid;
+                        int at = local.indexOf('@');
+                        if (at > 0) local = local.substring(0, at);
+                        nm = local;
+                    }
+                    ch.name = nm.trim();
+                    try {
+                        org.jivesoftware.smackx.muc.RoomInfo info = mgr.getRoomInfo(r.getJid());
+                        if (info != null) {
+                            if (info.getName() != null && !info.getName().trim().isEmpty())
+                                ch.name = info.getName().trim();
+                            if (info.getDescription() != null && !info.getDescription().trim().isEmpty())
+                                ch.description = info.getDescription().trim();
+                            ch.subscriberCount = info.getOccupantsCount();
+                        }
+                    } catch (Throwable ignored) {}
+                    if (ch.description == null || ch.description.isEmpty()) {
+                        String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
+                        if (d != null && !d.isEmpty()) ch.description = d;
+                    }
+                    out.add(ch);
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "catalog list failed: " + t);
         }
         return out;
     }
