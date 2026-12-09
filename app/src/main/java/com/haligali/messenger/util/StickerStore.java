@@ -217,7 +217,7 @@ public final class StickerStore {
         try {
             String json = toJson(pack).toString();
             String b64 = Base64.encodeToString(json.getBytes("UTF-8"), Base64.NO_WRAP | Base64.URL_SAFE);
-            return "haligali://stickerpack?d=" + b64;
+            return com.haligali.messenger.util.DeepLinks.STICKER_PACK + "?d=" + b64;
         } catch (Throwable t) {
             return null;
         }
@@ -228,7 +228,7 @@ public final class StickerStore {
         if (linkOrData == null) return null;
         String data = linkOrData.trim();
         try {
-            if (data.startsWith("haligali://stickerpack")) {
+            if (data.startsWith("hydra://stickerpack") || data.startsWith("haligali://stickerpack")) {
                 android.net.Uri u = android.net.Uri.parse(data);
                 String d = u.getQueryParameter("d");
                 if (d != null) data = d;
@@ -299,8 +299,9 @@ public final class StickerStore {
     /** Detect whether a text contains a sticker-pack deep link. */
     public static String findDeepLink(String text) {
         if (text == null) return null;
-        // haligali://stickerpack...
-        int i = text.indexOf("haligali://stickerpack");
+        // hydra://stickerpack... (legacy: haligali://stickerpack)
+        int i = text.indexOf(com.haligali.messenger.util.DeepLinks.STICKER_PACK);
+        if (i < 0) i = text.indexOf(com.haligali.messenger.util.DeepLinks.LEGACY_SCHEME + "://stickerpack");
         if (i >= 0) {
             int end = text.indexOf(' ', i);
             if (end < 0) end = text.length();
