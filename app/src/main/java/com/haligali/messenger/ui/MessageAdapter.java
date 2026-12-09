@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.Html;
@@ -534,7 +535,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             h.replyPreview.setMaxLines(Integer.MAX_VALUE);
             h.replyPreview.setEllipsize(null);
-            h.replyPreview.setText(preview);
+            h.replyPreview.setText(formatPreview(preview));
             h.replyBlock.setOnClickListener(v -> {
                 if (selectionMode) { toggleSelection(m); return; }
                 if (actionListener != null && m.replyToId != null) actionListener.onReplyJump(m.replyToId);
@@ -612,7 +613,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setOnClickListener(selectionMode ? click : null);
 
         if (actionListener != null) {
-            h.bubble.setOnLongClickListener(v -> {
+            View.OnLongClickListener actions = v -> {
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
@@ -621,7 +622,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m);
                 return true;
-            });
+            };
+            // The body, meta line and reply card are clickable, so they swallow
+            // the touch and the bubble never sees a long press on real text.
+            // Give every part of the bubble the same menu.
+            h.bubble.setOnLongClickListener(actions);
+            h.body.setOnLongClickListener(actions);
+            h.meta.setOnLongClickListener(actions);
+            if (h.signature != null) h.signature.setOnLongClickListener(actions);
+            if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(actions);
+            if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
+            if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
@@ -632,6 +643,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
         } else {
             h.bubble.setOnLongClickListener(null);
+            h.body.setOnLongClickListener(null);
+            h.meta.setOnLongClickListener(null);
+            if (h.signature != null) h.signature.setOnLongClickListener(null);
+            if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(null);
+            if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(null);
+            if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
     }
@@ -1054,6 +1071,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
     }
 
+    /**
+     * Reply previews store the raw message text, so a formatted original would
+     * show its HTML tags. Parse the markup and keep only the inline styles.
+     */
+    private static CharSequence formatPreview(String preview) {
+        if (preview == null || preview.isEmpty()) return "";
+        if (preview.indexOf('<') < 0 && preview.indexOf('&') < 0) return preview;
+        CharSequence parsed = RichText.fromHtml(preview);
+        if (!(parsed instanceof Spannable)) return RichText.toPlain(preview);
+        Spannable spans = (Spannable) parsed;
+        for (Object span : spans.getSpans(0, spans.length(), Object.class)) {
+            // The reply card already draws its own bar; hidden spoilers must stay readable.
+            if (span instanceof RichText.Quote || span instanceof RichText.Spoiler) {
+                spans.removeSpan(span);
+            }
+        }
+        return spans;
+    }
+
     private static String fullReplyPreview(Msg ref, String peer) {
         if (ref == null) return null;
         String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
@@ -1065,12 +1101,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
                     && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
                     && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
-                text = label + ": " + ref.text.replace("\n", " ");
+                text = label + ": " + RichText.toPlain(ref.text).replace("\n", " ");
             } else {
                 text = (label != null && !label.isEmpty()) ? label : "Медиа";
             }
         } else if (ref.text != null && !ref.text.isEmpty()) {
-            text = ref.text.replace("\n", " ");
+            text = RichText.toPlain(ref.text).replace("\n", " ");
         } else {
             text = "Сообщение";
         }
