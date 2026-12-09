@@ -588,6 +588,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 bindVideo(h, m);
             } else if ("file".equals(kind)) {
                 bindFile(h, m);
+            } else if (m.albumMediaUrls != null && !m.albumMediaUrls.isEmpty()
+                    && (m.text == null || m.text.trim().isEmpty()
+                        || m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m))
+                        || m.text.trim().startsWith("📷"))) {
+                // Album messages carry a technical "📷 Фото" label; hide it so only
+                // the photo grid (and a real caption, if any) is shown.
+                h.body.setVisibility(View.GONE);
             } else {
                 h.body.setVisibility(View.VISIBLE);
                 h.body.setText(formatBody(m.text));
@@ -917,13 +924,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void loadAlbumImage(android.widget.ImageView iv, String src, Context ctx) {
         if (src == null || src.isEmpty()) {
-            iv.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
+            iv.setImageResource(R.drawable.ic_image);
             return;
         }
         if (src.startsWith("http://") || src.startsWith("https://")) {
             com.haligali.messenger.util.LinkPreviewFetcher.loadImage(src, 640, bmp -> {
                 if (bmp != null) iv.post(() -> iv.setImageBitmap(bmp));
-                else iv.post(() -> iv.setImageResource(android.R.drawable.ic_menu_close_clear_cancel));
+                else iv.post(() -> iv.setImageResource(R.drawable.ic_image));
             });
             return;
         }
@@ -934,16 +941,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (bmp != null) { IMG_CACHE.put(src, bmp); iv.setImageBitmap(bmp); return; }
         } catch (Throwable ignored) {}
         try { iv.setImageURI(android.net.Uri.parse(src)); }
-        catch (Throwable ignored) { iv.setImageResource(android.R.drawable.ic_menu_close_clear_cancel); }
+        catch (Throwable ignored) { iv.setImageResource(R.drawable.ic_image); }
     }
 
     private void openAlbumItem(Context ctx, String src) {
         if (src == null || src.isEmpty()) return;
         try {
+            android.net.Uri uri = android.net.Uri.parse(src);
             android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-            if (src.startsWith("http")) i.setData(android.net.Uri.parse(src));
-            else i.setDataAndType(android.net.Uri.parse(src), "image/*");
+            i.setDataAndType(uri, "image/*");
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (!src.startsWith("http")) i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
             ctx.startActivity(i);
         } catch (Throwable ignored) {}
     }
