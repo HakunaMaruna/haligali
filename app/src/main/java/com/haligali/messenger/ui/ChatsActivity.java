@@ -363,7 +363,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private String msgPreview(com.haligali.messenger.model.Msg m) {
         if (m == null) return "";
-        String text = m.text == null ? "" : m.text.replace('\n', ' ').trim();
+        String text = m.text == null ? "" : RichText.toPlain(m.text).replace('\n', ' ').trim();
         if (!text.isEmpty()) return text;
         if (m.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(m);
         return getString(R.string.favorite_message);
@@ -910,12 +910,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 avatar.setVisibility(View.VISIBLE);
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
-            String previewText = c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' ');
+            String previewText = c.lastMessage == null ? "" : RichText.toPlain(c.lastMessage).replace('\n', ' ');
             boolean typing = com.haligali.messenger.data.ChatStore.isTyping(c.peer);
             if (typing) previewText = getString(R.string.chat_typing_subtitle);
             String draft = com.haligali.messenger.util.DraftStore.get(getContext(), c.peer);
             if (!typing && draft != null && !draft.trim().isEmpty()) {
-                previewText = getString(R.string.draft_prefix, draft.replace('\n', ' ').trim());
+                previewText = getString(R.string.draft_prefix, RichText.toPlain(draft).replace('\n', ' ').trim());
             }
             String timeText = formatListTime(c.lastTimestamp);
             title.setText(titleText);

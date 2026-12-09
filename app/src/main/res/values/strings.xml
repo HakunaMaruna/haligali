@@ -524,4 +524,32 @@
     <string name="channel_link_expires">до %1$s</string>
     <string name="channel_link_copy_hint">Нажмите, чтобы скопировать</string>
     <string name="channel_link_empty">Ссылок пока нет</string>
+    <!-- Visual formatting panel -->
+    <string name="format_toggle">Aa</string>
+    <string name="format_expand">Открыть панель форматирования</string>
+    <string name="format_collapse">Свернуть панель форматирования</string>
+    <string name="format_bold">Жирный, Ctrl+B</string>
+    <string name="format_italic">Курсив, Ctrl+I</string>
+    <string name="format_underline">Подчёркнутый, Ctrl+U</string>
+    <string name="format_strike">Зачёркнутый, Ctrl+Shift+X</string>
+    <string name="format_mono">Моноширинный, Ctrl+Shift+M</string>
+    <string name="format_code_block">Блок кода</string>
+    <string name="format_spoiler">Скрытый текст</string>
+    <string name="format_quote">Цитата</string>
+    <string name="format_quote_fold">Сворачиваемая цитата</string>
+    <string name="format_link">Ссылка, Ctrl+K</string>
+    <string name="format_plain">Обычный текст</string>
+    <string name="format_link_title">Ссылка</string>
+    <string name="format_link_hint">https://example.com</string>
+    <string name="format_bold_glyph">B</string>
+    <string name="format_italic_glyph">I</string>
+    <string name="format_underline_glyph">U</string>
+    <string name="format_strike_glyph">S̶</string>
+    <string name="format_mono_glyph">M</string>
+    <string name="format_code_block_glyph">{ }</string>
+    <string name="format_spoiler_glyph">◍</string>
+    <string name="format_quote_glyph">❝</string>
+    <string name="format_quote_fold_glyph">▸</string>
+    <string name="format_link_glyph">🔗</string>
+    <string name="format_plain_glyph">Tx</string>
 </resources>

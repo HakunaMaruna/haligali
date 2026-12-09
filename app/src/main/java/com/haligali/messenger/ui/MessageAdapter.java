@@ -214,7 +214,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.body.setAutoLinkMask(0);
         h.body.setLinksClickable(true);
         h.body.setMovementMethod(LinkMovementMethod.getInstance());
+        // Tapping a message reveals hidden (spoiler) text; no extra menu.
+        if (!h.body.hasOnClickListeners()) {
+            h.body.setOnClickListener(view -> revealSpoilers(h.body));
+        }
         return h;
+    }
+
+    private static void revealSpoilers(android.widget.TextView body) {
+        if (body == null) return;
+        CharSequence text = body.getText();
+        if (!(text instanceof android.text.Spannable)) return;
+        RichText.Spoiler[] spans = ((android.text.Spannable) text)
+                .getSpans(0, text.length(), RichText.Spoiler.class);
+        if (spans == null || spans.length == 0) return;
+        for (RichText.Spoiler span : spans) span.reveal();
+        body.invalidate();
     }
 
     @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
@@ -273,6 +288,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
                     spanned.removeSpan(span);
                     spanned.setSpan(new ExternalUrlSpan(normalizedUrl), start, end, flags);
+                }
+            }
+            // Hidden text: the editor marks spoilers with a sentinel colour.
+            ForegroundColorSpan[] colors = spanned.getSpans(0, spanned.length(), ForegroundColorSpan.class);
+            if (colors != null) {
+                for (ForegroundColorSpan color : colors) {
+                    if (color.getForegroundColor() != RichText.SPOILER_COLOR) continue;
+                    int cs = spanned.getSpanStart(color);
+                    int ce = spanned.getSpanEnd(color);
+                    int cf = spanned.getSpanFlags(color);
+                    spanned.removeSpan(color);
+                    if (cs >= 0 && ce > cs) spanned.setSpan(new RichText.Spoiler(), cs, ce, cf);
                 }
             }
             return spanned;

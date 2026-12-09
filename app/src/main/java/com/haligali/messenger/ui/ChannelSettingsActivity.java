@@ -109,9 +109,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
         findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
 
-        descriptionField.setText(ChannelSettings.description(this, roomJid));
+        descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
         findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
-        bindFormatBar();
+        RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) descriptionField);
 
         omemoSwitch.setChecked(ChannelSettings.encrypted(this, roomJid));
         omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
@@ -261,42 +261,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }
     }
 
-    private void bindFormatBar() {
-        View b = findViewById(R.id.fmtBold);
-        if (b != null) b.setOnClickListener(v -> insertFormatTag("<b>", "</b>"));
-        View i = findViewById(R.id.fmtItalic);
-        if (i != null) i.setOnClickListener(v -> insertFormatTag("<i>", "</i>"));
-        View c = findViewById(R.id.fmtCode);
-        if (c != null) c.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
-        View q = findViewById(R.id.fmtQuote);
-        if (q != null) q.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
-        View l = findViewById(R.id.fmtLink);
-        if (l != null) l.setOnClickListener(v -> insertFormatTag("<a href=\"\">", "</a>"));
-    }
-
-    private void insertFormatTag(String open, String close) {
-        if (descriptionField == null) return;
-        int start = descriptionField.getSelectionStart();
-        int end = descriptionField.getSelectionEnd();
-        if (start < 0) start = descriptionField.getText().length();
-        if (end < 0) end = start;
-        int a = Math.min(start, end);
-        int b = Math.max(start, end);
-        String sel = "";
-        try { sel = descriptionField.getText().toString().substring(a, b); } catch (Throwable ignored) {}
-        String replacement = open + sel + close;
-        try { descriptionField.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
-        int pos = a + open.length() + sel.length();
-        try { descriptionField.setSelection(pos); } catch (Throwable ignored) {}
-    }
-
     private void saveDescription() {
         String name = title;
         if (channelNameField != null) {
             name = channelNameField.getText().toString().trim();
             if (name.isEmpty()) name = title;
         }
-        String desc = descriptionField.getText().toString().trim();
+        String desc = RichText.toHtml(descriptionField.getText()).trim();
         desc = sanitizeDescription(desc);
         final String safeDesc = desc;
         final String safeName = name;

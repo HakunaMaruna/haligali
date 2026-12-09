@@ -59,6 +59,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
+    private RichTextPanel richPanel;
     private ImageButton muteButton;
     private ImageButton jumpBottom;
     /** Unread count captured on resume, before the chat is marked read. */
@@ -321,17 +322,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         input = findViewById(R.id.input);
         sendBtn = findViewById(R.id.send);
-        // Stage 4: inline formatting panel in the composer.
-        View fmtBold = findViewById(R.id.fmtBold);
-        if (fmtBold != null) fmtBold.setOnClickListener(v -> insertFormatTag("<b>", "</b>"));
-        View fmtItalic = findViewById(R.id.fmtItalic);
-        if (fmtItalic != null) fmtItalic.setOnClickListener(v -> insertFormatTag("<i>", "</i>"));
-        View fmtCode = findViewById(R.id.fmtCode);
-        if (fmtCode != null) fmtCode.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
-        View fmtQuote = findViewById(R.id.fmtQuote);
-        if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
-        View fmtLink = findViewById(R.id.fmtLink);
-        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=''>", "</a>"));
+        // Visual formatting panel above the composer. Markup is never shown:
+        // styles live as spans and become safe HTML only on send.
+        richPanel = RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) input);
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
@@ -366,7 +359,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Restore an unsent draft so closing/reopening the chat never loses typing.
         String draft = com.haligali.messenger.util.DraftStore.get(this, peer);
         if (draft != null && !draft.isEmpty()) {
-            input.setText(draft);
+            input.setText(RichText.fromHtml(draft));
             input.setSelection(input.getText().length());
             updateSendIcon();
         }
@@ -452,9 +445,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     // ---------------- text ----------------
     private void sendText() {
-        String text = input.getText().toString().trim();
-        if (text.isEmpty()) return;
+        String plain = input.getText().toString().trim();
+        if (plain.isEmpty()) return;
+        // Spans become the safe HTML subset the transport and message list use.
+        String text = RichText.toHtml(input.getText()).trim();
+        if (text.isEmpty()) text = plain;
         input.setText("");
+        if (richPanel != null) richPanel.collapse();
         com.haligali.messenger.util.DraftStore.clear(this, peer);
         final String msgText = text;
         final String replyId = replyTarget != null ? replyTarget.id : null;
@@ -466,49 +463,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
             if (ok) com.haligali.messenger.pet.PetBus.outgoing(); // silent wave, no chat content
             if (!ok) ui.post(() -> {
-                if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
+                if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
                 Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
             });
         }, "send-text").start();
-    }
-
-private void wireCaptionFormat(View root, EditText target) {
-    if (root == null || target == null) return;
-    View b = root.findViewById(R.id.fmtBold); if (b != null) b.setOnClickListener(x -> insertFormatTag(target, "<b>", "</b>"));
-    View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
-    View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
-    View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\">", "</a>"));
-}
-
-private void insertFormatTag(EditText target, String open, String close) {
-    if (target == null) return;
-    int start = target.getSelectionStart();
-    int end = target.getSelectionEnd();
-    if (start < 0) { start = target.getText().length(); end = start; }
-    int a = Math.min(start, end);
-    int b = Math.max(start, end);
-    String sel = "";
-    try { sel = target.getText().toString().substring(a, b); } catch (Throwable ignored) {}
-    String replacement = open + sel + close;
-    try { target.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
-    int newPos = a + open.length() + sel.length();
-    try { target.setSelection(newPos); } catch (Throwable ignored) {}
-}
-
-    private void insertFormatTag(String open, String close) {
-        if (input == null) return;
-        int start = input.getSelectionStart();
-        int end = input.getSelectionEnd();
-        if (start < 0) { start = input.getText().length(); end = start; }
-        int a = Math.min(start, end);
-        int b = Math.max(start, end);
-        String sel = "";
-        try { sel = input.getText().toString().substring(a, b); } catch (Throwable ignored) {}
-        String replacement = open + sel + close;
-        try { input.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
-        int newPos = a + open.length() + sel.length();
-        try { input.setSelection(newPos); } catch (Throwable ignored) {}
     }
 
     private void updateSendIcon() {
@@ -595,9 +553,9 @@ private void insertFormatTag(EditText target, String open, String close) {
         View v = getLayoutInflater().inflate(R.layout.dialog_caption, null, false);
         android.widget.ImageView preview = v.findViewById(R.id.captionPreview);
         TextView fileName = v.findViewById(R.id.captionFileName);
-        EditText cap = v.findViewById(R.id.captionInput);
-        // HTML markup editor for the caption (same tags as the composer).
-        wireCaptionFormat(v, cap);
+        RichEditText cap = v.findViewById(R.id.captionInput);
+        // Same visual formatting panel as the composer; no markup is shown.
+        RichTextPanel.attach(v, cap);
         if (MediaStore.KIND_IMAGE.equals(kind)) {
             preview.setVisibility(View.VISIBLE);
             try { preview.setImageURI(uri); } catch (Throwable ignored) {}
@@ -619,7 +577,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         android.view.View captionClose = v.findViewById(R.id.menuClose);
         if (captionClose != null) captionClose.setOnClickListener(x -> dlg.dismiss());
         v.findViewById(R.id.captionSend).setOnClickListener(x -> {
-            String text = cap.getText().toString().trim();
+            String text = RichText.toHtml(cap.getText()).trim();
             dlg.dismiss();
             sendPickedMedia(uri, kind, text, asFile);
         });
@@ -803,11 +761,11 @@ private void insertFormatTag(EditText target, String open, String close) {
             if (msg.text != null && !msg.text.isEmpty() && !msg.text.equals(label)
                     && !msg.text.startsWith("📷") && !msg.text.startsWith("🎬")
                     && !msg.text.startsWith("🎤") && !msg.text.startsWith("🎵") && !msg.text.startsWith("📎")) {
-                return label + ": " + msg.text.replace("\n", " ");
+                return label + ": " + RichText.toPlain(msg.text).replace("\n", " ");
             }
             return label != null ? label : getString(R.string.msg_reply_message);
         }
-        if (msg.text != null && !msg.text.isEmpty()) return msg.text.replace("\n", " ");
+        if (msg.text != null && !msg.text.isEmpty()) return RichText.toPlain(msg.text).replace("\n", " ");
         if (msg.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(msg);
         return getString(R.string.msg_reply_message);
     }
@@ -1626,7 +1584,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         super.onPause();
         // Keep whatever is typed in the composer as a draft for this chat.
         if (input != null) {
-            com.haligali.messenger.util.DraftStore.save(this, peer, input.getText().toString());
+            com.haligali.messenger.util.DraftStore.save(this, peer, RichText.toHtml(input.getText()));
         }
         ChatStore.clearActivePeer(peer);
         xmpp.removeListener(this);

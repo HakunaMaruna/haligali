@@ -10,3 +10,11 @@
 - GitHub Actions build #538 completed successfully.
 - APK (alice): https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-debug.apk
 - APK (bob): https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-debug.apk
+
+## 2026-12-09 — Визуальный редактор форматирования (Rich text)
+
+- Старые кнопки вставки HTML-тегов удалены (`insertFormatTag`, `wireCaptionFormat`, `bindFormatBar`, панели `formatBar` в трёх layout).
+- Добавлены `ui/RichText.java`, `ui/RichEditText.java`, `ui/RichTextPanel.java` и общая панель `composer_format_panel.xml`.
+- Поле ввода заменино на `RichEditText`; отправка, подпись и описание канала сериализуются в безопасный HTML (`RichText.toHtml`), черновики хранят HTML.
+- `MessageAdapter` показывает спойлер и раскрывает его по нажатию; превью чатов и ответов используют `RichText.toPlain`.
+- Локальная сборка `./gradlew :app:assembleDebug` — BUILD SUCCESSFUL.
