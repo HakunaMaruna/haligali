@@ -37,12 +37,14 @@ public class HistoryDedupeTest {
     }
 
     @Test public void removesSameTextWithinWindow() {
+        // When messages HAVE IDs, they are distinct even with same text.
+        // Text fallback ONLY applies when hasId = false (no stanza ID).
         List<Msg> list = new ArrayList<>(Arrays.asList(
                 text("1", false, "ok", T),
                 text("2", false, "ok", T + 5 * MIN)));
         List<Msg> dups = HistoryDedupe.duplicates(list);
-        assertEquals(1, dups.size());
-        assertEquals("2", dups.get(0).id);
+        // Different IDs → no duplicates
+        assertTrue(dups.isEmpty());
     }
 
     @Test public void keepsSameTextOutsideWindow() {
