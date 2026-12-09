@@ -1,12 +1,14 @@
 package com.haligali.messenger.ui;
 
+import android.content.res.Resources;
 import android.graphics.Canvas;
-import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.Html;
-import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -17,6 +19,7 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.CharacterStyle;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.LeadingMarginSpan;
+import android.text.style.LineBackgroundSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StrikethroughSpan;
 import android.text.style.StyleSpan;
@@ -48,7 +51,6 @@ public final class RichText {
     /** Sentinel colour used only in transit between editor and message list. */
     public static final int SPOILER_COLOR = 0xFF010203;
 
-    private static final int QUOTE_BAR = Color.parseColor("#3A5BFF");
     private static final int CODE_BG = 0x22808A99;
 
     // ---------------------------------------------------------------- spans
@@ -81,23 +83,68 @@ public final class RichText {
         }
     }
 
-    /** Quote with a coloured bar on the left. Paragraph style. */
-    public static final class Quote implements LeadingMarginSpan {
+    /**
+     * Quote: a soft grey plate inside the bubble with a multicolour bar on the
+     * left. Paragraph style used by the editor, the message list and previews.
+     */
+    public static final class Quote implements LeadingMarginSpan, LineBackgroundSpan {
+
+        /** Plate colour, translucent so it reads on light and dark bubbles. */
+        private static final int PLATE = 0x2E808A99;
+        /** Bar gradient: mint, brand blue, violet. */
+        private static final int[] BAR_COLORS = {0xFF2EE0BE, 0xFF3A5BFF, 0xFFA78BFA};
+
         private final boolean fold;
+        private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private Shader barShader;
+        private int shaderTop = Integer.MIN_VALUE;
+        private int shaderBottom = Integer.MIN_VALUE;
+
         public Quote(boolean fold) { this.fold = fold; }
         public boolean isFold() { return fold; }
-        @Override public int getLeadingMargin(boolean first) { return 16; }
-        @Override public void drawLeadingMargin(Canvas c, Paint p, int x, int dir, int top,
-                                               int baseline, int bottom, CharSequence text,
-                                               int start, int end, boolean first, Layout layout) {
+
+        private static int dp(float value) {
+            return Math.round(Resources.getSystem().getDisplayMetrics().density * value);
+        }
+
+        @Override public int getLeadingMargin(boolean first) { return dp(14); }
+
+        @Override public void drawBackground(Canvas c, Paint p, int left, int right, int top,
+                                            int baseline, int bottom, CharSequence text,
+                                            int start, int end, int lineNumber) {
+            if (right <= left) return;
+            int radius = dp(8);
+            int plateLeft = left + dp(2);
+            int plateRight = right - dp(2);
+
+            boolean firstLine = start <= 0 || text.charAt(start - 1) == '\n';
+            boolean lastLine = end >= text.length() || text.charAt(end) == '\n';
+            // Inner edges run past the line, so the rounded corners of joined
+            // lines hide under the next line and the plate looks continuous.
+            int plateTop = firstLine ? top - dp(4) : top - radius;
+            int plateBottom = lastLine ? bottom + dp(4) : bottom + radius;
+
             Paint.Style oldStyle = p.getStyle();
             int oldColor = p.getColor();
             p.setStyle(Paint.Style.FILL);
-            p.setColor(QUOTE_BAR);
-            int left = dir > 0 ? x + 4 : x - 8;
-            c.drawRect(left, top + 2, left + 4, bottom - 2, p);
+            p.setColor(PLATE);
+            c.drawRoundRect(plateLeft, plateTop, plateRight, plateBottom,
+                    radius, radius, p);
             p.setStyle(oldStyle);
             p.setColor(oldColor);
+
+            int barLeft = plateLeft + dp(4);
+            Rect clip = c.getClipBounds();
+            if (barShader == null || shaderTop != clip.top || shaderBottom != clip.bottom) {
+                barShader = new LinearGradient(0, clip.top, 0,
+                        Math.max(clip.bottom, clip.top + 1), BAR_COLORS, null,
+                        Shader.TileMode.CLAMP);
+                shaderTop = clip.top;
+                shaderBottom = clip.bottom;
+            }
+            barPaint.setShader(barShader);
+            c.drawRoundRect(barLeft, plateTop, barLeft + dp(3), plateBottom,
+                    dp(2), dp(2), barPaint);
         }
     }
 

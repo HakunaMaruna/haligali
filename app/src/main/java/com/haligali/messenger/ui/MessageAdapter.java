@@ -248,6 +248,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         try {
             SpannableString spanned = new SpannableString(rendered);
+            // Quotes use the app plate and multicolour bar, not Android's blue bar.
+            android.text.style.QuoteSpan[] quoteSpans =
+                    spanned.getSpans(0, spanned.length(), android.text.style.QuoteSpan.class);
+            if (quoteSpans != null) {
+                for (android.text.style.QuoteSpan span : quoteSpans) {
+                    int qs = spanned.getSpanStart(span);
+                    int qe = spanned.getSpanEnd(span);
+                    int qf = spanned.getSpanFlags(span);
+                    spanned.removeSpan(span);
+                    if (qs >= 0 && qe > qs) spanned.setSpan(new RichText.Quote(false), qs, qe, qf);
+                }
+            }
             java.util.Set<URLSpan> existingSpans = new java.util.HashSet<>();
             URLSpan[] before = spanned.getSpans(0, spanned.length(), URLSpan.class);
             if (before != null) {

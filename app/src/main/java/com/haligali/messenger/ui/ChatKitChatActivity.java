@@ -1471,7 +1471,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (sub != null) {
                 String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
                 if (desc != null && !desc.trim().isEmpty()) {
-                    sub.setText(android.text.Html.fromHtml(desc, android.text.Html.FROM_HTML_MODE_LEGACY));
+                    sub.setText(RichText.fromHtml(desc));
                 } else {
                     sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
                             ? R.string.channel_status_encrypted : R.string.channel_status_plain));
