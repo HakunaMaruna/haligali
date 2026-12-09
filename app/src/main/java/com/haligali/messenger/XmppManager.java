@@ -904,19 +904,30 @@ public class XmppManager {
                     return;
                 }
 
-                // Always re-read the tail of the archive and let ChatStore dedupe.
-                // The old cursor-based catch-up trusted server-side "since" semantics
-                // that ejabberd does not always honour, so messages that arrived while
-                // the app was offline/backgrounded could be skipped forever. Pulling
-                // the last page(s) is cheap and guarantees recency.
+                long nowMs = System.currentTimeMillis();
+                // A clock-skewed stamp must never push the sync cursor (and with it
+                // every fallback timestamp) into the future.
+                long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
+                // Ask the server only for the part of the archive that is missing.
+                // Re-reading the whole tail on every connect downloaded old history
+                // again and again, which looked like a never-ending "loading".
+                // Two minutes of overlap cover second-precision stamps and small
+                // clock skew; ChatStore drops the repeats.
+                final long startFrom = since > 0L ? Math.max(0L, since - 2 * 60 * 1000L) : 0L;
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>();
                 try {
-                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args =
+                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.Builder argsBuilder =
                             org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
                                     .setResultPageSizeTo(100)
-                                    .queryLastPage()
-                                    .build();
+                                    // Always start from the newest page of the range: the
+                                    // oldest page would leave the latest messages out.
+                                    .queryLastPage();
+                    if (startFrom > 0L) {
+                        argsBuilder.limitResultsSince(new java.util.Date(startFrom));
+                    }
+                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = argsBuilder.build();
+                    com.haligali.messenger.util.DiagLog.i("MAM", "query start=" + startFrom);
                     org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(args);
                     ext.addAll(q.getMamResultExtensions());
                     int pages = 0;
@@ -949,10 +960,6 @@ public class XmppManager {
                 }
 
                 int before = com.haligali.messenger.data.ChatStore.totalCount();
-                long nowMs = System.currentTimeMillis();
-                // A clock-skewed stamp must never push the sync cursor (and with it
-                // every fallback timestamp) into the future.
-                long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
                 // On a fresh install/archive the whole tail is old history: it must
                 // be shown in the chat but must not create unread badges or
                 // notification spam. Only messages newer than the last sync (or
@@ -974,9 +981,12 @@ public class XmppManager {
                         if (msg == null) continue;
                         long ts = tsOf(r);
                         if (ts <= 0L) ts = tsOf(msg);
-                        // Absurd future stamps (device or server clock) parked messages
-                        // below the real newest ones forever.
-                        if (ts > nowMs + 60_000L) ts = nowMs;
+                        // A stamp in the future (device or server clock) is not a real
+                        // position in the thread: treat it as unknown and let the
+                        // archive timeline place it. Clamping every such entry to "now"
+                        // gave a whole page one timestamp, which is what made history
+                        // appear in a random order after a re-sync.
+                        if (ts > nowMs + 60_000L) ts = 0L;
                         String sid = msg.getStanzaId();
                         if (sid == null || sid.isEmpty()) {
                             try { sid = r.getId(); } catch (Throwable ignored) {}
@@ -997,6 +1007,19 @@ public class XmppManager {
                     Integer[] order = new Integer[mm.size()];
                     for (int i = 0; i < order.length; i++) order[i] = i;
                     java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
+                    // Server <delay/> stamps have one-second precision, so several
+                    // messages usually share a stamp and their order fell back to the
+                    // random stanza id. Make every entry of the page strictly newer than
+                    // the previous one in archive order: the same sync now always builds
+                    // the same thread, and history keeps the order it was written in.
+                    long prevTs = 0L;
+                    for (int idx : order) {
+                        long t = tss.get(idx);
+                        if (t <= prevTs) t = prevTs + 1L;
+                        tss.set(idx, t);
+                        prevTs = t;
+                    }
+                    if (prevTs > maxTs) maxTs = prevTs;
                     // One batch for the whole tail: ChatStore sorts each thread once
                     // and writes the new rows in a single Room transaction.
                     com.haligali.messenger.data.ChatStore.beginBatch();
@@ -2057,12 +2080,17 @@ public class XmppManager {
         try {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isAuthenticated()) return false;
+            // The body is the only thing the server-side mod_hg_clear hook and the
+            // other client look at, so the timestamp has to travel in the body.
             Message msg = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peer))
                     .ofType(Message.Type.chat)
+                    .setStanzaId(java.util.UUID.randomUUID().toString())
                     .setBody(CLEAR_PREFIX + clearTimestamp)
                     .build();
             c.sendStanza(msg);
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "control sent peer=" + peer
+                    + " at=" + clearTimestamp);
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("CLEAR", "sync failed peer=" + peer + ": " + t);
@@ -2186,7 +2214,18 @@ public class XmppManager {
             try { clearTimestamp = Long.parseLong(body.substring(CLEAR_PREFIX.length()).trim()); }
             catch (Throwable ignored) {}
             if (clearTimestamp <= 0L) clearTimestamp = timestampOverride;
+            // The sender's clock can be behind ours. A live clear must remove
+            // everything this device already shows, and a replayed one (MAM or
+            // offline delivery) must keep the moment it was stored, not "now".
+            long delayTs = tsOf(m);
+            if (delayTs > 0L) {
+                if (delayTs > clearTimestamp) clearTimestamp = delayTs;
+            } else if (System.currentTimeMillis() > clearTimestamp) {
+                clearTimestamp = System.currentTimeMillis();
+            }
             if (clearTimestamp <= 0L) clearTimestamp = System.currentTimeMillis();
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "control received peer=" + peer
+                    + " at=" + clearTimestamp);
             applyClearedChat(peer, clearTimestamp);
             return;
         }
@@ -2352,7 +2391,11 @@ public class XmppManager {
                     }
                 }, "media-dl").start();
             }
-            emitMessage(msgObj);
+            // A MAM backfill inserts many messages at once. Emitting each one made
+            // the open chat rebuild itself dozens of times per sync, so the thread
+            // visibly jumped around while history loaded. The batch notifies the
+            // store listeners once at the end instead.
+            if (!com.haligali.messenger.data.ChatStore.isBatching()) emitMessage(msgObj);
             if (!outgoing && !archived) {
                 com.haligali.messenger.util.Notifier.show(ctx, peer,
                         msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));

@@ -2000,10 +2000,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void confirmClearHistory() {
         showConfirm(R.string.menu_clear_history, R.string.clear_history_confirm, R.string.clear, () -> {
-            ChatStore.clearMessages(peer);
-            // Remember the moment of clearing: the MAM/archive sync that runs right
-            // after opening a chat must not pour the same history back in.
-            com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
+            // Clear here AND on the other side: the control message also makes the
+            // server drop the archive and the offline queue for this chat pair.
+            boolean synced = false;
+            try { synced = xmpp.clearChatHistory(peer); } catch (Throwable ignored) {}
+            if (!synced) {
+                // Offline: clear locally and remember the moment, so the archive
+                // replay after the next login cannot pour the same history back in.
+                ChatStore.clearMessages(peer);
+                com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
+            }
             com.haligali.messenger.util.PinnedStore.clear(this, peer);
             pinnedSignature = null;
             pendingUnread = 0;

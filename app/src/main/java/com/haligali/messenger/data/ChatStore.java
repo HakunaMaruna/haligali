@@ -69,6 +69,9 @@ public final class ChatStore {
         batchDepth++;
     }
 
+    /** True while a backfill batch is open: per-message UI events must be held back. */
+    public static synchronized boolean isBatching() { return batchDepth > 0; }
+
     /** Close a batch: sort touched threads, flush Room inserts, notify the UI once. */
     public static synchronized void endBatch() {
         if (batchDepth <= 0) return;
