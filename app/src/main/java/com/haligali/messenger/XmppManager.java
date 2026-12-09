@@ -2656,8 +2656,8 @@ public class XmppManager {
                 final String queryFinal = q;
                 org.jivesoftware.smack.packet.IQ iq = new org.jivesoftware.smack.packet.IQ("query", "jabber:iq:search") {
                     @Override
-                    protected org.jivesoftware.smack.util.XmlStringBuilder getIQChildElementBuilder(
-                            org.jivesoftware.smack.util.XmlStringBuilder xml) {
+                    protected org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder getIQChildElementBuilder(
+                            org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder xml) {
                         xml.rightAngleBracket();
                         xml.halfOpenElement("x").xmlnsAttribute("jabber:x:data").attribute("type", "submit").rightAngleBracket();
                         xml.halfOpenElement("field").attribute("var", "FORM_TYPE").attribute("type", "hidden").rightAngleBracket();
