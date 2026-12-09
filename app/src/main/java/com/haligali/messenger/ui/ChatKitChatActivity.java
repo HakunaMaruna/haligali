@@ -58,12 +58,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private XmppManager xmpp;
     private MessageAdapter adapter;
     private RecyclerView list;
-
-    // Wallpaper
-    private ImageView chatWallpaper;
-    private androidx.activity.result.ActivityResultLauncher<String> pickWallpaperLauncher;
-    private String wallpaperMode = "none"; // "none" | "default" | "custom"
-    private Uri wallpaperUri;
     private EditText input;
     private ImageButton muteButton;
     private ImageButton jumpBottom;
@@ -203,7 +197,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         adapter = new MessageAdapter();
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
-            @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg, anchor); }
+            @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
         });
@@ -212,11 +206,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Default item animations slide rows around during every diff of a background
         // refresh, which read as the list "jumping by itself".
         list.setItemAnimator(null);
-
-        // Wallpaper
-        chatWallpaper = findViewById(R.id.chatWallpaper);
-        pickWallpaperLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(),
-                uri -> { if (uri != null) setWallpaperFromUri(uri); });
 
         // Pinned bar needs the message list + adapter to exist (isNearBottom).
         setupPinnedBar();
@@ -569,14 +558,14 @@ private void insertFormatTag(EditText target, String open, String close) {
             if (MediaStore.KIND_IMAGE.equals(kind)) {
                 View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
                 final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                        menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-                com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
+                        menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                popup.setOutsideTouchable(true);
+                popup.setElevation(dp(8));
+                PopupKit.close(menu, popup::dismiss);
                 menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
                 menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
-                View root = findViewById(android.R.id.content);
-                if (root == null) root = list;
-                com.haligali.messenger.ui.modal.ModalUi.showCentered(this, root, menu, popup);
+                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
                 return;
             }
             askCaptionAndSend(uri, kind, false);
@@ -694,16 +683,17 @@ private void insertFormatTag(EditText target, String open, String close) {
                 .show();
     }
 
-    private void showMessageActions(Msg msg, View anchor) {
+    private void showMessageActions(Msg msg) {
         if (msg == null) return;
         View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
-
-        TextView status = menu.findViewById(R.id.menuStatusLine);
-        if (status != null) status.setText(com.haligali.messenger.ui.modal.ModalUi.statusLine(this, msg));
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
         View save = menu.findViewById(R.id.actionSave);
         boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
@@ -711,25 +701,13 @@ private void insertFormatTag(EditText target, String open, String close) {
                 && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
         if (save != null) save.setVisibility((hasMedia && !protectedCh) ? View.VISIBLE : View.GONE);
         View forwardBtn = menu.findViewById(R.id.actionForward);
-        if (forwardBtn != null) forwardBtn.setVisibility(protectedCh ? View.GONE : View.VISIBLE);
-        View quickForward = menu.findViewById(R.id.quickForward);
-        if (quickForward != null) quickForward.setVisibility(protectedCh ? View.GONE : View.VISIBLE);
+        if (forwardBtn != null && protectedCh) forwardBtn.setVisibility(View.GONE);
 
         TextView favText = menu.findViewById(R.id.textFavorite);
         boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
         if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
 
-        Runnable doReply = () -> { popup.dismiss(); setReply(msg); };
-        Runnable doCopy = () -> {
-            popup.dismiss();
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-        };
-        Runnable doForward = () -> { popup.dismiss(); showForwardPicker(msg); };
-        Runnable doDelete = () -> { popup.dismiss(); confirmDeleteMessage(msg); };
-
-        menu.findViewById(R.id.actionReply).setOnClickListener(v -> doReply.run());
+        menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
         View sel = menu.findViewById(R.id.actionSelect);
         if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
         TextView pinText = menu.findViewById(R.id.textPin);
@@ -743,8 +721,13 @@ private void insertFormatTag(EditText target, String open, String close) {
             Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
             refreshPinnedBar();
         });
-        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> doCopy.run());
-        menu.findViewById(R.id.actionForward).setOnClickListener(v -> doForward.run());
+        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
+            popup.dismiss();
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        });
+        menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
         menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
@@ -754,23 +737,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
         View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
         if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
-        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> doDelete.run());
-
-        View qReply = menu.findViewById(R.id.quickReply);
-        if (qReply != null) qReply.setOnClickListener(v -> doReply.run());
-        View qCopy = menu.findViewById(R.id.quickCopy);
-        if (qCopy != null) qCopy.setOnClickListener(v -> doCopy.run());
-        View qForward = menu.findViewById(R.id.quickForward);
-        if (qForward != null) qForward.setOnClickListener(v -> doForward.run());
-        View qDelete = menu.findViewById(R.id.quickDelete);
-        if (qDelete != null) qDelete.setOnClickListener(v -> doDelete.run());
-
-        View anchorView = anchor != null ? anchor : list;
-        if (anchorView != null && anchorView.isAttachedToWindow()) {
-            com.haligali.messenger.ui.modal.ModalUi.showAnchored(this, anchorView, menu, popup);
-        } else {
-            com.haligali.messenger.ui.modal.ModalUi.showCentered(this, list, menu, popup);
-        }
+        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
     }
 
     private void setReply(Msg msg) {
@@ -1865,9 +1832,6 @@ private void insertFormatTag(EditText target, String open, String close) {
             items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
                     v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
             items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_wallpaper, R.string.menu_wallpaper, false,
-                    v -> { popup.dismiss(); showWallpaperActions(); }));
-            items.addView(menuDivider());
             items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
                     v -> { popup.dismiss(); confirmClearHistory(); }));
             items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
@@ -1875,47 +1839,6 @@ private void insertFormatTag(EditText target, String open, String close) {
         }
         popup.showAtLocation(anchor != null ? anchor : list,
                 android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
-    }
-
-    /** Show wallpaper action choices (set from gallery / remove). */
-    private void showWallpaperActions() {
-        final String[] items = new String[]{getString(R.string.wallpaper_set_from_gallery), getString(R.string.menu_wallpaper_remove)};
-        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setTitle(R.string.chat_wallpaper_title)
-                .setItems(items, (d, which) -> {
-                    if (which == 0) {
-                        pickWallpaperLauncher.launch("image/*");
-                    } else {
-                        removeWallpaper();
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    /** Remove the currently set wallpaper and restore default background. */
-    private void removeWallpaper() {
-        wallpaperMode = "none";
-        wallpaperUri = null;
-        if (chatWallpaper != null) chatWallpaper.setVisibility(View.GONE);
-        // Could also persist the mode change if desired
-        Toast.makeText(this, R.string.wallpaper_removed, Toast.LENGTH_SHORT).show();
-    }
-
-    /** Set wallpaper from a content Uri (selected from system picker). */
-    private void setWallpaperFromUri(Uri uri) {
-        try {
-            wallpaperUri = uri;
-            wallpaperMode = "custom";
-            if (chatWallpaper != null) {
-                chatWallpaper.setImageURI(uri);
-                chatWallpaper.setVisibility(View.VISIBLE);
-            }
-            Toast.makeText(this, R.string.wallpaper_set, Toast.LENGTH_SHORT).show();
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.e("Wallpaper", "Failed to set wallpaper: " + t);
-            Toast.makeText(this, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
-        }
     }
 
     /** Channels get their own menu: no chat-only actions, settings and invites instead. */
