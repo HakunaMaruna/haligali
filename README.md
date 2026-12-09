@@ -61,3 +61,4 @@ API-ключ XMPP/OMEMO — это **GitHub Actions secrets**, а не файл�
 ## Стек
 
 Java 17 · Android SDK 34 · Gradle 8.7 · AGP 8.5 · Smack 4.5.0 · свой E2EE (`javax.crypto`).
+
