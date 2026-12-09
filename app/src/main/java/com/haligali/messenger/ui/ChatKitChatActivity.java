@@ -58,10 +58,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private XmppManager xmpp;
     private MessageAdapter adapter;
     private RecyclerView list;
-
-    // Wallpaper (per-chat)
-    private ImageView chatWallpaper;
-    private androidx.activity.result.ActivityResultLauncher<String> pickWallpaperLauncher;
     private EditText input;
     private ImageButton muteButton;
     private ImageButton jumpBottom;
@@ -210,12 +206,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Default item animations slide rows around during every diff of a background
         // refresh, which read as the list "jumping by itself".
         list.setItemAnimator(null);
-
-        // Wallpaper
-        chatWallpaper = findViewById(R.id.chatWallpaper);
-        pickWallpaperLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(),
-                uri -> { if (uri != null) setWallpaperFromUri(uri); });
-        applyWallpaper();
 
         // Pinned bar needs the message list + adapter to exist (isNearBottom).
         setupPinnedBar();
@@ -476,7 +466,7 @@ private void wireCaptionFormat(View root, EditText target) {
     View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
     View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
     View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=''>", "</a>"));
+    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\"">", "</a>"));
 }
 
 private void insertFormatTag(EditText target, String open, String close) {
@@ -1851,65 +1841,6 @@ private void insertFormatTag(EditText target, String open, String close) {
                 android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
     }
 
-    /** Show wallpaper action choices (set from gallery / remove). */
-    private void showWallpaperActions() {
-        boolean hasWallpaper = com.haligali.messenger.util.ChatWallpaperStore.getPath(this, peer) != null;
-        java.util.ArrayList<String> items = new java.util.ArrayList<>();
-        items.add(getString(R.string.wallpaper_set_from_gallery));
-        if (hasWallpaper) items.add(getString(R.string.menu_wallpaper_remove));
-        final String[] arr = items.toArray(new String[0]);
-        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setTitle(R.string.chat_wallpaper_title)
-                .setItems(arr, (d, which) -> {
-                    String chosen = arr[which];
-                    if (getString(R.string.wallpaper_set_from_gallery).equals(chosen)) {
-                        pickWallpaperLauncher.launch("image/*");
-                    } else {
-                        removeWallpaper();
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    /** Remove the currently set wallpaper and restore default background. */
-    private void removeWallpaper() {
-        com.haligali.messenger.util.ChatWallpaperStore.clear(this, peer);
-        applyWallpaper();
-        Toast.makeText(this, R.string.wallpaper_removed, Toast.LENGTH_SHORT).show();
-    }
-
-    /** Set wallpaper from a content Uri (selected from system picker). */
-    private void setWallpaperFromUri(Uri uri) {
-        try {
-            try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-            String path = com.haligali.messenger.util.ChatWallpaperStore.setFromUri(this, peer, uri);
-            if (path == null) throw new IllegalStateException("copy failed");
-            applyWallpaper();
-            Toast.makeText(this, R.string.wallpaper_set, Toast.LENGTH_SHORT).show();
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.e("Wallpaper", "Failed to set wallpaper: " + t);
-            Toast.makeText(this, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void applyWallpaper() {
-        if (chatWallpaper == null) return;
-        String path = com.haligali.messenger.util.ChatWallpaperStore.getPath(this, peer);
-        if (path == null) {
-            chatWallpaper.setImageDrawable(null);
-            chatWallpaper.setVisibility(View.GONE);
-            return;
-        }
-        try {
-            chatWallpaper.setImageURI(Uri.fromFile(new File(path)));
-            chatWallpaper.setVisibility(View.VISIBLE);
-        } catch (Throwable t) {
-            chatWallpaper.setImageDrawable(null);
-            chatWallpaper.setVisibility(View.GONE);
-        }
-    }
-
     /** Channels get their own menu: no chat-only actions, settings and invites instead. */
     private void showChannelMenu(View anchor) {
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
@@ -1933,8 +1864,6 @@ private void insertFormatTag(EditText target, String open, String close) {
                     v -> { popup.dismiss(); showSearchInChat(); }));
             items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_channel_jump_first, false,
                     v -> { popup.dismiss(); jumpToFirstMessage(); }));
-            items.addView(menuRow(R.drawable.ic_wallpaper, R.string.menu_wallpaper, false,
-                    v -> { popup.dismiss(); showWallpaperActions(); }));
             items.addView(menuDivider());
             items.addView(menuRow(R.drawable.ic_flag, R.string.menu_channel_report, false,
                     v -> { popup.dismiss(); showChannelReport(); }));
