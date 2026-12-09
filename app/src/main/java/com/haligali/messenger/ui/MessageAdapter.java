@@ -431,11 +431,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.selectCheck.setImageResource(selected ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
         }
         // Highlight row so selected message is obvious.
-        h.itemView.setBackgroundColor((selected || pulsed) ? 0x226C5CE7 : 0x00000000);
+        // No tinted row background: selected and playing rows pulse instead.
+        h.itemView.setBackgroundColor(0x00000000);
+        stopPulse(h);
         h.bubble.setAlpha(1f);
         h.bubble.setScaleX(1f);
         h.bubble.setScaleY(1f);
-        if (pulsed) {
+        if (pulsed && !selected) {
             h.bubble.animate().cancel();
             h.bubble.setScaleX(0.96f);
             h.bubble.setScaleY(0.96f);
@@ -587,6 +589,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindAlbum(h, m);
         bindPoll(h, m);
         bindButtons(h, m);
+        // The playing voice bubble and every selected row breathe instead of
+        // carrying a blue outline or a blue tint.
+        boolean voicePlaying = m.id != null && m.id.equals(playingId)
+                && VoicePlayer.get().isPlaying(m.id);
+        if (selected || voicePlaying) startPulse(h);
         if (h.likeHeart != null) {
             h.likeHeart.animate().cancel();
             h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
@@ -1012,7 +1019,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         VoicePlayer vp = VoicePlayer.get();
         vp.setMuted(!com.haligali.messenger.util.MediaPrefs.isSoundOn(ctx));
-        setActiveRing(h, m.id != null && m.id.equals(playingId));
         boolean playing = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
         if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
@@ -1323,10 +1329,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }, "hg-voice").start();
     }
 
-    /** Outline the bubble that is currently playing. */
-    private void setActiveRing(H h, boolean active) {
-        h.bubble.setForeground(active
-                ? ContextCompat.getDrawable(h.itemView.getContext(), R.drawable.bg_active_stroke) : null);
+    /** Noticeable breathing pulse for the playing voice bubble and selected rows. */
+    private void startPulse(final H h) {
+        stopPulse(h);
+        android.animation.ValueAnimator animator =
+                android.animation.ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(700);
+        animator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        animator.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        animator.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            h.bubble.setAlpha(1f - 0.3f * f);
+            float scale = 1f + 0.015f * f;
+            h.bubble.setScaleX(scale);
+            h.bubble.setScaleY(scale);
+        });
+        animator.start();
+        h.pulseAnim = animator;
+    }
+
+    private void stopPulse(H h) {
+        if (h.pulseAnim != null) {
+            h.pulseAnim.cancel();
+            h.pulseAnim = null;
+        }
+        h.bubble.setAlpha(1f);
+        h.bubble.setScaleX(1f);
+        h.bubble.setScaleY(1f);
     }
 
     /** Rebind only the rows whose playing state changed. */
@@ -1433,6 +1463,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout replyBlock;
         final View replyLine;
         final ImageView selectCheck;
+        android.animation.ValueAnimator pulseAnim;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
