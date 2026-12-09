@@ -45,6 +45,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onLike(Msg msg, View anchor);
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
+    public interface StickerPackListener { void onStickerPack(String link); }
+    private StickerPackListener stickerPackListener;
+    public void setStickerPackListener(StickerPackListener l) { this.stickerPackListener = l; }
     private final List<Msg> items = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
@@ -598,6 +601,27 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             } else {
                 h.body.setVisibility(View.VISIBLE);
                 h.body.setText(formatBody(m.text));
+                String __sp = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
+                if (__sp != null && stickerPackListener != null) {
+                    CharSequence __cur = h.body.getText();
+                    android.text.SpannableStringBuilder __ssb = new android.text.SpannableStringBuilder(__cur);
+                    if (__ssb.length() > 0) __ssb.append("\n");
+                    int __s = __ssb.length();
+                    __ssb.append("Установить набор стикеров");
+                    int __e = __ssb.length();
+                    final String __link = __sp;
+                    __ssb.setSpan(new android.text.style.ClickableSpan() {
+                        @Override public void onClick(android.view.View widget) {
+                            if (stickerPackListener != null) stickerPackListener.onStickerPack(__link);
+                        }
+                        @Override public void updateDrawState(android.text.TextPaint ds) {
+                            ds.setUnderlineText(true);
+                            ds.setColor(androidx.core.content.ContextCompat.getColor(h.itemView.getContext(), R.color.hg_primary_text));
+                        }
+                    }, __s, __e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    h.body.setText(__ssb);
+                    h.body.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                }
             }
         } else {
             // keep media hidden for tombstones
