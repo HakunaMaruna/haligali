@@ -854,8 +854,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.image.setBackgroundResource(0);
         h.image.setPadding(0, 0, 0, 0);
         if (hasCaption) {
-            // One bubble: the photo fills the card width while keeping its aspect
-            // ratio; the caption plate stretches to the same card width below.
+            // One bubble: the photo keeps its aspect ratio, and the bubble width
+            // follows that photo; the caption plate stretches to the same width.
             Context lctx = h.itemView.getContext();
             h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
                     ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
@@ -864,19 +864,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             h.bubble.setPadding(m.outgoing ? 0 : dp(h, 8), 0, m.outgoing ? dp(h, 8) : 0, 0);
-            // Let the photo use the full card width instead of the rendered photo's
-            // (possibly tiny) width.
+            // The whole bubble must be exactly as wide as the rendered photo: wrap
+            // the photo and let the caption plate stretch to that same width.
+            FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
+            bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.bubble.setLayoutParams(bubbleLp);
             android.view.ViewGroup.LayoutParams wrapLp = h.imageWrap.getLayoutParams();
             if (wrapLp instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) wrapLp;
-                wlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                wlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 wlp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 h.imageWrap.setLayoutParams(wlp);
             }
             android.view.ViewGroup.LayoutParams imgLp = h.image.getLayoutParams();
             if (imgLp instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) imgLp;
-                ilp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                ilp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 ilp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 ilp.gravity = Gravity.NO_GRAVITY;
                 h.image.setLayoutParams(ilp);
