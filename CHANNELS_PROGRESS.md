@@ -103,3 +103,8 @@
 - Добавлено `WallpaperStore`: глобальные и индивидуальные обои, 6 встроенных пресетов, загрузка своего фото во внутреннее хранилище, приоритет индивидуальные -> глобальные -> по умолчанию.
 - Добавлен `WallpaperSettingsActivity` и строка в глобальных настройках; пункт «Изменить обои» в меню чата открывает настройку для текущего чата/канала.
 - Фон ленты сообщений применяется в `ChatKitChatActivity` и обновляется при возврате из настроек.
+
+## 2026-12-09 — Fix photo+caption bubble width collapse
+- `MessageAdapter.bindImage`: captioned photos now fill the card width instead of shrinking to the rendered photo width; caption stretches to card width.
+- Removed `fitPhotoCaptionBubbleToImage` width override for captioned photos.
+- Build: 48324717171 (success), commit 2af0fe1.
