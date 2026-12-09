@@ -1180,6 +1180,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (packStrip != null) packStrip.setVisibility(View.GONE);
 
         if (mode[0] == 0) {
+            grid.setColumnCount(5);
             for (final String item : emojis) {
                 TextView tv = new TextView(this);
                 tv.setText(item);
@@ -1256,7 +1257,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
         }
 
-        int cell = dp(64);
+        grid.setColumnCount(4);
+        int cell = dp(60);
         for (final com.haligali.messenger.util.StickerStore.Sticker st : activePack.items) {
             if (st == null) continue;
             if ("emoji".equals(st.type) && st.value != null) {
