@@ -585,13 +585,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (fileName != null) { fileName.setVisibility(View.VISIBLE); fileName.setText(name); }
         }
 
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
-                .setView(v)
-                .create();
-        if (dlg.getWindow() != null) {
-            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            // Keep the caption field above the keyboard on short screens.
-            dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dlg.setContentView(v);
+        dlg.setCanceledOnTouchOutside(true);
+        final android.view.Window win = dlg.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams attrs = win.getAttributes();
+            attrs.dimAmount = 0.55f;
+            win.setAttributes(attrs);
+            // Shrink the window when the keyboard opens, so the caption, the
+            // switch and the buttons stay on screen.
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         View close = v.findViewById(R.id.menuClose);
         if (close != null) close.setOnClickListener(x -> dlg.dismiss());
@@ -614,7 +621,46 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
         });
         dlg.show();
+        if (win != null) {
+            // Narrow card: 340dp at most, with 24dp free on each side.
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int width = Math.min(screenW - dp(48), dp(340));
+            win.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
         cap.requestFocus();
+        keepPreviewAboveKeyboard(dlg, cap);
+    }
+
+    /**
+     * Bounds the scrolling preview card to the space the window really has, so
+     * the caption, the "no recompression" switch and the buttons stay reachable
+     * while the keyboard is open. Runs again on every window size change.
+     */
+    private void keepPreviewAboveKeyboard(final android.app.Dialog dlg, final View caption) {
+        final android.view.Window win = dlg.getWindow();
+        if (win == null) return;
+        final View root = win.getDecorView();
+        final android.widget.ScrollView scroll = root.findViewById(R.id.mediaScroll);
+        final View content = root.findViewById(R.id.mediaContent);
+        if (scroll == null || content == null) return;
+        final int[] last = {Integer.MIN_VALUE};
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            int avail = root.getHeight();
+            if (avail <= 0) return;
+            int contentH = content.getHeight();
+            int target = Math.min(contentH > 0 ? contentH : avail, avail);
+            if (target == last[0]) return;
+            last[0] = target;
+            android.view.ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+            if (lp == null) return;
+            lp.height = target;
+            scroll.setLayoutParams(lp);
+            scroll.post(() -> {
+                if (caption == null) return;
+                caption.requestRectangleOnScreen(new android.graphics.Rect(
+                        0, 0, caption.getWidth(), caption.getHeight() + dp(8)), true);
+            });
+        });
     }
 
     /** First frame of a picked video, drawn in the preview card. */
