@@ -151,24 +151,25 @@
                 android:contentDescription="@string/no_compress"/>
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/mediaAsFile"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:paddingStart="2dp"
+            android:paddingEnd="8dp"
+            android:text="@string/send_as_file"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:background="@drawable/tab_ripple"/>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:layout_marginTop="4dp">
-
-            <TextView
-                android:id="@+id/mediaAsFile"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:gravity="center"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
-                android:text="@string/send_as_file"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:background="@drawable/tab_ripple"/>
 
             <View
                 android:layout_width="0dp"
@@ -193,13 +194,14 @@
                 android:layout_height="36dp"
                 android:layout_marginStart="6dp"
                 android:gravity="center"
-                android:minWidth="84dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
+                android:minWidth="88dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:text="@string/send"
                 android:textColor="@color/hg_on_primary"
                 android:textSize="14sp"
                 android:textStyle="bold"
+                android:singleLine="true"
                 android:background="@drawable/bg_send_pill"/>
         </LinearLayout>
     </LinearLayout>
