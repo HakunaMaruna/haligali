@@ -1258,6 +1258,7 @@ public class XmppManager {
             if (muc == null || body == null || body.isEmpty()) return;
             String room = muc.getRoom().toString();
             ChatStore.init(ctx);
+            if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, room)) return;
             ChatStore.ensureThread(room, null, ChatType.CHANNEL);
             String sid = null;
             if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
@@ -2370,6 +2371,9 @@ public class XmppManager {
         // stanzas with an empty/to-self recipient) — they must never create a
         // "chat with alice" inside alice's app.
         if (peer.isEmpty() || peer.equalsIgnoreCase(self) || fromBare.equalsIgnoreCase(toBare)) return;
+        // A chat the user explicitly deleted must never be recreated by an
+        // incoming message or an archive replay.
+        if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) return;
         // Shared clear-history control from either participant. It is not a chat
         // message; apply a monotonically increasing per-chat clearing marker.
         if (body.startsWith(CLEAR_PREFIX)) {

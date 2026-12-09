@@ -484,6 +484,7 @@ public final class ChatStore {
         List<Conversation> out = new ArrayList<>();
         for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
             String peer = e.getKey();
+            if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) continue;
             List<Msg> list = e.getValue();
             Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
             String title = titles.getOrDefault(peer, peer);
@@ -831,6 +832,7 @@ public final class ChatStore {
     /** Delete a whole conversation locally (messages + thread metadata). */
     public static synchronized void deleteConversation(String peer) {
         if (peer == null) return;
+        init(appCtx);
         threads.remove(peer);
         titles.remove(peer);
         types.remove(peer);
@@ -956,6 +958,7 @@ public final class ChatStore {
     // ---- persistence ----
     private static void upsertConversationFor(String peer) {
         if (appCtx == null || peer == null) return;
+        if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) return;
         try {
             ConversationEntity c = new ConversationEntity();
             c.peer = peer;

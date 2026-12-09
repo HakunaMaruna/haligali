@@ -21,7 +21,13 @@ public final class DeletedChatsStore {
     }
 
     private static String norm(String peer) {
-        return peer == null ? "" : peer.toLowerCase(Locale.ROOT).trim();
+        if (peer == null) return "";
+        String p = peer.trim();
+        // Strip a resource part (user@host/resource) so a bare and a full JID
+        // map to the same deleted-chat marker.
+        int slash = p.indexOf('/');
+        if (slash >= 0) p = p.substring(0, slash);
+        return p.toLowerCase(Locale.ROOT).trim();
     }
 
     public static synchronized boolean isDeleted(Context ctx, String peer) {
