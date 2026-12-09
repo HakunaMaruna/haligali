@@ -854,9 +854,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.image.setPadding(0, 0, 0, 0);
         if (hasCaption) {
             // One bubble: media flush to the top and side edges, caption plate below.
-            h.bubble.setBackground(new BubbleDrawable(ctx, m.outgoing,
-                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
-                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+            Context lctx = h.itemView.getContext();
+            h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -1060,9 +1061,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindProgress(h, m);
 
         if (hasCaption) {
-            h.bubble.setBackground(new BubbleDrawable(ctx, m.outgoing,
-                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
-                    ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+            Context lctx = h.itemView.getContext();
+            h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
