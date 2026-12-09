@@ -2085,9 +2085,9 @@ public class XmppManager {
             Message msg = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peer))
                     .ofType(Message.Type.chat)
-                    .setStanzaId(java.util.UUID.randomUUID().toString())
                     .setBody(CLEAR_PREFIX + clearTimestamp)
                     .build();
+            msg.setStanzaId(java.util.UUID.randomUUID().toString());
             c.sendStanza(msg);
             com.haligali.messenger.util.DiagLog.i("CLEAR", "control sent peer=" + peer
                     + " at=" + clearTimestamp);
