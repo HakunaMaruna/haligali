@@ -183,6 +183,7 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             TextView avatar = v.findViewById(R.id.avatar);
             ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
             TextView name = v.findViewById(R.id.name);
+            TextView visibilityBadge = v.findViewById(R.id.visibilityBadge);
             TextView desc = v.findViewById(R.id.description);
             TextView members = v.findViewById(R.id.members);
 
@@ -199,6 +200,8 @@ public class ChannelCatalogActivity extends AppCompatActivity {
                 avatar.setVisibility(View.VISIBLE);
             }
             name.setText(title);
+            com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge,
+                    ChannelCatalogActivity.this, ch.jid, com.haligali.messenger.model.ChatType.CHANNEL);
             String d = ch.description == null ? "" : ch.description.trim();
             desc.setText(d.isEmpty() ? getString(R.string.channel_description_hint) : d);
             desc.setVisibility(View.VISIBLE);

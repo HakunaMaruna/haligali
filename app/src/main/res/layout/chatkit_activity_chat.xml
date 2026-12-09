@@ -25,13 +25,25 @@
                 android:contentDescription="@string/channel_settings_title"/>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:orientation="vertical">
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:maxWidth="170dp"
+                    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1"
+                        android:layout_height="wrap_content"
                         android:textAppearance="@style/TextAppearance.HG.H2"
                         android:textColor="@color/text_primary"
                         android:singleLine="true" android:ellipsize="end"/>
+                    <TextView android:id="@+id/headerVisibilityBadge"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_chat_badge_public"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:paddingStart="8dp" android:paddingEnd="8dp"
+                        android:paddingTop="2dp" android:paddingBottom="2dp"
+                        android:singleLine="true"
+                        android:textColor="@color/hg_chat_badge_public_text"
+                        android:textSize="11sp"
+                        android:visibility="gone"/>
                     <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
                         android:layout_height="@dimen/hg_presence_dot"
                         android:layout_marginStart="6dp" android:background="@drawable/status_offline"/>

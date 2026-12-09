@@ -1825,6 +1825,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void bindHeaderStatus() {
         TextView sub = findViewById(R.id.subtitle);
+        TextView visibilityBadge = findViewById(R.id.headerVisibilityBadge);
+        com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, this, peer, ChatStore.typeOf(peer));
         View statusDot = findViewById(R.id.statusDot);
         ImageView headerAvatar = findViewById(R.id.headerAvatar);
         boolean channel = ChatStore.isChannel(peer);

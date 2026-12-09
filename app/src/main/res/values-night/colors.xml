@@ -35,6 +35,10 @@
     <color name="hg_danger_container">#3D1B20</color>
     <color name="hg_tag_group">#A78BFA</color>
     <color name="hg_tag_channel">#2EE0BE</color>
+    <color name="hg_chat_badge_public_text">#9CA3AF</color>
+    <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
+    <color name="hg_chat_badge_private_text">#F87171</color>
+    <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
     <!-- Chat bubbles -->
     <color name="hg_bubble_in">#1F2531</color>

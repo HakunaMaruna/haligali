@@ -551,6 +551,12 @@ public final class ChatStore {
         return t == com.haligali.messenger.model.ChatType.CHANNEL;
     }
 
+    public static synchronized com.haligali.messenger.model.ChatType typeOf(String peer) {
+        if (peer == null) return com.haligali.messenger.model.ChatType.DIRECT;
+        com.haligali.messenger.model.ChatType t = types.get(peer);
+        return t != null ? t : com.haligali.messenger.model.ChatType.DIRECT;
+    }
+
     /** Synthetic per-account "saved messages" thread. */
     public static synchronized String favoritesPeer() {
         String local = ownLocal;

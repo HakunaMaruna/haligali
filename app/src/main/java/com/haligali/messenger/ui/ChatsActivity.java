@@ -706,6 +706,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         for (Conversation c : filtered) {
             sig.append(c.peer).append('|').append(c.lastTimestamp).append('|')
                     .append(c.lastMessage).append('|').append(c.title).append('|')
+                    .append(c.type).append('|')
+                    .append(com.haligali.messenger.util.ChatVisibility.isPublic(this, c.peer)).append('|')
                     .append(ChatStore.unreadCount(c.peer)).append('|')
                     .append(ChatStore.getStatus(c.peer)).append('|')
                     .append(ChatStore.isTyping(c.peer)).append('|')
@@ -864,6 +866,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView preview = convertView.findViewById(R.id.preview);
             TextView time = convertView.findViewById(R.id.time);
             TextView tag = convertView.findViewById(R.id.tag);
+            TextView visibilityBadge = convertView.findViewById(R.id.visibilityBadge);
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
             View statusDot = convertView.findViewById(R.id.statusDot);
@@ -916,6 +919,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             preview.setText(previewText);
             time.setText(timeText);
             applyTag(tag, c.type);
+            com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             if (statusDot != null) {
                 String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
                 int dot = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st) ? R.drawable.status_online
