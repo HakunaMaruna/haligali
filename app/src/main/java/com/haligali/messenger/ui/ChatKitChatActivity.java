@@ -154,15 +154,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 com.haligali.messenger.util.DiagLog.i("UI", "pickImages result count=" + (uris == null ? "null" : uris.size()));
                 if (uris == null || uris.isEmpty()) return;
                 int n = Math.min(10, uris.size());
+                java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
                 for (int i = 0; i < n; i++) {
                     Uri uri = uris.get(i);
-                    if (uri != null) {
-                        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-                        try { sendPickedMedia(uri, MediaStore.KIND_IMAGE, "", false); }
-                        catch (Throwable t) { com.haligali.messenger.util.DiagLog.e("UI", "pickImages send failed: " + t); Toast.makeText(this, "Не отправлено: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
-                    }
+                    if (uri == null) continue;
+                    try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+                    picked.add(uri);
                 }
                 if (uris.size() > 10) Toast.makeText(this, getString(R.string.attach_limit_photos, n), Toast.LENGTH_SHORT).show();
+                // Gallery picks go through the same preview + caption step as the camera.
+                if (!picked.isEmpty()) showMediaPreview(picked, MediaStore.KIND_IMAGE);
             });
     private final ActivityResultLauncher<String> requestAudioPerm =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -527,74 +528,121 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
     }
 
+    /** Every picked photo, video, audio or file opens the same preview with a caption. */
     private void onMediaPicked(Uri uri, String kind) {
         com.haligali.messenger.util.DiagLog.i("UI", "onMediaPicked kind=" + kind + " uri=" + uri);
+        if (uri == null) return;
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-        try {
-            if (MediaStore.KIND_IMAGE.equals(kind)) {
-                View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
-                final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                        menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-                popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                popup.setOutsideTouchable(true);
-                popup.setElevation(dp(8));
-                PopupKit.close(menu, popup::dismiss);
-                menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
-                menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
-                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-                return;
-            }
-            askCaptionAndSend(uri, kind, false);
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.e("UI", "onMediaPicked failed: " + t);
-            Toast.makeText(this, "Не удалось открыть вложение: " + t.getMessage(), Toast.LENGTH_LONG).show();
-        }
+        java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+        picked.add(uri);
+        showMediaPreview(picked, kind);
     }
 
-    private void askCaptionAndSend(Uri uri, String kind, boolean asFile) {
-        View v = getLayoutInflater().inflate(R.layout.dialog_caption, null, false);
-        android.widget.ImageView preview = v.findViewById(R.id.captionPreview);
-        TextView fileName = v.findViewById(R.id.captionFileName);
-        RichEditText cap = v.findViewById(R.id.captionInput);
-        // Same visual formatting panel as the composer; no markup is shown.
+    /** Preview + caption + compression choice before sending picked media. */
+    private void showMediaPreview(final java.util.List<Uri> uris, final String kind) {
+        if (uris == null || uris.isEmpty()) return;
+        final Uri first = uris.get(0);
+        final boolean image = MediaStore.KIND_IMAGE.equals(kind);
+        final boolean video = MediaStore.KIND_VIDEO.equals(kind);
+
+        View v = getLayoutInflater().inflate(R.layout.dialog_media_preview, null, false);
+        final android.widget.ImageView preview = v.findViewById(R.id.mediaPreview);
+        final android.widget.ImageView badge = v.findViewById(R.id.mediaPlayBadge);
+        final View host = v.findViewById(R.id.mediaHost);
+        TextView fileName = v.findViewById(R.id.mediaFileName);
+        TextView title = v.findViewById(R.id.mediaTitle);
+        final RichEditText cap = v.findViewById(R.id.mediaCaptionInput);
+        final android.widget.Switch noCompress = v.findViewById(R.id.mediaNoCompress);
+        View noCompressRow = v.findViewById(R.id.mediaNoCompressRow);
+        TextView asFile = v.findViewById(R.id.mediaAsFile);
         RichTextPanel.attach(v, cap);
-        if (MediaStore.KIND_IMAGE.equals(kind)) {
-            preview.setVisibility(View.VISIBLE);
-            try { preview.setImageURI(uri); } catch (Throwable ignored) {}
+
+        if (title != null) title.setText(video ? R.string.media_preview_video : R.string.media_preview_photo);
+        // Compression applies to photos only; a video is always sent as is.
+        if (noCompressRow != null) noCompressRow.setVisibility(image ? View.VISIBLE : View.GONE);
+        if (asFile != null) asFile.setVisibility((image || video) ? View.VISIBLE : View.GONE);
+
+        if (image) {
+            host.setVisibility(View.VISIBLE);
+            try { preview.setImageURI(first); } catch (Throwable ignored) {}
+        } else if (video) {
+            host.setVisibility(View.VISIBLE);
+            if (badge != null) badge.setVisibility(View.VISIBLE);
+            loadPreviewFrame(preview, first);
         } else {
+            host.setVisibility(View.GONE);
+        }
+        if (!image && !video) {
+            if (host != null) host.setVisibility(View.GONE);
+        }
+        if (!image) {
             String name = null;
             try {
-                android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+                android.database.Cursor c = getContentResolver().query(first, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
                 if (c != null) { if (c.moveToFirst()) name = c.getString(0); c.close(); }
             } catch (Throwable ignored) {}
             if (name == null || name.isEmpty()) name = kind == null ? getString(R.string.attach_file) : kind;
-            fileName.setVisibility(View.VISIBLE);
-            fileName.setText(name);
+            if (fileName != null) { fileName.setVisibility(View.VISIBLE); fileName.setText(name); }
         }
-        final AlertDialog dlg = new AlertDialog.Builder(this)
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
                 .setView(v)
                 .create();
-        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        v.findViewById(R.id.captionCancel).setOnClickListener(x -> { dlg.dismiss(); });
-        android.view.View captionClose = v.findViewById(R.id.menuClose);
-        if (captionClose != null) captionClose.setOnClickListener(x -> dlg.dismiss());
-        v.findViewById(R.id.captionSend).setOnClickListener(x -> {
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            // Keep the caption field above the keyboard on short screens.
+            dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        View close = v.findViewById(R.id.menuClose);
+        if (close != null) close.setOnClickListener(x -> dlg.dismiss());
+        View cancel = v.findViewById(R.id.mediaCancel);
+        if (cancel != null) cancel.setOnClickListener(x -> dlg.dismiss());
+        View send = v.findViewById(R.id.mediaSend);
+        if (send != null) send.setOnClickListener(x -> {
+            String text = RichText.toHtml(cap.getText()).trim();
+            boolean keepOriginal = noCompress != null && noCompress.isChecked();
+            dlg.dismiss();
+            for (int i = 0; i < uris.size(); i++) {
+                sendPickedMedia(uris.get(i), kind, i == 0 ? text : "", keepOriginal);
+            }
+        });
+        if (asFile != null) asFile.setOnClickListener(x -> {
             String text = RichText.toHtml(cap.getText()).trim();
             dlg.dismiss();
-            sendPickedMedia(uri, kind, text, asFile);
+            for (int i = 0; i < uris.size(); i++) {
+                sendPickedMedia(uris.get(i), MediaStore.KIND_FILE, i == 0 ? text : "", true);
+            }
         });
         dlg.show();
         cap.requestFocus();
     }
 
-    private void sendPickedMedia(Uri uri, String kind, String caption, boolean asFile) {
+    /** First frame of a picked video, drawn in the preview card. */
+    private void loadPreviewFrame(final android.widget.ImageView target, final Uri uri) {
+        if (target == null || uri == null) return;
+        new Thread(() -> {
+            android.graphics.Bitmap frame = null;
+            android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(this, uri);
+                frame = mmr.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            } catch (Throwable ignored) {
+            } finally {
+                try { mmr.release(); } catch (Throwable ignored) {}
+            }
+            final android.graphics.Bitmap bmp = frame;
+            ui.post(() -> { if (bmp != null && !isFinishing()) target.setImageBitmap(bmp); });
+        }, "video-frame").start();
+    }
+
+    private void sendPickedMedia(Uri uri, String kind, String caption, boolean noCompress) {
         Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 Uri sendUri = uri;
                 long dur = 0;
                 String sendKind = kind;
-                if (MediaStore.KIND_IMAGE.equals(kind) && !asFile) {
+                if (MediaStore.KIND_IMAGE.equals(kind) && !noCompress) {
                     // Prefer a compressed copy, but never let compression break sending:
                     // fall back to the original picked/camera photo if compression fails
                     // or the compressed temp file is not readable.
@@ -602,13 +650,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     try { compressed = MediaStore.compressImage(this, uri, 1600, 82); } catch (Throwable ignored) {}
                     if (compressed != null && readable(compressed)) sendUri = compressed;
                     else sendUri = uri;
-                } else if (asFile) {
-                    sendKind = MediaStore.KIND_FILE;
                 } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
                     dur = readDurationMs(uri);
                 }
-                com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " uri=" + sendUri);
-                xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost);
+                com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + sendUri);
+                xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress);
                 ui.post(this::refresh);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);

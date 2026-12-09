@@ -267,6 +267,10 @@
     <string name="send_as_file">Отправить как файл</string>
     <string name="add_caption">Добавить подпись (необязательно)</string>
     <string name="add_caption_title">Подпись к файлу</string>
+    <string name="media_preview_photo">Фото</string>
+    <string name="media_preview_video">Видео</string>
+    <string name="no_compress">Не сжимать</string>
+    <string name="no_compress_hint">Отправить в исходном качестве</string>
     <string name="compress_hint">Быстрее, меньше размер</string>
     <string name="send_as_file_hint">Без сжатия, оригинал</string>
     <string name="sending_attachment">Отправка вложения…</string>

@@ -458,6 +458,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         // reset
         h.imageWrap.setVisibility(View.GONE);
+        if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
+        // A photo sets these again; a recycled video row must not keep a fixed card.
+        android.view.ViewGroup.LayoutParams wrapLp = h.imageWrap.getLayoutParams();
+        if (wrapLp instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) wrapLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.imageWrap.setLayoutParams(wrapLp);
+        }
+        android.view.ViewGroup.LayoutParams imgLp = h.image.getLayoutParams();
+        if (imgLp instanceof FrameLayout.LayoutParams) {
+            ((FrameLayout.LayoutParams) imgLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            ((FrameLayout.LayoutParams) imgLp).height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.image.setLayoutParams(imgLp);
+        }
+        h.image.setAdjustViewBounds(true);
+        h.image.setPadding(0, 0, 0, 0);
         h.voiceRow.setVisibility(View.GONE);
         h.voiceSpeed.setVisibility(View.GONE);
         h.fileRow.setVisibility(View.GONE);
@@ -559,7 +574,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 bindVoice(h, m);
             } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
                 bindImage(h, m);
-            } else if ("video".equals(kind) || "file".equals(kind)) {
+            } else if ("video".equals(kind)) {
+                bindVideo(h, m);
+            } else if ("file".equals(kind)) {
                 bindFile(h, m);
             } else {
                 h.body.setVisibility(View.VISIBLE);
@@ -824,28 +841,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
-        // Photos and videos are border-free; retain only the existing inner inset.
         h.image.setBackgroundResource(0);
-        int photoPad = dp(h, 2);
-        h.image.setPadding(photoPad, photoPad, photoPad, photoPad);
+        h.image.setPadding(0, 0, 0, 0);
         if (hasCaption) {
-            // Keep bubble for caption readability, but match it to the actual photo.
+            // One bubble: media flush to the top and side edges, caption plate below.
             h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
             h.bubble.setClipToOutline(true);
-            // Inset the photo from the bubble's rounded corners so it is not
-            // clipped at the corners (one extra text line of breathing room).
-            h.bubble.setPadding(dp(h, 12), dp(h, 12), dp(h, 12), dp(h, 8));
+            h.bubble.setPadding(0, 0, 0, 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
-            h.body.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), 0);
+            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
                 bodyLp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
                 h.body.setLayoutParams(bodyLp);
             }
+            // Time and delivery marks sit at the bottom right of the caption plate.
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setPadding(dp(h, 10), dp(h, 2), dp(h, 10), dp(h, 8));
+            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
             setMeta(h, h.meta, time, m);
             h.imageMeta.setVisibility(View.GONE);
             // Captioned photos hug the rendered photo instead of leaving the
@@ -979,6 +993,117 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         h.body.setMaxWidth(photoWidth);
         h.bubble.requestLayout();
+    }
+
+    /**
+     * Video bubble: a full-width frame (or the compact file row when the clip is
+     * not on the device yet) with the caption plate and time below, as one bubble.
+     */
+    private void bindVideo(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
+        String path = resolvePath(m);
+        boolean hasFrame = path != null;
+        boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
+                && !m.text.trim().startsWith("🎬")
+                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
+        String time = fmt.format(new Date(m.timestamp));
+
+        if (hasFrame) {
+            h.imageWrap.setVisibility(View.VISIBLE);
+            h.image.setVisibility(View.VISIBLE);
+            h.fileRow.setVisibility(View.GONE);
+            android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
+            if (rawWrap instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) rawWrap;
+                wlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                wlp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.imageWrap.setLayoutParams(wlp);
+            }
+            android.view.ViewGroup.LayoutParams rawImg = h.image.getLayoutParams();
+            if (rawImg instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) rawImg;
+                ilp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                ilp.height = dp(h, 220);
+                ilp.gravity = Gravity.NO_GRAVITY;
+                h.image.setLayoutParams(ilp);
+            }
+            h.image.setAdjustViewBounds(false);
+            h.image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            h.image.setBackgroundResource(0);
+            h.image.setPadding(0, 0, 0, 0);
+            loadVideoFrame(h, m, path);
+            if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            h.imageAction.setVisibility(View.GONE);
+        } else {
+            // No local copy yet: keep the existing file row with the play action.
+            h.imageWrap.setVisibility(View.GONE);
+            h.fileRow.setVisibility(View.VISIBLE);
+            String name = m.fileName != null && !m.fileName.isEmpty()
+                    ? m.fileName : ctx.getString(R.string.file_video);
+            if (m.durationMs > 0) name = name + " · " + formatMs(m.durationMs);
+            h.fileName.setText(name);
+            bindFileAction(h, m);
+        }
+        bindProgress(h, m);
+
+        if (hasCaption) {
+            h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+            h.bubble.setClipToOutline(true);
+            h.bubble.setPadding(0, 0, 0, 0);
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(formatBody(m.text.trim()));
+            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+            android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
+            if (bodyLp != null) {
+                bodyLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                h.body.setLayoutParams(bodyLp);
+            }
+            h.meta.setVisibility(View.VISIBLE);
+            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
+            setMeta(h, h.meta, time, m);
+            if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
+        } else {
+            h.body.setVisibility(View.GONE);
+            h.meta.setVisibility(View.GONE);
+            if (h.imageMeta != null && hasFrame) {
+                h.imageMeta.setVisibility(View.VISIBLE);
+                setMeta(h, h.imageMeta, time, m);
+            }
+        }
+        View.OnClickListener open = v -> open(h, m);
+        h.image.setOnClickListener(open);
+        h.fileRow.setOnClickListener(open);
+    }
+
+    /** First frame of a local video, rendered into the bubble card. */
+    private void loadVideoFrame(final H h, final Msg m, final String path) {
+        final String cacheKey = "video:" + path;
+        android.graphics.Bitmap cached = IMG_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) {
+            h.image.setImageBitmap(cached);
+            return;
+        }
+        h.image.setTag(cacheKey);
+        h.image.setImageDrawable(null);
+        new Thread(() -> {
+            android.graphics.Bitmap frame = null;
+            android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(path);
+                frame = mmr.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            } catch (Throwable ignored) {
+            } finally {
+                try { mmr.release(); } catch (Throwable ignored) {}
+            }
+            final android.graphics.Bitmap bmp = frame;
+            h.itemView.post(() -> {
+                if (h.currentMsg != m || !cacheKey.equals(h.image.getTag())) return;
+                if (bmp != null && !bmp.isRecycled()) {
+                    IMG_CACHE.put(cacheKey, bmp);
+                    h.image.setImageBitmap(bmp);
+                }
+            });
+        }, "video-thumb").start();
     }
 
     private void bindFile(H h, Msg m) {
@@ -1492,6 +1617,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageButton voicePlay;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction, signature;
+        final ImageView videoBadge;
         final View likeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
         final ImageView linkImage;
@@ -1507,6 +1633,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             progressWrap = v.findViewById(R.id.progressWrap);
             progressText = v.findViewById(R.id.progressText);
             image = v.findViewById(R.id.image);
+            videoBadge = v.findViewById(R.id.videoBadge);
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
             voiceWave = v.findViewById(R.id.voiceWave);

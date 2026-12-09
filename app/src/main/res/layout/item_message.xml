@@ -101,6 +101,19 @@
                     android:fontFeatureSettings="tnum"/>
             </LinearLayout>
 
+            <ImageView
+                android:id="@+id/videoBadge"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_play"
+                android:tint="@color/hg_on_primary"
+                android:background="@drawable/bg_circle_blue"
+                android:padding="16dp"
+                android:scaleType="centerInside"
+                android:visibility="gone"
+                android:importantForAccessibility="no"/>
+
             <FrameLayout
                 android:id="@+id/progressWrap"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"

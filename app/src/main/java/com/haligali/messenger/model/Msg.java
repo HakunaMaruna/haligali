@@ -20,6 +20,8 @@ public class Msg {
     public String waveform;       // comma-separated amplitudes 0..100
     public String mediaLocalPath; // decrypted local file (cache) once available
     public String mediaKind;      // "image" | "voice" | "video" | "audio" | "file"
+    /** Sent without client-side recompression (original bytes kept). */
+    public boolean original;
 
     // reply / forward / edit / delete
     public String replyToId;

@@ -1862,6 +1862,16 @@ public class XmppManager {
 
     public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
                          String caption, long durationMs, String waveform, boolean silent) {
+        return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, silent, false);
+    }
+
+    /**
+     * @param noCompress sender kept the original bytes ("Не сжимать"); the flag is
+     *                   carried in the media descriptor so both sides render the same.
+     */
+    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
+                         String caption, long durationMs, String waveform, boolean silent,
+                         boolean noCompress) {
         String peer = bare(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = kind;
@@ -1870,6 +1880,7 @@ public class XmppManager {
         out.durationMs = durationMs;
         out.waveform = waveform;
         out.mediaLocalPath = source.toString(); // local until replaced by cached decrypted copy
+        out.original = noCompress;
         if ("image".equals(kind)) out.imageUri = source.toString();
         if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
         out.silent = silent;
@@ -1914,7 +1925,7 @@ public class XmppManager {
             }
 
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
-                    out.fileName, durationMs, waveform, caption);
+                    out.fileName, durationMs, waveform, caption, noCompress);
             PublicKey recipient = contactPublicKey(peer);
             String wire;
             boolean encrypted;
@@ -1954,7 +1965,8 @@ public class XmppManager {
                     new com.haligali.messenger.util.MediaStore.UploadResult(msg.mediaUrl, msg.mediaKey);
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(msg.mediaKind, up, msg.mime,
                     msg.fileName, msg.durationMs, msg.waveform,
-                    (msg.text != null && !msg.text.startsWith("📎") && !msg.text.startsWith("🎬") && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤")) ? msg.text : "");
+                    (msg.text != null && !msg.text.startsWith("📎") && !msg.text.startsWith("🎬") && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤")) ? msg.text : "",
+                    msg.original);
             PublicKey recipient = contactPublicKey(peer);
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
