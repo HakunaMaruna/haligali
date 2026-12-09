@@ -85,7 +85,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             return true;
         });
 
-        findViewById(R.id.newChat).setOnClickListener(v -> startActivity(new Intent(this, NewChatActivity.class)));
+        findViewById(R.id.newChat).setOnClickListener(v -> showNewChatMenu(v));
         View addFolder = findViewById(R.id.btnAddFolder);
         if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
         View fav = findViewById(R.id.btnFavorites);
@@ -501,7 +501,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             PopupKit.close(menu, popup::dismiss);
             menu.findViewById(R.id.actionNewChat).setOnClickListener(v -> {
                 popup.dismiss();
-                showNewChatDialog();
+                startActivity(new Intent(this, NewChatActivity.class));
             });
             menu.findViewById(R.id.actionNewGroup).setOnClickListener(v -> {
                 popup.dismiss();
