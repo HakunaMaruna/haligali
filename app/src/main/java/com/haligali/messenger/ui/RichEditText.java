@@ -136,16 +136,16 @@ public class RichEditText extends AppCompatEditText {
     private void installSelectionMenu() {
         setCustomSelectionActionModeCallback(new ActionMode.Callback() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                addItem(menu, MENU_BOLD, R.string.format_bold_glyph, 100, true);
-                addItem(menu, MENU_ITALIC, R.string.format_italic_glyph, 101, true);
-                addItem(menu, MENU_UNDERLINE, R.string.format_underline_glyph, 102, true);
-                addItem(menu, MENU_STRIKE, R.string.format_strike_glyph, 103, true);
-                addItem(menu, MENU_MONO, R.string.format_mono_glyph, 104, false);
-                addItem(menu, MENU_CODE, R.string.format_code_block_glyph, 105, false);
-                addItem(menu, MENU_SPOILER, R.string.format_spoiler_glyph, 106, false);
-                addItem(menu, MENU_QUOTE, R.string.format_quote_glyph, 107, false);
-                addItem(menu, MENU_LINK, R.string.format_link_glyph, 108, false);
-                addItem(menu, MENU_PLAIN, R.string.format_plain_glyph, 109, false);
+                addItem(menu, MENU_BOLD, R.string.format_name_bold, 100, true);
+                addItem(menu, MENU_ITALIC, R.string.format_name_italic, 101, true);
+                addItem(menu, MENU_UNDERLINE, R.string.format_name_underline, 102, true);
+                addItem(menu, MENU_STRIKE, R.string.format_name_strike, 103, true);
+                addItem(menu, MENU_MONO, R.string.format_name_mono, 104, false);
+                addItem(menu, MENU_CODE, R.string.format_name_code, 105, false);
+                addItem(menu, MENU_SPOILER, R.string.format_name_spoiler, 106, false);
+                addItem(menu, MENU_QUOTE, R.string.format_name_quote, 107, false);
+                addItem(menu, MENU_LINK, R.string.format_name_link, 108, false);
+                addItem(menu, MENU_PLAIN, R.string.format_name_plain, 109, false);
                 return true;
             }
 

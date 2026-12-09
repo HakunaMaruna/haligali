@@ -552,4 +552,16 @@
     <string name="format_quote_fold_glyph">▸</string>
     <string name="format_link_glyph">🔗</string>
     <string name="format_plain_glyph">Tx</string>
+
+    <!-- Short labels for the system selection menu -->
+    <string name="format_name_bold">Жирный</string>
+    <string name="format_name_italic">Курсив</string>
+    <string name="format_name_underline">Подчёркнутый</string>
+    <string name="format_name_strike">Зачёркнутый</string>
+    <string name="format_name_mono">Моно</string>
+    <string name="format_name_code">Код</string>
+    <string name="format_name_spoiler">Спойлер</string>
+    <string name="format_name_quote">Цитата</string>
+    <string name="format_name_link">Ссылка</string>
+    <string name="format_name_plain">Сброс</string>
 </resources>
