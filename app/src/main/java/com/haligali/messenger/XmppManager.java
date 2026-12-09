@@ -2590,7 +2590,94 @@ public class XmppManager {
         try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable ignored) {}
     }
 
-    // ---------------- helpers ----------------
+    // ---------------- user existence / search ----------------
+
+    /**
+     * Best-effort check that an account with this JID exists on the server.
+     * We use vCard-temp (already used for avatars): a missing account makes
+     * ejabberd answer item-not-found. Any other failure is treated as "not
+     * found" so we never open a chat with an unverified user.
+     */
+    public boolean userExists(String jid) {
+        String normalized = normalizeJid(jid);
+        if (normalized == null || normalized.isEmpty()) return false;
+        if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) return true;
+        org.jxmpp.jid.EntityBareJid e;
+        try { e = org.jxmpp.jid.JidCreate.entityBareFrom(normalized); }
+        catch (Throwable t) { return false; }
+        org.jivesoftware.smack.AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return false;
+        try {
+            org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                    org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+            vm.loadVCard(e);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Best-effort global user search through the server's jabber:iq:search
+     * service. Returns bare JIDs (localpart@domain). Empty if the server does
+     * not expose search or the query returns nothing.
+     */
+    public java.util.List<String> searchUsers(String query) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (query == null) return out;
+        String q = query.trim();
+        if (q.isEmpty()) return out;
+        org.jivesoftware.smack.AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return out;
+        try {
+            java.util.List<?> services = org.jivesoftware.smackx.search.UserSearchManager.getSearchServices(c);
+            if (services == null || services.isEmpty()) return out;
+            org.jivesoftware.smackx.search.UserSearchManager usm =
+                    org.jivesoftware.smackx.search.UserSearchManager.getInstanceFor(c);
+            for (Object svc : services) {
+                org.jxmpp.jid.DomainBareJid serviceJid;
+                try {
+                    if (svc instanceof org.jxmpp.jid.DomainBareJid) serviceJid = (org.jxmpp.jid.DomainBareJid) svc;
+                    else serviceJid = org.jxmpp.jid.JidCreate.domainBareFrom(String.valueOf(svc));
+                } catch (Throwable t) { continue; }
+                try {
+                    org.jivesoftware.smackx.xdata.form.Form form = usm.getSearchForm(serviceJid);
+                    if (form == null) continue;
+                    org.jivesoftware.smackx.xdata.form.FillableForm ff = form.getFillableForm();
+                    boolean set = false;
+                    for (org.jivesoftware.smackx.xdata.FormField f : form.getDataForm().getFields()) {
+                        String name = f.getVariable();
+                        if (name == null) continue;
+                        String ln = name.toLowerCase(java.util.Locale.ROOT);
+                        if (ln.contains("user") || ln.contains("name") || ln.contains("search") || ln.contains("jid")) {
+                            try { ff.getFieldOrThrow(name).setValue(q); set = true; } catch (Throwable ignored) {}
+                        }
+                    }
+                    if (!set) {
+                        try { ff.getFieldOrThrow("Username").setValue(q); } catch (Throwable ignored) {}
+                    }
+                    org.jivesoftware.smackx.search.ReportedData data = usm.search(serviceJid, ff);
+                    if (data == null) continue;
+                    for (org.jivesoftware.smackx.search.ReportedData.Row row : data.getRows()) {
+                        String jid = null;
+                        for (String candidate : new String[] { "jid", "JID", "Username", "username", "user", "User", "Name", "name" }) {
+                            try {
+                                java.util.List<String> vals = row.getValues(candidate);
+                                if (vals != null && !vals.isEmpty()) { jid = vals.get(0); break; }
+                            } catch (Throwable ignored) {}
+                        }
+                        if (jid == null || jid.trim().isEmpty()) continue;
+                        String normalized = normalizeJid(jid.trim());
+                        if (normalized.isEmpty()) continue;
+                        if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) continue;
+                        if (!out.contains(normalized)) out.add(normalized);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
 
     private void applyReplyMetadata(org.jivesoftware.smack.packet.Message m, Msg msgObj, String peer) {
         if (m == null || msgObj == null) return;

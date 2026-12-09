@@ -1,0 +1,276 @@
+package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.util.FriendsStore;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class NewChatActivity extends AppCompatActivity {
+
+    private static final long DEBOUNCE_MS = 400L;
+
+    private EditText search;
+    private View clearBtn;
+    private ProgressBar progress;
+    private TextView status;
+    private ListView list;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Handler debounce = new Handler(Looper.getMainLooper());
+    private Runnable pendingSearch;
+
+    private final List<Row> rows = new ArrayList<>();
+    private RowAdapter adapter;
+
+    private static class Row {
+        static final int TYPE_SECTION = 0;
+        static final int TYPE_FRIEND = 1;
+        static final int TYPE_GLOBAL = 2;
+        int type;
+        String jid;
+        String title;
+        String subtitle;
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_new_chat);
+
+        search = findViewById(R.id.search);
+        clearBtn = findViewById(R.id.clear);
+        progress = findViewById(R.id.progress);
+        status = findViewById(R.id.status);
+        list = findViewById(R.id.list);
+
+        adapter = new RowAdapter();
+        list.setAdapter(adapter);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        if (clearBtn != null) clearBtn.setOnClickListener(v -> {
+            search.setText("");
+            search.requestFocus();
+        });
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateClear(s);
+                scheduleSearch(s == null ? "" : s.toString());
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= rows.size()) return;
+            Row r = rows.get(position);
+            if (r.type == Row.TYPE_SECTION) return;
+            if (r.type == Row.TYPE_FRIEND) {
+                openChat(r.jid, r.title);
+            } else {
+                Intent i = new Intent(this, ProfileActivity.class);
+                i.putExtra(ProfileActivity.EXTRA_JID, r.jid);
+                i.putExtra(ProfileActivity.EXTRA_TITLE, r.title);
+                startActivity(i);
+            }
+        });
+
+        showFriends("");
+    }
+
+    private void updateClear(CharSequence s) {
+        if (clearBtn == null) return;
+        clearBtn.setVisibility((s != null && s.length() > 0) ? View.VISIBLE : View.GONE);
+    }
+
+    private void scheduleSearch(String q) {
+        if (pendingSearch != null) debounce.removeCallbacks(pendingSearch);
+        pendingSearch = () -> performSearch(q.trim());
+        debounce.postDelayed(pendingSearch, DEBOUNCE_MS);
+    }
+
+    private void performSearch(String q) {
+        String lower = q.toLowerCase(Locale.getDefault());
+        rows.clear();
+
+        // Friends section.
+        List<String> friends = FriendsStore.list(this);
+        List<String> filteredFriends = new ArrayList<>();
+        for (String jid : friends) {
+            String name = XmppManager.displayName(jid);
+            if (lower.isEmpty() || name.toLowerCase(Locale.getDefault()).contains(lower)
+                    || jid.toLowerCase(Locale.getDefault()).contains(lower)) {
+                filteredFriends.add(jid);
+            }
+        }
+
+        if (!filteredFriends.isEmpty()) {
+            Row sec = new Row();
+            sec.type = Row.TYPE_SECTION;
+            sec.title = "Друзья";
+            rows.add(sec);
+            for (String jid : filteredFriends) {
+                Row r = new Row();
+                r.type = Row.TYPE_FRIEND;
+                r.jid = jid;
+                r.title = XmppManager.displayName(jid);
+                r.subtitle = statusLabel(ChatStore.getStatus(jid));
+                rows.add(r);
+            }
+        }
+
+        if (lower.isEmpty()) {
+            if (friends.isEmpty()) {
+                showStatus("Список друзей пуст. Воспользуйтесь поиском выше.");
+            } else {
+                hideStatus();
+            }
+            adapter.notifyDataSetChanged();
+            return;
+        }
+
+        // Global search.
+        progress.setVisibility(View.VISIBLE);
+        hideStatus();
+        adapter.notifyDataSetChanged();
+
+        new Thread(() -> {
+            List<String> global = XmppManager.get(this).searchUsers(q);
+            // Remove already friends / duplicates.
+            List<String> filteredGlobal = new ArrayList<>();
+            for (String jid : global) {
+                if (FriendsStore.isFriend(this, jid)) continue;
+                boolean dup = false;
+                for (Row r : rows) if (r.jid != null && r.jid.equalsIgnoreCase(jid)) { dup = true; break; }
+                if (dup) continue;
+                filteredGlobal.add(jid);
+            }
+            ui.post(() -> {
+                progress.setVisibility(View.GONE);
+                if (!filteredGlobal.isEmpty()) {
+                    Row sec = new Row();
+                    sec.type = Row.TYPE_SECTION;
+                    sec.title = "Глобальный поиск";
+                    rows.add(sec);
+                    for (String jid : filteredGlobal) {
+                        Row r = new Row();
+                        r.type = Row.TYPE_GLOBAL;
+                        r.jid = jid;
+                        r.title = XmppManager.displayName(jid);
+                        r.subtitle = "Пользователь сервера";
+                        rows.add(r);
+                    }
+                }
+                if (filteredFriends.isEmpty() && filteredGlobal.isEmpty()) {
+                    showStatus("Пользователь не найден");
+                } else {
+                    hideStatus();
+                }
+                adapter.notifyDataSetChanged();
+            });
+        }, "new-chat-search").start();
+    }
+
+    private void showFriends(String q) {
+        performSearch(q);
+    }
+
+    private void openChat(String jid, String title) {
+        String normalized = XmppManager.get(this).normalizeJid(jid);
+        String own = XmppManager.get(this).ownBareJid();
+        if (own != null && normalized.equalsIgnoreCase(own)) {
+            Toast.makeText(this, R.string.err_self_chat, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new Thread(() -> {
+            boolean exists = XmppManager.get(this).userExists(normalized);
+            ui.post(() -> {
+                if (!exists) {
+                    Toast.makeText(this, "Пользователь не найден", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                ChatStore.ensureThread(normalized, title == null || title.isEmpty() ? XmppManager.displayName(normalized) : title);
+                Intent i = new Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, normalized);
+                i.putExtra(ChatActivity.EXTRA_TITLE, title == null || title.isEmpty() ? XmppManager.displayName(normalized) : title);
+                startActivity(i);
+                finish();
+            });
+        }, "new-chat-open").start();
+    }
+
+    private void showStatus(String text) {
+        if (status == null) return;
+        status.setText(text);
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private void hideStatus() {
+        if (status == null) return;
+        status.setVisibility(View.GONE);
+    }
+
+    private String statusLabel(String st) {
+        if (ChatStore.STATUS_ONLINE.equals(st)) return "в сети";
+        if (ChatStore.STATUS_AWAY.equals(st)) return "отошёл";
+        return "не в сети";
+    }
+
+    private class RowAdapter extends BaseAdapter {
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
+        @Override public long getItemId(int position) { return position; }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            Row r = rows.get(position);
+            if (r.type == Row.TYPE_SECTION) {
+                TextView tv = new TextView(NewChatActivity.this);
+                tv.setText(r.title);
+                tv.setTextColor(getResources().getColor(R.color.text_secondary));
+                tv.setTextSize(13f);
+                tv.setPadding(dp(12), dp(12), dp(12), dp(4));
+                tv.setBackgroundColor(getResources().getColor(R.color.background));
+                return tv;
+            }
+            View v = convertView;
+            if (v == null || v.getTag() == null) {
+                v = LayoutInflater.from(NewChatActivity.this).inflate(R.layout.item_new_chat_contact, parent, false);
+                v.setTag("contact");
+            }
+            TextView avatar = v.findViewById(R.id.avatar);
+            TextView name = v.findViewById(R.id.name);
+            TextView st = v.findViewById(R.id.status);
+            String letter = r.title == null || r.title.isEmpty() ? "?" : r.title.substring(0, 1).toUpperCase(Locale.getDefault());
+            avatar.setText(letter);
+            name.setText(r.title == null ? "" : r.title);
+            st.setText(r.subtitle == null ? "" : r.subtitle);
+            return v;
+        }
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+}

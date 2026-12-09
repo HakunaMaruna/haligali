@@ -52,6 +52,12 @@
             android:label="@string/chats_title" />
 
         <activity
+            android:name=".ui.NewChatActivity"
+            android:exported="false"
+            android:label="@string/new_chat"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.ShareActivity"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"

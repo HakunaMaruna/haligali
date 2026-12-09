@@ -118,11 +118,20 @@ public class ProfileActivity extends AppCompatActivity {
             }
         } else {
             openChat.setOnClickListener(v -> {
-                android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
-                i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
-                i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
-                startActivity(i);
-                finish();
+                new Thread(() -> {
+                    boolean exists = com.haligali.messenger.XmppManager.get(this).userExists(finalJid);
+                    runOnUiThread(() -> {
+                        if (!exists) {
+                            android.widget.Toast.makeText(this, "Пользователь не найден", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
+                        i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
+                        i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
+                        startActivity(i);
+                        finish();
+                    });
+                }, "profile-open-chat").start();
             });
         }
     }

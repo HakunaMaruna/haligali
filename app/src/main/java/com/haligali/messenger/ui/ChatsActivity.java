@@ -85,7 +85,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             return true;
         });
 
-        findViewById(R.id.newChat).setOnClickListener(this::showNewChatMenu);
+        findViewById(R.id.newChat).setOnClickListener(v -> startActivity(new Intent(this, NewChatActivity.class)));
         View addFolder = findViewById(R.id.btnAddFolder);
         if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
         View fav = findViewById(R.id.btnFavorites);
@@ -556,13 +556,22 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 Toast.makeText(this, R.string.err_self_chat, Toast.LENGTH_SHORT).show();
                 return;
             }
-            String title = XmppManager.displayName(jid);
-            ChatStore.ensureThread(jid, title);
-            popup.dismiss();
-            Intent i = new Intent(this, chatActivityClass());
-            i.putExtra(ChatActivity.EXTRA_PEER, jid);
-            i.putExtra(ChatActivity.EXTRA_TITLE, title);
-            startActivity(i);
+            final String title = XmppManager.displayName(jid);
+            new Thread(() -> {
+                boolean exists = XmppManager.get(this).userExists(jid);
+                ui.post(() -> {
+                    if (!exists) {
+                        Toast.makeText(this, "Пользователь не найден", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ChatStore.ensureThread(jid, title);
+                    popup.dismiss();
+                    Intent i = new Intent(this, chatActivityClass());
+                    i.putExtra(ChatActivity.EXTRA_PEER, jid);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, title);
+                    startActivity(i);
+                });
+            }, "new-chat-check").start();
         });
         popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
         input.requestFocus();
@@ -711,14 +720,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (q.isEmpty()) { filtered.add(c); continue; }
             String hay = ((c.title==null?"":c.title) + " " + (c.peer==null?"":c.peer)).toLowerCase(Locale.getDefault());
             if (hay.contains(q)) filtered.add(c);
-        }
-        if (!q.isEmpty() && !FOLDER_ARCHIVED.equals(selectedFolder)) {
-            boolean exists = false;
-            for (Conversation c : filtered) { if (c.peer != null && c.peer.toLowerCase(Locale.getDefault()).contains(q)) { exists = true; break; } }
-            if (!exists && q.matches("[a-z0-9._-]{3,}")) {
-                String jid = q.contains("@") ? q : (q + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN);
-                filtered.add(0, new Conversation(jid, q, getString(R.string.search_found_user), 0, false, false));
-            }
         }
         // Pinned chats stay on top, everything else is newest-first.
         java.util.Collections.sort(filtered, (a, b) -> {
