@@ -145,8 +145,7 @@ public final class WallpaperStore {
             String path = s.substring("custom:".length()).trim();
             File f = new File(path);
             if (!f.exists()) {
-                reset(ctx, peer);
-                apply(ctx, peer, target, photoView);
+                applySpec(ctx, "preset:0", target, photoView);
                 return;
             }
             if (photoView != null) {
