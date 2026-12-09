@@ -58,6 +58,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private XmppManager xmpp;
     private MessageAdapter adapter;
     private RecyclerView list;
+
+    // Wallpaper
+    private ImageView chatWallpaper;
+    private androidx.activity.result.ActivityResultLauncher<String> pickWallpaperLauncher;
+    private String wallpaperMode = "none"; // "none" | "default" | "custom"
+    private Uri wallpaperUri;
     private EditText input;
     private ImageButton muteButton;
     private ImageButton jumpBottom;
@@ -206,6 +212,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Default item animations slide rows around during every diff of a background
         // refresh, which read as the list "jumping by itself".
         list.setItemAnimator(null);
+
+        // Wallpaper
+        chatWallpaper = findViewById(R.id.chatWallpaper);
+        pickWallpaperLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(),
+                uri -> { if (uri != null) setWallpaperFromUri(uri); });
 
         // Pinned bar needs the message list + adapter to exist (isNearBottom).
         setupPinnedBar();
@@ -1854,6 +1865,9 @@ private void insertFormatTag(EditText target, String open, String close) {
             items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
                     v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
             items.addView(menuDivider());
+            items.addView(menuRow(R.drawable.ic_wallpaper, R.string.menu_wallpaper, false,
+                    v -> { popup.dismiss(); showWallpaperActions(); }));
+            items.addView(menuDivider());
             items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
                     v -> { popup.dismiss(); confirmClearHistory(); }));
             items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
@@ -1861,6 +1875,47 @@ private void insertFormatTag(EditText target, String open, String close) {
         }
         popup.showAtLocation(anchor != null ? anchor : list,
                 android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+    }
+
+    /** Show wallpaper action choices (set from gallery / remove). */
+    private void showWallpaperActions() {
+        final String[] items = new String[]{getString(R.string.wallpaper_set_from_gallery), getString(R.string.menu_wallpaper_remove)};
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.chat_wallpaper_title)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        pickWallpaperLauncher.launch("image/*");
+                    } else {
+                        removeWallpaper();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Remove the currently set wallpaper and restore default background. */
+    private void removeWallpaper() {
+        wallpaperMode = "none";
+        wallpaperUri = null;
+        if (chatWallpaper != null) chatWallpaper.setVisibility(View.GONE);
+        // Could also persist the mode change if desired
+        Toast.makeText(this, R.string.wallpaper_removed, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Set wallpaper from a content Uri (selected from system picker). */
+    private void setWallpaperFromUri(Uri uri) {
+        try {
+            wallpaperUri = uri;
+            wallpaperMode = "custom";
+            if (chatWallpaper != null) {
+                chatWallpaper.setImageURI(uri);
+                chatWallpaper.setVisibility(View.VISIBLE);
+            }
+            Toast.makeText(this, R.string.wallpaper_set, Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.e("Wallpaper", "Failed to set wallpaper: " + t);
+            Toast.makeText(this, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** Channels get their own menu: no chat-only actions, settings and invites instead. */

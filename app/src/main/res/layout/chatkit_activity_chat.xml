@@ -116,10 +116,17 @@
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">
 
+        <ImageView
+            android:id="@+id/chatWallpaper"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:contentDescription="@string/chat_wallpaper"
+            android:visibility="gone"/>
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/messagesList"
             android:layout_width="match_parent" android:layout_height="match_parent"
-            android:background="@color/screen_bg"
+            android:background="@color/hg_transparent"
             android:clipToPadding="false"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
