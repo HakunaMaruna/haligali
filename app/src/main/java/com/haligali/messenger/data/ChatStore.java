@@ -137,6 +137,10 @@ public final class ChatStore {
         }
         if (m == null) return false;
         if (m.peer != null && appCtx != null
+                && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
+            return false;
+        }
+        if (m.peer != null && appCtx != null
                 && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
             com.haligali.messenger.util.DiagLog.i("STORE", "skip pre-clear msg id=" + m.id + " peer=" + m.peer);
             return false;
@@ -511,6 +515,8 @@ public final class ChatStore {
         init(appCtx);
         // "HaliGali Market" chat is disabled: never recreate its thread.
         if (isMarketPeer(peer)) return;
+        // A chat the user explicitly deleted must not be recreated automatically.
+        if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) return;
         // Never create a "chat with myself" — it happens when normalizeJid() resolves
         // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
         // Self-chat guard must not swallow MUC channels: a channel room JID
@@ -835,6 +841,7 @@ public final class ChatStore {
         if (appCtx != null) {
             try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
             try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable ignored) {}
         }
         notifyChanged();
     }
@@ -1118,6 +1125,11 @@ public final class ChatStore {
             List<MessageEntity> all = db.messages().all();
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
+                // Never restore messages for a chat the user deleted.
+                if (m.peer != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
+                    continue;
+                }
                 // Never restore messages at/before a persistent per-chat clearing marker.
                 if (m.peer != null && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
@@ -1166,6 +1178,10 @@ public final class ChatStore {
             List<ConversationEntity> convs = db.conversations().all();
             for (ConversationEntity c : convs) {
                 if (c.peer == null || c.peer.isEmpty()) continue;
+                if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, c.peer)) {
+                    try { db.conversations().deleteByPeer(c.peer); } catch (Throwable ignored) {}
+                    continue;
+                }
                 // Empty chats/channels persisted in conversations still need a thread
                 // after restart; otherwise conversations() drops them until a message arrives.
                 // Skip accidental self-chat threads, which are purged above.

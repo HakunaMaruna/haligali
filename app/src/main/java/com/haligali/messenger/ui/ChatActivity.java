@@ -90,6 +90,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
         shopBtn.setVisibility(isShop() ? View.VISIBLE : View.GONE);
         shopBtn.setOnClickListener(v -> openStorefront());
 
+        com.haligali.messenger.util.DeletedChatsStore.forget(this, peer);
         ChatStore.ensureThread(peer, title);
     }
 

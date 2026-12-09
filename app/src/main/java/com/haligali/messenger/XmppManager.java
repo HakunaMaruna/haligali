@@ -294,6 +294,7 @@ public class XmppManager {
             }
             mucRooms.put(roomJid, muc);
             joinChannel(roomJid);
+            com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid);
             ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
             ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
             return roomJid;
@@ -452,6 +453,7 @@ public class XmppManager {
             joined = muc != null && muc.isJoined();
         } catch (Throwable ignored) {}
         if (!joined) return false;
+        com.haligali.messenger.util.DeletedChatsStore.forget(ctx, room);
         ChatStore.ensureThread(room, XmppManager.displayName(room),
                 com.haligali.messenger.model.ChatType.CHANNEL);
         ChatStore.setType(room, com.haligali.messenger.model.ChatType.CHANNEL);

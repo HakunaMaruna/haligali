@@ -608,6 +608,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                         Toast.makeText(this, "Не удалось создать канал", Toast.LENGTH_SHORT).show();
                         return;
                     }
+                    com.haligali.messenger.util.DeletedChatsStore.forget(this, roomJid);
                     ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
                     ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
                     popup.dismiss();
@@ -644,6 +645,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
               String roomJid = items[which];
               new Thread(() -> {
                 XmppManager.get(this).joinChannel(roomJid);
+                com.haligali.messenger.util.DeletedChatsStore.forget(this, roomJid);
                 ChatStore.ensureThread(roomJid, roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
                 ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
                 ui.post(() -> {

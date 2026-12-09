@@ -210,6 +210,7 @@ public class NewChatActivity extends AppCompatActivity {
                     Toast.makeText(this, "Пользователь не найден", Toast.LENGTH_SHORT).show();
                     return;
                 }
+                com.haligali.messenger.util.DeletedChatsStore.forget(this, normalized);
                 ChatStore.ensureThread(normalized, title == null || title.isEmpty() ? XmppManager.displayName(normalized) : title);
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, normalized);
