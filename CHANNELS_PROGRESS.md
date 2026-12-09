@@ -120,3 +120,8 @@
 ## 2026-12-09 — Replace download text buttons with download icons globally
 - Photo bubble download action (`imageAction`) is now an `ImageView` using `ic_download` instead of a text "Скачать" chip.
 - File bubble download action already uses `ic_download`/`ic_play` icons; both now share the same icon style and touch target.
+
+## 2026-12-09 — Adaptive photo album grid in message bubble
+- Replaced text album listing with an adaptive media grid in MessageAdapter.bindAlbum.
+- Supports 1/2/3/4/5+ photos: 1x1, two columns, 1 large + 2 small, 2x2, and +N overlay for overflow.
+- Added placeholder/error icons and tap-to-open for each cell.
