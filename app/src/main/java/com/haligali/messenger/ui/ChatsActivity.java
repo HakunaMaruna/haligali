@@ -359,6 +359,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private String msgPreview(com.haligali.messenger.model.Msg m) {
         if (m == null) return "";
+        if (m.text != null && com.haligali.messenger.ui.ScenarioSticker.isScenarioType(m.text)) {
+            return com.haligali.messenger.ui.ScenarioSticker.displayText(m.text);
+        }
         String text = m.text == null ? "" : m.text.replace('\n', ' ').trim();
         if (!text.isEmpty()) return text;
         if (m.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(m);
@@ -907,6 +910,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
             String previewText = c.lastMessage == null ? "" : c.lastMessage.replace('\n', ' ');
+            if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(c.lastMessage)) {
+                previewText = com.haligali.messenger.ui.ScenarioSticker.displayText(c.lastMessage);
+            }
             boolean typing = com.haligali.messenger.data.ChatStore.isTyping(c.peer);
             if (typing) previewText = getString(R.string.chat_typing_subtitle);
             String draft = com.haligali.messenger.util.DraftStore.get(getContext(), c.peer);

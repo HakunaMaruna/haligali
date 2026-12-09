@@ -224,6 +224,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private CharSequence formatBody(String text) {
         if (text == null || text.isEmpty()) return "";
+        if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(text)) {
+            return com.haligali.messenger.ui.ScenarioSticker.displayText(text);
+        }
         final CharSequence rendered;
         try {
             rendered = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY);
@@ -511,9 +514,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else {
             h.body.setAlpha(1f);
             h.body.setTypeface(null, android.graphics.Typeface.NORMAL);
+            h.body.setTextSize(16f);
         }
         if (!tombstone) {
-            if ("voice".equals(kind) || "audio".equals(kind)) {
+            if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(m.text)) {
+                h.body.setVisibility(View.VISIBLE);
+                h.body.setText(com.haligali.messenger.ui.ScenarioSticker.displayText(m.text));
+                h.body.setTextSize(34f); // scenario fallback emoji remains readable
+            } else if ("voice".equals(kind) || "audio".equals(kind)) {
                 bindVoice(h, m);
             } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
                 bindImage(h, m);
@@ -678,6 +686,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setVisibility(View.GONE);
         if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
         if (m.deletedForAll) return;
+        if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(m.text)) return;
         final String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
         if (link == null) return;
         h.linkPreview.setVisibility(View.VISIBLE);
@@ -1017,6 +1026,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (ref == null) return null;
         String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
         String text;
+        if (!ref.deletedForAll && ref.text != null
+                && com.haligali.messenger.ui.ScenarioSticker.isScenarioType(ref.text)) {
+            text = com.haligali.messenger.ui.ScenarioSticker.displayText(ref.text);
+            return author + "\u241F" + text;
+        }
         if (ref.deletedForAll) {
             text = "Сообщение";
         } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {

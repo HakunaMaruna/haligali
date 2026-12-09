@@ -1158,7 +1158,8 @@ public class XmppManager {
                     }, "media-dl-omemo").start();
                 }
                 emitMessage(msgObj);
-                if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer, msgObj.text);
+                if (!outgoing) com.haligali.messenger.util.Notifier.show(ctx, peer,
+                        com.haligali.messenger.ui.ScenarioSticker.displayText(msgObj.text));
             } else if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
                 final Msg mediaMsg = msgObj;
                 new Thread(() -> {
@@ -1629,7 +1630,59 @@ public class XmppManager {
         return sendMessage(toBareJid, text, null, null, false);
     }
 
+    /**
+     * Send a local, versioned scenario sticker. Scenario content never uses the
+     * plaintext or legacy Crypto fallback used for ordinary chat messages.
+     */
+    public boolean sendScenarioSticker(String toBareJid, com.haligali.messenger.ui.ScenarioSticker sticker) {
+        ChatStore.init(ctx);
+        if (sticker == null || toBareJid == null || toBareJid.trim().isEmpty()) return false;
+        if (ChatStore.isChannel(toBareJid)) return false; // initially personal OMEMO chats only
+        if (!com.haligali.messenger.ui.ScenarioStickerRegistry.supports(sticker)) return false;
+        String peer = bare(toBareJid);
+        if (peer.isEmpty() || peer.equalsIgnoreCase(ownBareJid())) return false;
+        String payload = sticker.payload();
+        if (!com.haligali.messenger.ui.ScenarioSticker.isScenario(payload)) return false;
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                ensureConnectedBlocking();
+                c = conn;
+                if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                    for (int i = 0; i < 40; i++) {
+                        try { Thread.sleep(200); } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            return false;
+                        }
+                        c = conn;
+                        if (c != null && c.isConnected() && c.isAuthenticated()) break;
+                    }
+                }
+            }
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
+            if (!com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "scenario sticker requires OMEMO peer=" + peer);
+                return false; // STRICT E2EE: no plaintext or legacy fallback
+            }
+            String stanzaId = java.util.UUID.randomUUID().toString();
+            boolean sent = com.haligali.messenger.util.OmemoSupport.get().sendOmemo(
+                    c, peer, payload, stanzaId, null, peer, xmlSafe(""));
+            if (!sent) return false; // STRICT E2EE: no retry on a weaker channel
+            Msg out = new Msg(peer, true, payload, true);
+            out.id = stanzaId;
+            out.status = 0;
+            com.haligali.messenger.data.ChatStore.addMessage(out);
+            com.haligali.messenger.util.DiagLog.i("SEND", "scenario sticker sent id=" + stanzaId);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "scenario sticker failed: " + describe(t));
+            return false; // deliberately no Crypto/plaintext retry
+        }
+    }
+
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
+        // Scenario stickers have a strict OMEMO-only entry point.
+        if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(text)) return false;
         ChatStore.init(ctx);
         if (ChatStore.isChannel(toBareJid)) {
             return sendChannelMessage(toBareJid, text, silent);
@@ -1985,6 +2038,7 @@ public class XmppManager {
             for (com.haligali.messenger.model.Msg m : all) {
                 if (n++ > 20) break;
                 if (m == null || m.peer == null || m.text == null) continue;
+                if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(m.text)) continue;
                 if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                 com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
                 sendMessage(m.peer, m.text, m.replyToId, m.replyPreview, false);
@@ -2319,6 +2373,9 @@ public class XmppManager {
             } catch (Throwable ignored) {}
         }
 
+        // Scenario stickers are accepted only through the strict OMEMO receiver.
+        if (com.haligali.messenger.ui.ScenarioSticker.isScenarioType(text)) return;
+
         // Media payload (encrypted E2EE body contains a small JSON descriptor).
         boolean isMedia = com.haligali.messenger.util.MediaStore.isMediaBody(text);
         if (isMedia) {
@@ -2354,8 +2411,10 @@ public class XmppManager {
             }
             emitMessage(msgObj);
             if (!outgoing && !archived) {
-                com.haligali.messenger.util.Notifier.show(ctx, peer,
-                        msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));
+                String notificationText = msgObj.text != null
+                        ? com.haligali.messenger.ui.ScenarioSticker.displayText(msgObj.text)
+                        : com.haligali.messenger.util.MediaStore.displayLabel(msgObj);
+                com.haligali.messenger.util.Notifier.show(ctx, peer, notificationText);
             }
         } else {
             com.haligali.messenger.util.DiagLog.i("RECV", "duplicate ignored peer=" + peer + " id=" + msgObj.id);

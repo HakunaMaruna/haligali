@@ -61,6 +61,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private EditText input;
     private ImageButton muteButton;
     private ImageButton jumpBottom;
+    private ScenarioStickerView scenarioOverlay;
+    private final java.util.Set<String> playedScenarioStickerIds = new java.util.HashSet<>();
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
     private long lastComposingSent = 0;
@@ -71,7 +73,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton sendBtn;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
-    private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
+    private final Runnable refreshRunnable = () -> {
+        refreshPending.set(false);
+        refresh();
+        scanScenarioStickers();
+    };
 
     // recording state
     private MediaRecorder recorder;
@@ -191,6 +197,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
+        scenarioOverlay = findViewById(R.id.scenarioStickerOverlay);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
         list.setLayoutManager(lm);
@@ -782,6 +789,9 @@ private void insertFormatTag(EditText target, String open, String close) {
     private String msgPreview(Msg msg) {
         if (msg == null) return "";
         if (msg.deletedForAll) return getString(R.string.msg_reply_message);
+        if (msg.text != null && com.haligali.messenger.ui.ScenarioSticker.isScenarioType(msg.text)) {
+            return com.haligali.messenger.ui.ScenarioSticker.displayText(msg.text);
+        }
         if (msg.mediaKind != null && !"text".equals(msg.mediaKind)) {
             String label = com.haligali.messenger.util.MediaStore.displayLabel(msg);
             if (msg.text != null && !msg.text.isEmpty() && !msg.text.equals(label)
@@ -954,6 +964,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         final android.widget.GridLayout grid = menu.findViewById(R.id.emojiGrid);
         final TextView tabEmoji = menu.findViewById(R.id.tabEmoji);
         final TextView tabStickers = menu.findViewById(R.id.tabStickers);
+        final TextView tabScenarioStickers = menu.findViewById(R.id.tabScenarioStickers);
         final android.widget.HorizontalScrollView packStrip = menu.findViewById(R.id.packStrip);
         final android.widget.LinearLayout packChips = menu.findViewById(R.id.packChips);
         final String[] emojis = new String[]{"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
@@ -965,20 +976,36 @@ private void insertFormatTag(EditText target, String open, String close) {
 
         tabEmoji.setOnClickListener(v -> {
             mode[0] = 0;
-            tabEmoji.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
-            tabStickers.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            setPickerTab(tabEmoji, tabStickers, tabScenarioStickers);
+            menu.findViewById(R.id.addPack).setVisibility(View.VISIBLE);
             renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
         });
         tabStickers.setOnClickListener(v -> {
             mode[0] = 1;
-            tabStickers.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
-            tabEmoji.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            setPickerTab(tabStickers, tabEmoji, tabScenarioStickers);
+            menu.findViewById(R.id.addPack).setVisibility(View.VISIBLE);
+            renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+        });
+        tabScenarioStickers.setOnClickListener(v -> {
+            mode[0] = 2;
+            setPickerTab(tabScenarioStickers, tabEmoji, tabStickers);
+            menu.findViewById(R.id.addPack).setVisibility(View.GONE);
             renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
         });
         menu.findViewById(R.id.addPack).setOnClickListener(v -> { popup.dismiss(); promptAddPackLink(); });
 
         renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+    }
+
+    private void setPickerTab(TextView active, TextView... inactive) {
+        active.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+        active.setTypeface(null, android.graphics.Typeface.BOLD);
+        for (TextView tab : inactive) {
+            if (tab == null) continue;
+            tab.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tab.setTypeface(null, android.graphics.Typeface.NORMAL);
+        }
     }
 
     /** Fills the emoji/sticker grid for the current tab and pack. */
@@ -989,6 +1016,30 @@ private void insertFormatTag(EditText target, String open, String close) {
                               final String[] selectedPack, final Runnable afterPick) {
         if (grid == null) return;
         grid.removeAllViews();
+        if (mode[0] == 2) {
+            if (packStrip != null) packStrip.setVisibility(View.GONE);
+            for (ScenarioSticker scenario : ScenarioStickerRegistry.stickers()) {
+                if (!ScenarioStickerRegistry.supports(scenario)) continue;
+                TextView tv = new TextView(this);
+                tv.setText("🐱\n" + getString(R.string.scenario_stickers));
+                tv.setTextSize(18f);
+                tv.setGravity(android.view.Gravity.CENTER);
+                tv.setPadding(dp(8), dp(8), dp(8), dp(8));
+                tv.setMinHeight(dp(64));
+                tv.setBackgroundResource(R.drawable.tab_ripple);
+                tv.setContentDescription(getString(R.string.scenario_stickers));
+                tv.setOnClickListener(v -> {
+                    if (afterPick != null) afterPick.run();
+                    new Thread(() -> {
+                        boolean ok = xmpp.sendScenarioSticker(peer, scenario);
+                        if (!ok) ui.post(() -> Toast.makeText(this,
+                                R.string.scenario_sticker_requires_omemo, Toast.LENGTH_LONG).show());
+                    }, "send-scenario-sticker").start();
+                });
+                grid.addView(tv);
+            }
+            return;
+        }
         java.util.List<String> items;
         if (mode[0] == 0) {
             if (packStrip != null) packStrip.setVisibility(View.GONE);
@@ -1615,6 +1666,7 @@ private void insertFormatTag(EditText target, String open, String close) {
         xmpp.addListener(this);
         ChatStore.add(this);
         refresh();
+        scanScenarioStickers();
         // Also purge after grace period while chat stays open.
         ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
         // Archive is already synced on connect/login. Re-reading it every time a
@@ -1636,6 +1688,7 @@ private void insertFormatTag(EditText target, String open, String close) {
             com.haligali.messenger.util.DraftStore.save(this, peer, input.getText().toString());
         }
         ChatStore.clearActivePeer(peer);
+        if (scenarioOverlay != null) scenarioOverlay.cancel();
         xmpp.removeListener(this);
         ChatStore.remove(this);
         if (recording && !recordLocked) cancelRecording();
@@ -1643,6 +1696,7 @@ private void insertFormatTag(EditText target, String open, String close) {
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        if (scenarioOverlay != null) scenarioOverlay.cancel();
         cleanupRecorder();
     }
 
@@ -2323,6 +2377,24 @@ private void insertFormatTag(EditText target, String open, String close) {
                 .compile("https?://[\\S]+|www\\.[\\S]+").matcher(text);
         while (matcher.find()) out.add(matcher.group());
         return out;
+    }
+
+    /** Play at most one newly observed supported scenario per refresh, once per message. */
+    private void scanScenarioStickers() {
+        if (scenarioOverlay == null || peer == null) return;
+        java.util.List<Msg> messages = ChatStore.messagesFor(peer);
+        if (messages == null || messages.isEmpty()) return;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            Msg m = messages.get(i);
+            if (m == null || m.id == null || m.id.isEmpty() || m.deletedForAll) continue;
+            if (playedScenarioStickerIds.contains(m.id)) continue;
+            ScenarioSticker sticker = ScenarioSticker.parse(m.text);
+            if (sticker == null || !ScenarioStickerRegistry.supports(sticker)) continue;
+            playedScenarioStickerIds.add(m.id);
+            final String scenarioId = sticker.scenarioId;
+            scenarioOverlay.post(() -> scenarioOverlay.play(scenarioId));
+            return;
+        }
     }
 
     private void scheduleRefresh() {

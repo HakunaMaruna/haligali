@@ -144,6 +144,16 @@
             android:elevation="4dp"
             android:visibility="gone"
             android:contentDescription="@string/jump_to_latest"/>
+
+        <!-- Transparent scenario-sticker overlay. Chat remains fully usable underneath. -->
+        <com.haligali.messenger.ui.ScenarioStickerView
+            android:id="@+id/scenarioStickerOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="false"
+            android:focusable="false"
+            android:elevation="16dp"
+            android:visibility="gone"/>
     </FrameLayout>
 
     <!-- Channels: shown instead of the composer when the viewer cannot publish. -->
