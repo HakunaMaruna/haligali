@@ -2575,6 +2575,21 @@ public class XmppManager {
     public boolean hasSavedAccount() { return prefs.getBoolean("saved", false); }
     public String savedPassword() { return prefs.getString("password", ""); }
 
+    /** Disconnect and forget the saved account (log out). */
+    public void logout() {
+        try { if (conn != null) { try { conn.disconnect(); } catch (Throwable ignored) {} } } catch (Throwable ignored) {}
+        conn = null;
+        connecting = false;
+        try {
+            prefs.edit()
+                    .putBoolean("saved", false)
+                    .remove("username").remove("password")
+                    .remove("host").remove("port").remove("domain").remove("resource")
+                    .apply();
+        } catch (Throwable ignored) {}
+        try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable ignored) {}
+    }
+
     // ---------------- helpers ----------------
 
     private void applyReplyMetadata(org.jivesoftware.smack.packet.Message m, Msg msgObj, String peer) {

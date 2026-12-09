@@ -105,6 +105,17 @@ public class ProfileActivity extends AppCompatActivity {
         if (self) {
             // A chat with yourself makes no sense; the profile tab is a read-only card for now.
             openChat.setVisibility(View.GONE);
+            View logout = findViewById(R.id.logout);
+            if (logout != null) {
+                logout.setVisibility(View.VISIBLE);
+                logout.setOnClickListener(v -> {
+                    XmppManager.get(this).logout();
+                    android.content.Intent i = new android.content.Intent(this, LoginActivity.class);
+                    i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(i);
+                    finish();
+                });
+            }
         } else {
             openChat.setOnClickListener(v -> {
                 android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
