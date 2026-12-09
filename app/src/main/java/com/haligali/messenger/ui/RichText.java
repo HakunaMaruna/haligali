@@ -4,6 +4,7 @@ import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -126,17 +127,19 @@ public final class RichText {
 
             boolean firstLine = start <= 0 || text.charAt(start - 1) == '\n';
             boolean lastLine = end >= text.length() || text.charAt(end) == '\n';
-            // Inner edges run past the line, so the rounded corners of joined
-            // lines hide under the next line and the plate looks continuous.
-            int plateTop = firstLine ? top - dp(4) : top - radius;
-            int plateBottom = lastLine ? bottom + dp(4) : bottom + radius;
+            // Lines sit edge to edge: the plate is translucent, so any overlap
+            // between neighbouring lines would show as a darker stripe.
+            int plateTop = firstLine ? top - dp(4) : top;
+            int plateBottom = lastLine ? bottom + dp(4) : bottom;
 
             Paint.Style oldStyle = p.getStyle();
             int oldColor = p.getColor();
             p.setStyle(Paint.Style.FILL);
             p.setColor(PLATE);
-            c.drawRoundRect(plateLeft, plateTop, plateRight, plateBottom,
-                    radius, radius, p);
+            Path plate = new Path();
+            plate.addRoundRect(plateLeft, plateTop, plateRight, plateBottom,
+                    cornerRadii(firstLine, lastLine, radius), Path.Direction.CW);
+            c.drawPath(plate, p);
             p.setStyle(oldStyle);
             p.setColor(oldColor);
 
@@ -150,8 +153,28 @@ public final class RichText {
                 shaderBottom = clip.bottom;
             }
             barPaint.setShader(barShader);
-            c.drawRoundRect(barLeft, plateTop, barLeft + dp(3), plateBottom,
-                    dp(2), dp(2), barPaint);
+            Path bar = new Path();
+            bar.addRoundRect(barLeft, plateTop, barLeft + dp(3), plateBottom,
+                    cornerRadii(firstLine, lastLine, dp(2)), Path.Direction.CW);
+            c.drawPath(bar, barPaint);
+        }
+
+        /** Round only the outer corners, so joined lines read as one plate. */
+        private static float[] cornerRadii(boolean first, boolean last, float radius) {
+            float[] radii = new float[8];
+            if (first) {
+                radii[0] = radius;
+                radii[1] = radius;
+                radii[2] = radius;
+                radii[3] = radius;
+            }
+            if (last) {
+                radii[4] = radius;
+                radii[5] = radius;
+                radii[6] = radius;
+                radii[7] = radius;
+            }
+            return radii;
         }
     }
 
