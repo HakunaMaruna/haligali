@@ -19,20 +19,23 @@
   }
 
   function renderLogin(message){
-    if(!$content) return;
     authenticated=false;
-    $content.innerHTML = `
-      <div class="loginWrap">
-        <div class="panel loginPanel">
-          <div class="panelHead"><h2>Вход в админку ejabberd</h2></div>
-          <p class="muted">Без регистрации. Введите логин и пароль администратора.</p>
-          ${message ? `<div class="empty err">${esc(message)}</div>` : ''}
-          <form id="loginForm" class="form">
-            <label>Логин <input id="loginUser" name="username" autocomplete="username" required></label>
-            <label>Пароль <input id="loginPass" name="password" type="password" autocomplete="current-password" required></label>
-            <button class="btn btnPrimary" type="submit">Войти</button>
-          </form>
-        </div>
+    document.body.classList.remove('authed');
+    document.body.classList.add('not-authed');
+    const shell=document.querySelector('.shell'); if(shell) shell.hidden=true;
+    const loginRoot=document.getElementById('loginRoot'); if(!loginRoot) return;
+    loginRoot.hidden=false;
+    loginRoot.innerHTML = `
+      <div class="loginCard">
+        <div class="loginBrand"><span class="brandMark">HG</span><span>ejabberd Admin</span></div>
+        <h1 class="loginTitle">Вход в админку</h1>
+        <p class="muted">Без регистрации. Введите логин и пароль администратора.</p>
+        ${message ? `<div class="empty err">${esc(message)}</div>` : ''}
+        <form id="loginForm" class="form">
+          <label>Логин <input id="loginUser" name="username" autocomplete="username" required></label>
+          <label>Пароль <input id="loginPass" name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn btnPrimary" type="submit">Войти</button>
+        </form>
       </div>`;
     const form=document.getElementById('loginForm');
     form?.addEventListener('submit', async (e)=>{
@@ -48,6 +51,7 @@
         renderLogin(ex?.message==='invalid_credentials' ? 'Неверный логин или пароль' : (ex?.message || 'Ошибка входа'));
       }
     });
+    document.getElementById('loginUser')?.focus();
   }
 
   // Determine $content reference used elsewhere in file
@@ -329,6 +333,11 @@
   let currentPage='dashboard';
   function renderPage(page){
     currentPage=page || 'dashboard';
+    authenticated=true;
+    document.body.classList.add('authed');
+    document.body.classList.remove('not-authed');
+    const loginRoot=document.getElementById('loginRoot'); if(loginRoot){ loginRoot.innerHTML=''; loginRoot.hidden=true; }
+    const shell=document.querySelector('.shell'); if(shell) shell.hidden=false;
     if(currentPage==='dashboard') renderDashboard();
     else if(currentPage==='users') renderUsers();
     else if(currentPage==='rooms' || currentPage==='channels' || currentPage==='groups') renderRooms();
