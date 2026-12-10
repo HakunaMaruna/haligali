@@ -95,8 +95,11 @@ public class ChannelCatalogActivity extends AppCompatActivity {
     }
 
     private void joinByAddress(String addr) {
-        String jid = addr;
-        if (!jid.contains("@")) jid = jid + "@conference.localhost";
+        String jid = XmppManager.get(this).normalizeJid(addr.trim());
+        if (!jid.contains("@conference.")) {
+            int at = jid.indexOf('@');
+            jid = (at >= 0 ? jid.substring(0, at) : jid) + "@conference.localhost";
+        }
         final String roomJid = jid;
         new Thread(() -> {
             try { XmppManager.get(this).joinChannel(roomJid); } catch (Throwable ignored) {}

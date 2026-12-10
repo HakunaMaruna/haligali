@@ -843,7 +843,8 @@ public class XmppManager {
      * bob@194.226.187.109 or bob@hydra.h2onetwork.pro, keeping that domain
      * would create a thread with a foreign server (messages bounce with
      * host-unknown) that never matches the real bob@localhost thread.
-     * Only MUC domains (conference.*) are preserved as typed.
+     * MUC domains are forced to conference.<own domain> too: a typed
+     * room@conference.194.226.187.109 would join a foreign service.
      */
     public String normalizeJid(String input) {
         if (input == null) return "";
@@ -855,7 +856,7 @@ public class XmppManager {
         String local = s.substring(0, at).trim();
         String dom = s.substring(at + 1).trim();
         if (local.isEmpty()) return bare(s);
-        if (dom.startsWith("conference.")) return local + "@" + dom;
+        if (dom.startsWith("conference.")) return local + "@conference." + domain;
         return local + "@" + domain;
     }
 
@@ -871,7 +872,7 @@ public class XmppManager {
         String local = s.substring(0, at).trim();
         String dom = s.substring(at + 1).trim();
         if (local.isEmpty()) return s;
-        if (dom.startsWith("conference.")) return local + "@" + dom;
+        if (dom.startsWith("conference.")) return local + "@conference." + defaultDomain;
         return local + "@" + defaultDomain;
     }
 

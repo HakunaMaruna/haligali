@@ -31,6 +31,14 @@ public class JidUtilTest {
         assertEquals("room@conference.localhost", XmppManager.normalizeJidStatic("<PII type="EMAIL" id="71"/>", "localhost"));
     }
 
+    @Test public void normalizeForcesConferenceOwnDomainForIp() {
+        // Typed room address with the server IP as conference domain must
+        // collapse to conference.localhost, otherwise join targets a foreign
+        // service and fails with host-unknown.
+        assertEquals("room1@conference.example.com", XmppManager.normalizeJidStatic("<PII type="EMAIL" id="89"/>", "localhost"));
+        assertEquals("room1@conference.example.com", XmppManager.normalizeJidStatic("room2@conference.example.com", "localhost"));
+    }
+
     @Test public void conferenceDetected() {
         assertTrue(XmppManager.isConferenceJid("room@conference.localhost"));
         assertFalse(XmppManager.isConferenceJid("alice@localhost"));
