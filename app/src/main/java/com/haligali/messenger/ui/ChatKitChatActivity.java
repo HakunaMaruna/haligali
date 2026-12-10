@@ -2211,6 +2211,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         } else {
             showEncryptionBanner();
         }
+        // Reconcile with the other side: a missed control message no longer
+        // leaves the two clients out of sync.
+        final boolean state = com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
+        new Thread(() -> {
+            try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+        }, "enc-reconcile").start();
     }
 
     private void updateMuteIcon() {

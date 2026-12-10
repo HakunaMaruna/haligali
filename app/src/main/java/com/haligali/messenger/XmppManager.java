@@ -2663,6 +2663,21 @@ public class XmppManager {
             }
         }
 
+        // Keep the two sides in sync even when a control message was missed:
+        // an encrypted message means encryption is on, a genuinely plaintext
+        // one means it is off.
+        if (!outgoing && ctx != null && !com.haligali.messenger.data.ChatStore.isChannel(peer)) {
+            boolean wasCipher = body.startsWith(com.haligali.messenger.util.Crypto.ENC_PREFIX);
+            if (encrypted && !com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)) {
+                com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, true);
+                emitEncryptionChanged(peer, true);
+            } else if (!encrypted && !wasCipher
+                    && com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)) {
+                com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, false);
+                emitEncryptionChanged(peer, false);
+            }
+        }
+
         if (com.haligali.messenger.data.ChatStore.isDeleted(msgObj)) {
             com.haligali.messenger.util.DiagLog.i("RECV", "skip deleted msg peer=" + peer + " id=" + msgObj.id);
             return;
