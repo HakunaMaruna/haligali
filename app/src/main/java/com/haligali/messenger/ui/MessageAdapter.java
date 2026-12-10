@@ -48,6 +48,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     public interface StickerPackListener { void onStickerPack(String link); }
     private StickerPackListener stickerPackListener;
     public void setStickerPackListener(StickerPackListener l) { this.stickerPackListener = l; }
+    /** Row tap in a reading feed (the wall): open the channel post. */
+    public interface OpenListener { void onOpen(Msg msg); }
+    private OpenListener openListener;
+    public void setOpenListener(OpenListener l) { this.openListener = l; }
+    // The wall shows posts as wider cards than a one-to-one chat bubble.
+    private boolean wallMode;
+    public void setWallMode(boolean on) { this.wallMode = on; }
     private final List<Msg> items = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
@@ -370,14 +377,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.itemView.setAlpha(1f);
         h.itemView.clearAnimation();
         Context ctx = h.itemView.getContext();
-        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
+                * (wallMode ? 0.95f : 0.75f));
         h.body.setMaxWidth(maxBubbleW);
         if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
         if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
-        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
+                * (wallMode ? 0.95f : 0.75f));
         lp.width = bubbleMax; // cap at 75%
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
@@ -498,7 +507,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
-        h.body.setMaxWidth(dp(h, 300));
+        h.body.setMaxWidth(wallMode ? maxBubbleW : dp(h, 300));
         android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
         if (bodyLp != null) {
             bodyLp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -678,6 +687,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         };
         h.itemView.setOnClickListener(selectionMode ? click : null);
         h.bubble.setOnClickListener(selectionMode ? click : null);
+        if (openListener != null && !selectionMode) {
+            View.OnClickListener open = v -> openListener.onOpen(m);
+            h.itemView.setOnClickListener(open);
+            h.bubble.setOnClickListener(open);
+            h.body.setOnClickListener(open);
+            if (h.articleCard != null) h.articleCard.setOnClickListener(open);
+        }
 
         if (actionListener != null) {
             View.OnLongClickListener actions = v -> {
@@ -745,6 +761,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
         }
         if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
+        if (openListener != null) {
+            h.articleCard.setOnClickListener(v -> openListener.onOpen(m));
+        }
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
     }
 

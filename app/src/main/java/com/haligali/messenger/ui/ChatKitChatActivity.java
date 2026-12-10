@@ -46,6 +46,8 @@ import java.util.Locale;
 public class ChatKitChatActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
 
     public static final String EXTRA_PEER = "peer";
+    /** Optional post to scroll to, used by the wall feed. */
+    public static final String EXTRA_FOCUS_ID = "focus_msg";
     public static final String EXTRA_TITLE = "title";
     /** Shared payload injected by {@link ShareActivity}. */
     public static final String EXTRA_SHARE_TEXT = "hg_share_text";
@@ -446,6 +448,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         ChatStore.ensureThread(peer, title);
         handleIncomingShare(getIntent());
         refresh();
+        // Opened from the wall: land on the exact post, not on the newest one.
+        String focusId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_FOCUS_ID);
+        if (focusId != null && !focusId.isEmpty() && list != null) {
+            list.postDelayed(() -> jumpToMessage(focusId), 300);
+        }
     }
 
     // ---------------- incoming share sheet ----------------

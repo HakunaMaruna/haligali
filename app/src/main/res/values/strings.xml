@@ -611,4 +611,14 @@
     <string name="article_send_failed">Не удалось отправить статью</string>
     <string name="article_draft_saved">Статья сохранена в черновики</string>
     <string name="article_counter">%1$d слов · %2$d символов</string>
+
+    <!-- Wall feed -->
+    <string name="wall_settings_title">Настройки стены</string>
+    <string name="wall_only_articles">Только статьи</string>
+    <string name="wall_newest_first">Сначала новые</string>
+    <string name="wall_channels_section">Каналы на стене</string>
+    <string name="wall_settings_close">Готово</string>
+    <string name="wall_empty">На стене пока пусто</string>
+    <string name="wall_empty_hint">Подпишитесь на каналы, и их посты появятся здесь.</string>
+    <string name="wall_open_catalog">Открыть каталог каналов</string>
 </resources>

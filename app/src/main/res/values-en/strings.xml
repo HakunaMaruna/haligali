@@ -196,4 +196,14 @@
     <string name="article_send_failed">Could not send the article</string>
     <string name="article_draft_saved">Article saved as a draft</string>
     <string name="article_counter">%1$d words · %2$d characters</string>
+
+    <!-- Wall feed -->
+    <string name="wall_settings_title">Wall settings</string>
+    <string name="wall_only_articles">Articles only</string>
+    <string name="wall_newest_first">Newest first</string>
+    <string name="wall_channels_section">Channels on the wall</string>
+    <string name="wall_settings_close">Done</string>
+    <string name="wall_empty">The wall is empty</string>
+    <string name="wall_empty_hint">Subscribe to channels and their posts show up here.</string>
+    <string name="wall_open_catalog">Open the channel catalog</string>
 </resources>
