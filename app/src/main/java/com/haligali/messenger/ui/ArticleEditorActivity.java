@@ -78,7 +78,9 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private String peer;
     private EditText titleInput;
     private WebView bodyView;
-    private TextView counter;
+    private View counterBox;
+    private TextView counterWords;
+    private TextView counterChars;
     private ImageButton sendButton;
     private View toolbarView;
     private View panelView;
@@ -116,7 +118,9 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
         titleInput = findViewById(R.id.articleTitle);
         bodyView = findViewById(R.id.articleBody);
-        counter = findViewById(R.id.articleCounter);
+        counterBox = findViewById(R.id.articleCounterBox);
+        counterWords = findViewById(R.id.articleCounterWords);
+        counterChars = findViewById(R.id.articleCounterChars);
         sendButton = findViewById(R.id.articleSend);
         toolbarView = findViewById(R.id.articleToolbar);
         panelView = findViewById(R.id.articleBottomPanel);
@@ -366,6 +370,9 @@ public class ArticleEditorActivity extends AppCompatActivity {
             formatToggle.setTextColor(ContextCompat.getColor(this,
                     show ? R.color.hg_primary_text : R.color.text_primary));
         });
+        View formatBox = findViewById(R.id.tbFormatBox);
+        if (formatBox != null && formatToggle != null)
+            formatBox.setOnClickListener(v -> formatToggle.performClick());
     }
 
     private void bindFormat(String cmd, int viewId, String valLiteral) {
@@ -396,7 +403,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
             if (formatToggle != null) formatToggle.setTextColor(
                     ContextCompat.getColor(this, R.color.text_primary));
         }
-        if (counter != null) counter.setVisibility(uploading && !zenMode ? View.VISIBLE : View.GONE);
+        refreshCounterVisibility();
         if (collapseButton != null) {
             collapseButton.setRotation(zenMode ? 180f : 0f);
             collapseButton.setContentDescription(
@@ -453,12 +460,12 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private void insertPhoto(Uri uri) {
         if (uploading) return;
         uploading = true;
-        if (counter != null) { counter.setText(getString(R.string.article_uploading, 0)); counter.setVisibility(View.VISIBLE); }
+        showUploadProgress(0);
         new Thread(() -> {
             try {
                 Uri src = MediaStore.compressImage(this, uri, 1600, 82);
                 String url = MediaStore.uploadPlain(this, src, pct -> runOnUiThread(() -> {
-                    if (counter != null) counter.setText(getString(R.string.article_uploading, pct));
+                    showUploadProgress(pct);
                 }));
                 jsCall("window.__insertImage(" + JSONObject.quote(url) + ")");
             } catch (Throwable t) {
@@ -475,11 +482,11 @@ public class ArticleEditorActivity extends AppCompatActivity {
         if (uploading) return;
         uploading = true;
         final String name = MediaStore.guessName(this, uri, MediaStore.KIND_FILE);
-        if (counter != null) { counter.setText(getString(R.string.article_uploading, 0)); counter.setVisibility(View.VISIBLE); }
+        showUploadProgress(0);
         new Thread(() -> {
             try {
                 String url = MediaStore.uploadPlain(this, uri, pct -> runOnUiThread(() -> {
-                    if (counter != null) counter.setText(getString(R.string.article_uploading, pct));
+                    showUploadProgress(pct);
                 }));
                 jsCall("window.__insertFile(" + JSONObject.quote(url) + ","
                         + JSONObject.quote(name) + ")");
@@ -493,15 +500,26 @@ public class ArticleEditorActivity extends AppCompatActivity {
         }, "article-file").start();
     }
 
+    private void refreshCounterVisibility() {
+        if (counterBox == null) return;
+        boolean show = !zenMode && (uploading || bodyChars > 0);
+        counterBox.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void showUploadProgress(int pct) {
+        if (counterWords != null)
+            counterWords.setText(getString(R.string.article_uploading, pct));
+        if (counterChars != null) counterChars.setText("");
+        refreshCounterVisibility();
+    }
+
     private void updateCounter() {
-        if (counter == null) return;
-        counter.setVisibility(uploading ? View.VISIBLE : View.GONE);
+        refreshCounterVisibility();
         if (uploading) return;
-        if (bodyChars <= 0) {
-            counter.setText("");
-            return;
-        }
-        counter.setText(getString(R.string.article_counter, bodyWords, bodyChars));
+        if (counterWords != null)
+            counterWords.setText(bodyChars > 0 ? getString(R.string.article_counter_words, bodyWords) : "");
+        if (counterChars != null)
+            counterChars.setText(bodyChars > 0 ? getString(R.string.article_counter_chars, bodyChars) : "");
     }
 
     // ------------------------------------------------------------ send

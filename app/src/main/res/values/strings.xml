@@ -625,6 +625,9 @@
     <string name="article_send_failed">Не удалось отправить статью</string>
     <string name="article_draft_saved">Статья сохранена в черновики</string>
     <string name="article_counter">%1$d слов · %2$d символов</string>
+    <string name="article_counter_words">%1$d слов</string>
+    <string name="article_counter_chars">%1$d симв.</string>
+    <string name="article_format">Формат</string>
     <string name="article_collapse">Свернуть панели редактора</string>
     <string name="article_expand">Показать панели редактора</string>
     <string name="article_uploading">Загрузка… %1$d%%</string>

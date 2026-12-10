@@ -157,21 +157,45 @@
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
-            <TextView android:id="@+id/tbFormat"
-                android:layout_width="48dp" android:layout_height="48dp"
-                android:layout_marginStart="4dp" android:gravity="center"
-                android:text="А" android:textSize="20sp" android:textStyle="bold"
-                android:textColor="@color/text_primary"
+            <LinearLayout android:id="@+id/tbFormatBox"
+                android:layout_width="54dp" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:orientation="vertical" android:gravity="center_horizontal"
+                android:paddingTop="2dp" android:paddingBottom="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:focusable="false" android:contentDescription="Форматирование статьи"/>
+                android:focusable="false"
+                android:contentDescription="@string/article_format">
+                <TextView android:id="@+id/tbFormat"
+                    android:layout_width="wrap_content" android:layout_height="26dp"
+                    android:gravity="center"
+                    android:text="А" android:textSize="22sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:clickable="false" android:focusable="false"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/article_format" android:textSize="10sp"
+                    android:textColor="@color/text_secondary"
+                    android:clickable="false" android:focusable="false"/>
+            </LinearLayout>
 
         </LinearLayout>
 
-        <TextView android:id="@+id/articleCounter" android:visibility="gone"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="6dp" android:maxLines="1" android:ellipsize="end" android:maxWidth="96dp"
-                android:textColor="@color/text_secondary" android:textSize="12sp"
-                android:fontFeatureSettings="tnum"/>
+        <LinearLayout android:id="@+id/articleCounterBox"
+                android:layout_width="68dp" android:layout_height="wrap_content"
+                android:layout_marginStart="4dp" android:layout_marginEnd="2dp"
+                android:orientation="vertical" android:gravity="center"
+                android:visibility="gone">
+            <TextView android:id="@+id/articleCounterWords"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:maxLines="1" android:ellipsize="end"
+                    android:textColor="@color/text_secondary" android:textSize="11sp"
+                    android:fontFeatureSettings="tnum"/>
+            <TextView android:id="@+id/articleCounterChars"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:maxLines="1" android:ellipsize="end"
+                    android:textColor="@color/text_secondary" android:textSize="11sp"
+                    android:fontFeatureSettings="tnum"/>
+        </LinearLayout>
         <ImageButton android:id="@+id/articleSend"
                 android:layout_width="48dp" android:layout_height="48dp"
                 android:src="@drawable/ic_send" android:background="@drawable/bg_circle_blue"
