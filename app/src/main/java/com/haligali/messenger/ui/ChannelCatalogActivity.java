@@ -4,8 +4,10 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
@@ -78,7 +80,40 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             openChannel(ch);
         });
 
+        search.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                String q = search.getText() == null ? "" : search.getText().toString().trim();
+                if (!q.isEmpty()) joinByAddress(q);
+                return true;
+            }
+            return false;
+        });
+
         loadChannels();
+    }
+
+    private void joinByAddress(String addr) {
+        String jid = addr;
+        if (!jid.contains("@")) jid = jid + "@conference.localhost";
+        final String roomJid = jid;
+        new Thread(() -> {
+            try { XmppManager.get(this).joinChannel(roomJid); } catch (Throwable ignored) {}
+            DeletedChatsStore.forget(this, roomJid);
+            String name = roomJid;
+            int at = name.indexOf('@');
+            if (at > 0) name = name.substring(0, at);
+            final String finalName = name;
+            ChatStore.ensureThread(roomJid, finalName, com.haligali.messenger.model.ChatType.CHANNEL);
+            ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+            ui.post(() -> {
+                Intent i = new Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
+                i.putExtra(ChatActivity.EXTRA_TITLE, finalName);
+                startActivity(i);
+            });
+        }, "join-channel-by-address").start();
     }
 
     private void updateClear(CharSequence s) {

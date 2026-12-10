@@ -183,7 +183,17 @@ public class NewChatActivity extends AppCompatActivity {
                     }
                 }
                 if (filteredFriends.isEmpty() && filteredGlobal.isEmpty()) {
-                    showStatus("Пользователь не найден");
+                    // Allow opening a chat by a full JID even when server search
+                    // returns nothing (e.g. bob@localhost).
+                    String addr = q;
+                    if (!addr.contains("@")) addr = addr + "@localhost";
+                    Row direct = new Row();
+                    direct.type = Row.TYPE_FRIEND;
+                    direct.jid = addr;
+                    direct.title = addr;
+                    direct.subtitle = "Открыть чат по адресу";
+                    rows.add(direct);
+                    showStatus("Пользователь не найден в поиске, но можно открыть чат по адресу");
                 } else {
                     hideStatus();
                 }
