@@ -43,6 +43,8 @@ public class XmppManager {
     public static final String CLEAR_PREFIX = "HGCLEAR1:";
     /** Control body: "HGENC1:on" or "HGENC1:off" announces the chat encryption state. */
     public static final String ENC_PREFIX = "HGENC1:";
+    /** Control body: "HGDEL1:<message-id>" retracts (delete-for-all) a message. */
+    public static final String DEL_PREFIX = "HGDEL1:";
 
     public interface XmppListener {
         void onConnected(String ownBareJid);
@@ -234,6 +236,15 @@ public class XmppManager {
                 try {
                     if (msg == null || msg.getBody() == null) return;
                     String sid = msg.getStanzaId();
+                    String mucBody = msg.getBody();
+                    if (mucBody != null && mucBody.startsWith(DEL_PREFIX)) {
+                        String targetId = mucBody.substring(DEL_PREFIX.length()).trim();
+                        if (!targetId.isEmpty()) {
+                            ChatStore.deleteMessageForAll(roomJid, targetId);
+                            com.haligali.messenger.util.DiagLog.i("DELETE", "MUC retraction received room=" + roomJid + " id=" + targetId);
+                        }
+                        return;
+                    }
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
                             && ChatStore.hasMessage(roomJid, sid)) return;
@@ -556,7 +567,7 @@ public class XmppManager {
         long delay = expiresAt - System.currentTimeMillis();
         if (delay < 0) delay = 0;
         AUTO_DELETE_EXEC.schedule(() -> {
-            try { com.haligali.messenger.data.ChatStore.deleteMessageForAll(roomJid, msgId); } catch (Throwable ignored) {}
+            try { deleteMessageForAll(roomJid, msgId); } catch (Throwable ignored) {}
         }, delay, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
@@ -2596,6 +2607,33 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Delete-for-all: tombstone locally, then notify the peer with an
+     * HGDEL1 control stanza. The control is archived by MAM like any other
+     * message, so an offline peer still retracts on next sync.
+     */
+    public void deleteMessageForAll(String peer, String msgId) {
+        if (peer == null || msgId == null || msgId.isEmpty()) return;
+        String normalized = normalizeJid(peer);
+        com.haligali.messenger.data.ChatStore.deleteMessageForAll(normalized, msgId);
+        sendRetraction(normalized, msgId);
+    }
+
+    private void sendRetraction(String peerBare, String msgId) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        try {
+            Message.Type type = isConferenceJid(peerBare) ? Message.Type.groupchat : Message.Type.chat;
+            Message m = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peerBare))
+                    .ofType(type)
+                    .setBody(DEL_PREFIX + msgId)
+                    .build();
+            c.sendStanza(m);
+            com.haligali.messenger.util.DiagLog.i("DELETE", "retraction sent peer=" + peerBare + " id=" + msgId);
+        } catch (Throwable ignored) {}
+    }
+
     private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false, false); }
 
     private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L, false, false); }
@@ -2717,6 +2755,16 @@ public class XmppManager {
                 emitEncryptionChanged(peer, on);
                 return;
             }
+        }
+
+        // Message retraction (delete-for-all) from the other participant.
+        if (body.startsWith(DEL_PREFIX)) {
+            String targetId = body.substring(DEL_PREFIX.length()).trim();
+            if (!targetId.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);
+                com.haligali.messenger.util.DiagLog.i("DELETE", "retraction received peer=" + peer + " id=" + targetId);
+            }
+            return;
         }
 
         // key exchange control message (not shown to user)
