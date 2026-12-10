@@ -81,6 +81,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private TextView counter;
     private ImageButton sendButton;
     private View toolbarView;
+    private View panelView;
     private ImageButton collapseButton;
     private final Map<String, TextView> formatButtons = new HashMap<>();
     private ActivityResultLauncher<String> photoPicker;
@@ -116,6 +117,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
         counter = findViewById(R.id.articleCounter);
         sendButton = findViewById(R.id.articleSend);
         toolbarView = findViewById(R.id.articleToolbar);
+        panelView = findViewById(R.id.articleBottomPanel);
         collapseButton = findViewById(R.id.articleCollapse);
         if (savedInstanceState != null) zenMode = savedInstanceState.getBoolean("hg_zen", false);
         wireToolbar();
@@ -384,6 +386,23 @@ public class ArticleEditorActivity extends AppCompatActivity {
             collapseButton.setRotation(zenMode ? 180f : 0f);
             collapseButton.setContentDescription(
                     getString(zenMode ? R.string.article_expand : R.string.article_collapse));
+        }
+        // In zen the pill shrinks to just the send button (bottom-right);
+        // expanded it spans the same width as the title field again.
+        if (panelView != null) {
+            android.view.ViewGroup.LayoutParams lp = panelView.getLayoutParams();
+            if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+                android.widget.LinearLayout.LayoutParams llp =
+                        (android.widget.LinearLayout.LayoutParams) lp;
+                if (zenMode) {
+                    lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                    llp.gravity = android.view.Gravity.END;
+                } else {
+                    lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+                    llp.gravity = android.view.Gravity.START;
+                }
+                panelView.setLayoutParams(lp);
+            }
         }
     }
 
