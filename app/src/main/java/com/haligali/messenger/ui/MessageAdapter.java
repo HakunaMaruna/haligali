@@ -493,6 +493,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.albumContainer != null) { h.albumContainer.setVisibility(View.GONE); h.albumContainer.removeAllViews(); }
         if (h.pollContainer != null) { h.pollContainer.setVisibility(View.GONE); h.pollContainer.removeAllViews(); }
         if (h.buttonsContainer != null) { h.buttonsContainer.setVisibility(View.GONE); h.buttonsContainer.removeAllViews(); }
+        h.bubble.setVisibility(View.VISIBLE);
+        if (h.articleCard != null) h.articleCard.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
@@ -511,6 +513,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         }
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
+
+        // Channel article: a full-width card instead of a narrow bubble.
+        if (h.articleCard != null && com.haligali.messenger.util.Article.isArticle(m.text)
+                && com.haligali.messenger.data.ChatStore.isChannel(m.peer)) {
+            bindArticle(h, m);
+            return;
+        }
 
         // Reply preview (XEP-0461-style local quote)
         boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
@@ -709,6 +718,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
+    }
+
+    /** Long channel article: source, title, formatted body, read-more and time. */
+    private void bindArticle(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
+        h.bubble.setVisibility(View.GONE);
+        h.articleCard.setVisibility(View.VISIBLE);
+        String name = com.haligali.messenger.XmppManager.displayName(m.peer);
+        h.articleSource.setText(name == null ? "" : name);
+        h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
+        CharSequence bodyText = RichText.fromHtml(com.haligali.messenger.util.Article.body(m.text));
+        h.articleBody.setText(bodyText);
+        h.articleBody.setMovementMethod(LinkMovementMethod.getInstance());
+        h.articleBody.setTextColor(ContextCompat.getColor(ctx, R.color.hg_text));
+        boolean collapsible = bodyText != null && bodyText.length() > 600;
+        h.articleBody.setMaxLines(collapsible ? 16 : Integer.MAX_VALUE);
+        h.articleBody.setEllipsize(collapsible
+                ? android.text.TextUtils.TruncateAt.END : null);
+        if (h.articleMore != null) {
+            h.articleMore.setVisibility(collapsible ? View.VISIBLE : View.GONE);
+            h.articleMore.setOnClickListener(v -> {
+                h.articleBody.setMaxLines(Integer.MAX_VALUE);
+                h.articleBody.setEllipsize(null);
+                h.articleMore.setVisibility(View.GONE);
+            });
+        }
+        if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
+        setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
     }
 
     private void bindAlbum(H h, Msg m) {
@@ -1828,6 +1865,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView videoBadge;
         final View likeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
+        final android.widget.LinearLayout articleCard;
+        final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
@@ -1870,6 +1909,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkDomain = v.findViewById(R.id.linkDomain);
             linkImage = v.findViewById(R.id.linkImage);
             selectCheck = v.findViewById(R.id.selectCheck);
+            articleCard = v.findViewById(R.id.articleCard);
+            articleSource = v.findViewById(R.id.articleSource);
+            articleTitle = v.findViewById(R.id.articleTitle);
+            articleBody = v.findViewById(R.id.articleBody);
+            articleMore = v.findViewById(R.id.articleMore);
+            articleMeta = v.findViewById(R.id.articleMeta);
         }
     }
 

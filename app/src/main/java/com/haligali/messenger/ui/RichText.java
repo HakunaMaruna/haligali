@@ -86,6 +86,23 @@ public final class RichText {
     }
 
     /**
+     * Paragraph heading used by the article editor. Serialized as h1/h2 so the
+     * channel feed shows it as a real heading, not as inline bold text.
+     */
+    public static final class Heading extends android.text.style.MetricAffectingSpan {
+        private final int level;
+        public Heading(int level) { this.level = Math.max(1, Math.min(2, level)); }
+        public int level() { return level; }
+        @Override public void updateDrawState(TextPaint tp) { applyHeading(tp); }
+        @Override public void updateMeasureState(TextPaint tp) { applyHeading(tp); }
+        private void applyHeading(TextPaint tp) {
+            tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            float density = Resources.getSystem().getDisplayMetrics().scaledDensity;
+            tp.setTextSize(density * (level == 1 ? 23f : 18f));
+        }
+    }
+
+    /**
      * Quote: a soft grey plate inside the bubble with a multicolour bar on the
      * left. Paragraph style used by the editor, the message list and previews.
      */
@@ -176,6 +193,47 @@ public final class RichText {
             }
             return radii;
         }
+    }
+
+    // ---------------------------------------------------------------- headings
+
+    /** Toggle a heading on every selected line (or the line at the caret). */
+    public static void toggleHeading(EditText input, int level) {
+        if (input == null) return;
+        Editable text = input.getText();
+        if (text == null) return;
+        int[] range = actionRange(input);
+        int a = range[0];
+        int b = range[1];
+        int lineStart = 0;
+        for (int i = Math.max(0, a - 1); i >= 0 && i < text.length(); i--) {
+            if (text.charAt(i) == '\n') { lineStart = i + 1; break; }
+        }
+        int lineEnd = text.length();
+        for (int i = Math.min(b, text.length()); i < text.length(); i++) {
+            if (text.charAt(i) == '\n') { lineEnd = i; break; }
+        }
+        if (lineEnd <= lineStart) return;
+        boolean already = false;
+        for (Heading h : text.getSpans(lineStart, lineEnd, Heading.class)) {
+            if (h.level() == level && text.getSpanStart(h) <= lineStart
+                    && text.getSpanEnd(h) >= lineEnd) already = true;
+            text.removeSpan(h);
+        }
+        if (!already) {
+            text.setSpan(new Heading(level), lineStart, lineEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        try { input.setSelection(lineEnd); } catch (Throwable ignored) {}
+    }
+
+    /** Range of the selection, or the caret when the field has no focus. */
+    private static int[] actionRange(EditText input) {
+        int s = input.getSelectionStart();
+        int e = input.getSelectionEnd();
+        if (s < 0) s = 0;
+        if (e < 0) e = s;
+        return new int[]{Math.min(s, e), Math.max(s, e)};
     }
 
     // ---------------------------------------------------------------- toggles
@@ -337,7 +395,8 @@ public final class RichText {
             if (span instanceof StyleSpan || span instanceof UnderlineSpan
                     || span instanceof StrikethroughSpan || span instanceof Mono
                     || span instanceof CodeBlock || span instanceof Spoiler
-                    || span instanceof Quote || span instanceof URLSpan) {
+                    || span instanceof Quote || span instanceof URLSpan
+                    || span instanceof Heading) {
                 text.removeSpan(span);
             }
         }
@@ -437,11 +496,15 @@ public final class RichText {
         return span instanceof StyleSpan || span instanceof UnderlineSpan
                 || span instanceof StrikethroughSpan || span instanceof Mono
                 || span instanceof CodeBlock || span instanceof Spoiler
-                || span instanceof Quote || span instanceof URLSpan;
+                || span instanceof Quote || span instanceof URLSpan
+                || span instanceof Heading;
     }
 
     private static List<Tag> tagsAt(Spanned text, int a, int b) {
         LinkedHashSet<Tag> tags = new LinkedHashSet<>();
+        for (Heading h : text.getSpans(a, b, Heading.class)) {
+            if (covers(text, h, a, b)) tags.add(new Tag(h.level() == 1 ? "<h1>" : "<h2>"));
+        }
         for (Quote q : text.getSpans(a, b, Quote.class)) {
             if (covers(text, q, a, b)) tags.add(new Tag("<blockquote>"));
         }
@@ -511,6 +574,9 @@ public final class RichText {
     /** Plain text for previews: no tags visible anywhere in the UI. */
     public static String toPlain(String html) {
         if (html == null || html.isEmpty()) return "";
+        // Article bodies start with a transport header: previews show the title.
+        String title = com.haligali.messenger.util.Article.title(html);
+        if (title != null) return title;
         if (html.indexOf('<') < 0 && html.indexOf('&') < 0) return html;
         try {
             return Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString();
@@ -540,6 +606,11 @@ public final class RichText {
                     replacement = new UnderlineSpan();
                 } else if (span instanceof StrikethroughSpan) {
                     replacement = new StrikethroughSpan();
+                } else if (span instanceof RelativeSizeSpan) {
+                    // Html headings arrive as a larger relative size: keep them as
+                    // real headings so the article card shows a big title line.
+                    float scale = ((RelativeSizeSpan) span).getSizeChange();
+                    if (scale >= 1.05f) replacement = new Heading(scale >= 1.45f ? 1 : 2);
                 } else if (span instanceof TypefaceSpan) {
                     replacement = new Mono();
                 } else if (span instanceof URLSpan) {

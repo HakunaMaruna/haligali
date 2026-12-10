@@ -129,7 +129,10 @@ public final class Notifier {
 
             String title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));
-            String body = text == null ? "" : text.trim();
+            // A channel article shows its title in the notification, not the header.
+            String articleTitle = Article.title(text);
+            String body = articleTitle != null ? articleTitle
+                    : (text == null ? "" : text.trim());
             if (body.isEmpty()) body = ctx.getString(R.string.notify_new_message);
             if (body.length() > 300) body = body.substring(0, 300) + "…";
 

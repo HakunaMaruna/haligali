@@ -561,8 +561,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
         menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
         menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
+        // Article is a channel post: hide it in direct chats and groups.
+        final View articleRow = menu.findViewById(R.id.actArticle);
+        if (articleRow != null) {
+            boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);
+            articleRow.setVisibility(channel ? View.VISIBLE : View.GONE);
+            articleRow.setOnClickListener(v -> { popup.dismiss(); openArticleEditor(); });
+        }
         final View a = anchor;
         a.post(() -> popup.showAtLocation(a, android.view.Gravity.CENTER, 0, 0));
+    }
+
+    /** Long channel post editor. The article is sent as one channel message. */
+    private void openArticleEditor() {
+        if (peer == null) return;
+        android.content.Intent i = new android.content.Intent(this, ArticleEditorActivity.class);
+        i.putExtra(ArticleEditorActivity.EXTRA_PEER, peer);
+        i.putExtra(ArticleEditorActivity.EXTRA_CHANNEL,
+                titleBase != null ? titleBase : XmppManager.displayName(peer));
+        startActivity(i);
     }
 
     private void launchCamera() {

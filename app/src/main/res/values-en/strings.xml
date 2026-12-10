@@ -171,4 +171,29 @@
     <string name="channel_link_expires">until %1$s</string>
     <string name="channel_link_copy_hint">Tap to copy</string>
     <string name="channel_link_empty">No links yet</string>
+
+    <!-- Channel article -->
+    <string name="attach_article">Article</string>
+    <string name="article_editor_title">Article</string>
+    <string name="article_title_hint">Title</string>
+    <string name="article_body_hint">Your text…</string>
+    <string name="article_undo">Undo</string>
+    <string name="article_redo">Redo</string>
+    <string name="article_undo_glyph">↶</string>
+    <string name="article_redo_glyph">↷</string>
+    <string name="article_h1">Heading</string>
+    <string name="article_h2">Subheading</string>
+    <string name="article_h1_glyph">H1</string>
+    <string name="article_h2_glyph">H2</string>
+    <string name="article_bullet_glyph">•</string>
+    <string name="article_numbered_glyph">1.</string>
+    <string name="article_bullet">Bulleted list</string>
+    <string name="article_numbered">Numbered list</string>
+    <string name="article_send">Send article</string>
+    <string name="article_read_more">Read more</string>
+    <string name="article_empty">Add a title or text first</string>
+    <string name="article_sent">Article sent</string>
+    <string name="article_send_failed">Could not send the article</string>
+    <string name="article_draft_saved">Article saved as a draft</string>
+    <string name="article_counter">%1$d words · %2$d characters</string>
 </resources>

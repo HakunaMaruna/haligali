@@ -586,4 +586,29 @@
     <string name="format_name_quote">Цитата</string>
     <string name="format_name_link">Ссылка</string>
     <string name="format_name_plain">Сброс</string>
+
+    <!-- Channel article -->
+    <string name="attach_article">Статья</string>
+    <string name="article_editor_title">Статья</string>
+    <string name="article_title_hint">Название</string>
+    <string name="article_body_hint">Ваш текст…</string>
+    <string name="article_undo">Отменить</string>
+    <string name="article_redo">Вернуть</string>
+    <string name="article_undo_glyph">↶</string>
+    <string name="article_redo_glyph">↷</string>
+    <string name="article_h1">Заголовок</string>
+    <string name="article_h2">Подзаголовок</string>
+    <string name="article_h1_glyph">H1</string>
+    <string name="article_h2_glyph">H2</string>
+    <string name="article_bullet">Маркированный список</string>
+    <string name="article_numbered">Нумерованный список</string>
+    <string name="article_bullet_glyph">•</string>
+    <string name="article_numbered_glyph">1.</string>
+    <string name="article_send">Отправить статью</string>
+    <string name="article_read_more">Читать полностью</string>
+    <string name="article_empty">Введите название и текст статьи</string>
+    <string name="article_sent">Статья отправлена</string>
+    <string name="article_send_failed">Не удалось отправить статью</string>
+    <string name="article_draft_saved">Статья сохранена в черновики</string>
+    <string name="article_counter">%1$d слов · %2$d символов</string>
 </resources>
