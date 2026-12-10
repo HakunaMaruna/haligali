@@ -50,11 +50,4 @@ public abstract class AppDatabase extends RoomDatabase {
         }
         return INSTANCE;
     }
-
-    public static synchronized void closeInstance() {
-        if (INSTANCE != null) {
-            try { INSTANCE.close(); } catch (Throwable ignored) {}
-            INSTANCE = null;
-        }
-    }
 }

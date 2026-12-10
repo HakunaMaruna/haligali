@@ -533,25 +533,4 @@
     <string name="channel_link_expires">до %1$s</string>
     <string name="channel_link_copy_hint">Нажмите, чтобы скопировать</string>
     <string name="channel_link_empty">Ссылок пока нет</string>
-    <string name="backup_title">Резервная копия</string>
-    <string name="backup_help">?</string>
-    <string name="backup_create">Создать копию</string>
-    <string name="backup_restore">Восстановить</string>
-    <string name="backup_hint">Зашифрованная копия ключей OMEMO, чатов и избранного. Нужна для переноса на новое устройство.</string>
-    <string name="backup_help_title">Как работает резервная копия</string>
-    <string name="backup_help_text">• Копия сохраняется в зашифрованный файл (.hgbak). Пароль знаете только вы.\n• Внутри: ключи OMEMO, локальная база чатов и настройки (в т.ч. избранное).\n• Сохранить можно в Google Drive/файлы через системное окно.\n• Для переноса: на новом устройстве войдите в аккаунт, нажмите «Восстановить» и выберите файл.\n• Это перенос, а не клон: не используйте одну копию на двух активных устройствах одновременно.</string>
-    <string name="backup_password_title">Пароль резервной копии</string>
-    <string name="backup_password_hint">Пароль (мин. 8 символов)</string>
-    <string name="backup_password_confirm">Повторите пароль</string>
-    <string name="backup_password_wrong">Неверный пароль или повреждённая копия</string>
-    <string name="backup_password_short">Пароль должен быть не короче 8 символов</string>
-    <string name="backup_password_mismatch">Пароли не совпадают</string>
-    <string name="backup_creating">Создаём резервную копию…</string>
-    <string name="backup_restoring">Восстанавливаем копию…</string>
-    <string name="backup_created">Резервная копия сохранена</string>
-    <string name="backup_restored">Копия восстановлена. Приложение перезапустится.</string>
-    <string name="backup_restore_confirm_title">Восстановить копию?</string>
-    <string name="backup_restore_confirm">Текущие локальные чаты и ключи OMEMO на этом устройстве будут заменены данными из копии. Продолжить?</string>
-    <string name="backup_cancel">Отмена</string>
-    <string name="backup_error">Ошибка резервного копирования</string>
 </resources>
