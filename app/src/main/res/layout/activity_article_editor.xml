@@ -57,21 +57,24 @@
         android:background="@color/screen_bg"/>
 
 
-    <!-- Unified bottom panel: pinned photo/file buttons + scrolling formats,
-         then the counter and the send button on one card surface. -->
+    <!-- Floating pill: photo/file + formats + counter + send in one row,
+         same width (12dp margins) and height as the title field. -->
     <LinearLayout android:id="@+id/articleBottomPanel"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:background="@drawable/bg_bottom_panel"
-        android:paddingBottom="8dp">
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="8dp" android:layout_marginBottom="12dp"
+        android:minHeight="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/bg_editor_pill"
+        android:elevation="6dp"
+        android:paddingStart="8dp" android:paddingEnd="6dp"
+        android:paddingTop="6dp" android:paddingBottom="6dp">
 
         <LinearLayout android:id="@+id/articleToolbar"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="8dp" android:paddingEnd="2dp"
-            android:paddingTop="8dp" android:paddingBottom="2dp">
-
-            <LinearLayout android:id="@+id/tbPhoto"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal" android:gravity="center_vertical">
+<LinearLayout android:id="@+id/tbPhoto"
                 android:layout_width="58dp" android:layout_height="wrap_content"
                 android:orientation="vertical" android:gravity="center_horizontal"
                 android:paddingTop="2dp" android:paddingBottom="4dp"
@@ -154,20 +157,16 @@
             </HorizontalScrollView>
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="14dp" android:paddingEnd="8dp" android:paddingTop="4dp">
-            <TextView android:id="@+id/articleCounter"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="4dp"
+        <TextView android:id="@+id/articleCounter"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:maxLines="1" android:ellipsize="end" android:maxWidth="96dp"
                 android:textColor="@color/text_secondary" android:textSize="12sp"
                 android:fontFeatureSettings="tnum"/>
-            <ImageButton android:id="@+id/articleSend"
+        <ImageButton android:id="@+id/articleSend"
                 android:layout_width="48dp" android:layout_height="48dp"
                 android:src="@drawable/ic_send" android:background="@drawable/bg_circle_blue"
                 android:tint="@color/hg_on_primary"
                 android:padding="12dp" android:scaleType="centerInside"
                 android:contentDescription="@string/article_send"/>
-        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
