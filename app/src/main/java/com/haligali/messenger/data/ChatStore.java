@@ -150,6 +150,22 @@ public final class ChatStore {
         if (m.id != null) {
             for (Msg e : list) {
                 if (m.id.equals(e.id)) {
+                    boolean ePlaceholder = e.text != null && e.text.startsWith("\u26a0\ufe0f");
+                    boolean mPlaceholder = m.text != null && m.text.startsWith("\u26a0\ufe0f");
+                    if (ePlaceholder && !mPlaceholder) {
+                        // Stored earlier as "no key yet"/decrypt-failed placeholder:
+                        // replace it with the real text now that decryption worked.
+                        com.haligali.messenger.util.DiagLog.i("STORE", "replace placeholder id=" + m.id + " peer=" + m.peer);
+                        e.text = m.text;
+                        e.encrypted = m.encrypted;
+                        adoptServerTimestamp(list, e, m);
+                        if (appCtx != null) {
+                            try { AppDatabase.get(appCtx).messages().upsert(toEntity(e)); } catch (Throwable ignored) {}
+                        }
+                        upsertConversationFor(m.peer);
+                        notifyChanged();
+                        return true;
+                    }
                     com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate id=" + m.id + " peer=" + m.peer);
                     adoptServerTimestamp(list, e, m);
                     return false;
