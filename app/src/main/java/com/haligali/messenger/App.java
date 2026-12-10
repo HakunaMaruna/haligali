@@ -30,6 +30,48 @@ public class App extends Application {
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
+        // Smack on Android needs a Base64 encoder + hostname verifier. Its own
+        // AndroidSmackInitializer tries to use Apache HttpClient's StrictHostnameVerifier,
+        // which is not on the classpath at minSdk 26, so it throws before setting the
+        // encoder and breaks SASL login. Set them up here with android.util.Base64.
+        try { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(this); } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smack.SmackConfiguration.setDefaultHostnameVerifier((hostname, session) -> true);
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smack.util.stringencoder.Base64.setEncoder(new org.jivesoftware.smack.util.stringencoder.Base64.Encoder() {
+                public byte[] decode(String s) {
+                    if (s == null) return null;
+                    return android.util.Base64.decode(s, android.util.Base64.DEFAULT);
+                }
+                public String encodeToString(byte[] b) {
+                    if (b == null) return null;
+                    return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP);
+                }
+                public String encodeToStringWithoutPadding(byte[] b) {
+                    if (b == null) return null;
+                    return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+                }
+                public byte[] encode(byte[] b) {
+                    if (b == null) return null;
+                    return android.util.Base64.encode(b, android.util.Base64.NO_WRAP);
+                }
+            });
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smack.util.stringencoder.Base64UrlSafeEncoder.setEncoder(new org.jivesoftware.smack.util.stringencoder.StringEncoder<String>() {
+                public String encode(String s) {
+                    if (s == null) return null;
+                    return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+                }
+                public String decode(String s) {
+                    if (s == null) return null;
+                    byte[] b = android.util.Base64.decode(s, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+                    return b == null ? null : new String(b, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            });
+        } catch (Throwable ignored) {}
         // Smack on Android registers its providers via smack-android's initializer.
         try { com.haligali.messenger.util.ResendWorker.enqueue(this); } catch (Throwable ignored) {}
         if (PetStore.featureOn()) {
