@@ -116,6 +116,9 @@
             android:name=".ui.ProfileActivity"
             android:exported="false"/>
         <activity
+            android:name=".ui.ContactsActivity"
+            android:exported="false"/>
+        <activity
             android:name=".ui.ChatKitChatActivity"
             android:exported="false"
             android:theme="@style/AppThemeChatKit"

@@ -1,5 +1,6 @@
 package com.haligali.messenger.ui;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageView;
@@ -31,6 +32,16 @@ public class ProfileActivity extends AppCompatActivity {
 
         String own = XmppManager.get(this).ownBareJid();
         boolean self = bare(own).equalsIgnoreCase(bare(jid));
+
+        View phoneBook = findViewById(R.id.phoneBook);
+        if (phoneBook != null) {
+            if (self) {
+                phoneBook.setVisibility(View.VISIBLE);
+                phoneBook.setOnClickListener(v -> startActivity(new Intent(this, ContactsActivity.class)));
+            } else {
+                phoneBook.setVisibility(View.GONE);
+            }
+        }
 
         TextView avatar = findViewById(R.id.avatar);
         ImageView photo = findViewById(R.id.avatarPhoto);

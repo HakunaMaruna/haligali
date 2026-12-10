@@ -223,4 +223,13 @@
     <string name="wall_empty">The wall is empty</string>
     <string name="wall_empty_hint">Subscribe to channels and their posts show up here.</string>
     <string name="wall_open_catalog">Open the channel catalog</string>
+    <string name="contacts_title">Phone book</string>
+    <string name="contacts_search_hint">Search by name or JID</string>
+    <string name="contacts_empty">No contacts yet</string>
+    <string name="contacts_invite">Invite friends</string>
+    <string name="contacts_invite_text">Add me on HaliGali: %1$s</string>
+    <string name="contacts_write">Message</string>
+    <string name="contacts_accept">Accept</string>
+    <string name="contacts_add">Add</string>
+    <string name="contacts_requested">Request sent</string>
 </resources>
