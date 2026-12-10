@@ -336,9 +336,9 @@ public class XmppManager {
 
     /** Rich catalog of public MUC rooms: name, description, member count. */
     public java.util.List<Channel> listChannelCatalog() {
-        java.util.List<Channel> out = new java.util.ArrayList<>();
-        if (conn == null) return out;
         ChatStore.init(ctx);
+        java.util.List<Channel> out = new java.util.ArrayList<>();
+        if (conn == null) return withLocalChannels(out);
         try {
             org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
                     org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
@@ -376,6 +376,42 @@ public class XmppManager {
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "catalog list failed: " + t);
+        }
+        return withLocalChannels(out);
+    }
+
+    /**
+     * The server lists only public, listed rooms. A channel the user already
+     * has must still show up in the catalog when the room is private or hidden,
+     * or when the conference service does not answer at all, so the channels
+     * stored on this device are merged into the server list.
+     */
+    private java.util.List<Channel> withLocalChannels(java.util.List<Channel> remote) {
+        java.util.List<Channel> out = new java.util.ArrayList<>(remote);
+        try {
+            for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                if (c == null || c.peer == null) continue;
+                if (!ChatStore.isChannel(c.peer)) continue;
+                boolean known = false;
+                for (Channel ch : out) {
+                    if (ch != null && ch.jid != null && ch.jid.equalsIgnoreCase(c.peer)) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (known) continue;
+                Channel ch = new Channel();
+                ch.jid = c.peer;
+                String title = c.title == null ? "" : c.title.trim();
+                if (title.isEmpty()) title = displayName(c.peer);
+                ch.name = title;
+                ch.subscribed = true;
+                String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
+                if (d != null && !d.trim().isEmpty()) ch.description = d.trim();
+                out.add(ch);
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "catalog local merge failed: " + t);
         }
         return out;
     }

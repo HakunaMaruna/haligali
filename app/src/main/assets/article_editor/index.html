@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="quill.snow.css">
+<style>
+  :root {
+    --bg: #F6F7FB;
+    --surface: #FFFFFF;
+    --fg: #0E1116;
+    --muted: #5B6474;
+    --accent: #3A5BFF;
+    --line: rgba(91, 100, 116, 0.16);
+  }
+  html, body { height: 100%; margin: 0; background: var(--bg); }
+  body {
+    display: flex; flex-direction: column; overflow: hidden;
+    font-family: "Roboto", -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* One row of simple text buttons: no icon set to learn, every style is named. */
+  #toolbar {
+    flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 8px 12px 6px; background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  #toolbar::-webkit-scrollbar { display: none; }
+  #toolbar button {
+    box-sizing: border-box; flex: 0 0 auto; width: 40px; min-width: 40px;
+    height: 36px; padding: 0; display: inline-flex;
+    align-items: center; justify-content: center;
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); color: var(--fg); cursor: pointer;
+  }
+  #toolbar button svg { width: 18px; height: 18px; display: block; }
+  #toolbar button.ql-active {
+    background: var(--accent); border-color: var(--accent); color: #FFFFFF;
+  }
+  #toolbar button.ql-active svg .ql-stroke { stroke: #FFFFFF; }
+  #toolbar button.ql-active svg .ql-fill { fill: #FFFFFF; }
+  #toolbar { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  #toolbar .sep { flex: 0 0 auto; width: 1px; height: 22px; background: var(--line); }
+
+  #editor { flex: 1 1 auto; min-height: 0; }
+  #editor .ql-container {
+    height: 100%; border: 0; background: var(--bg);
+    font: 16px/1.6 "Roboto", -apple-system, sans-serif;
+  }
+  #editor .ql-editor {
+    padding: 10px 16px 45vh; color: var(--fg);
+    -webkit-user-select: text; outline: none;
+  }
+  #editor .ql-editor.ql-blank::before {
+    color: var(--muted); font-style: normal; left: 16px; right: 16px;
+  }
+  #editor .ql-editor h1 { font-size: 23px; line-height: 1.3; margin: 14px 0 6px; }
+  #editor .ql-editor h2 { font-size: 19px; line-height: 1.3; margin: 12px 0 5px; }
+  #editor .ql-editor p { margin: 0 0 10px; }
+  #editor .ql-editor blockquote {
+    border-left: 3px solid var(--accent); margin: 8px 0;
+    padding: 2px 0 2px 12px; color: var(--muted);
+  }
+  #editor .ql-editor pre {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font-size: 14px;
+  }
+  #editor .ql-editor a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button type="button" class="ql-header" value="1">H1</button>
+  <button type="button" class="ql-header" value="2">H2</button>
+  <span class="sep"></span>
+  <button type="button" class="ql-bold">B</button>
+  <button type="button" class="ql-italic"><i>I</i></button>
+  <button type="button" class="ql-underline"><u>U</u></button>
+  <button type="button" class="ql-strike"><s>S</s></button>
+  <span class="sep"></span>
+  <button type="button" class="ql-list" value="bullet">&bull;</button>
+  <button type="button" class="ql-list" value="ordered">1.</button>
+  <button type="button" class="ql-blockquote">&ldquo;&rdquo;</button>
+  <button type="button" class="ql-link">&#128279;</button>
+  <span class="sep"></span>
+  <button type="button" class="ql-undo">&#8630;</button>
+  <button type="button" class="ql-redo">&#8631;</button>
+  <button type="button" class="ql-clean">Tx</button>
+</div>
+
+<div id="editor"></div>
+
+<script src="quill.js"></script>
+<script>
+window.editor = (function () {
+  var quill = null;
+
+  function post() {
+    if (!quill) return;
+    var html = exportHtml();
+    var text = quill.getText().replace(/\u00a0/g, ' ');
+    var trimmed = text.replace(/\s+$/, '');
+    var words = trimmed.replace(/^\s+/, '') === '' ? 0 : trimmed.trim().split(/\s+/).length;
+    if (window.AndroidEditor) {
+      AndroidEditor.onChange(html, words, trimmed.trim().length);
+    }
+  }
+
+  // The chat card renders headings, quotes, bullet lists and inline styles.
+  // Numbered lists have no renderer there, so they become "1. text" lines.
+  function exportHtml() {
+    if (!quill) return '';
+    var root = document.createElement('div');
+    root.innerHTML = quill.getSemanticHTML();
+
+    var lists = root.querySelectorAll('ol');
+    for (var i = 0; i < lists.length; i++) {
+      var ol = lists[i];
+      var items = [];
+      for (var j = 0; j < ol.children.length; j++) {
+        if (ol.children[j].tagName === 'LI') items.push(ol.children[j]);
+      }
+      for (var k = 0; k < items.length; k++) {
+        var p = document.createElement('p');
+        p.innerHTML = (k + 1) + '. ' + items[k].innerHTML;
+        ol.parentNode.insertBefore(p, ol);
+      }
+      ol.parentNode.removeChild(ol);
+    }
+
+    var html = root.innerHTML;
+    var plain = html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, '');
+    return plain === '' ? '' : html;
+  }
+
+  return {
+    init: function (placeholder, theme) {
+      if (quill) return;
+      quill = new Quill('#editor', {
+        theme: 'snow',
+        placeholder: placeholder || '',
+        modules: {
+          history: { delay: 800, maxStack: 100, userOnly: true },
+          toolbar: {
+            container: '#toolbar',
+            handlers: {
+              undo: function () { quill.history.undo(); },
+              redo: function () { quill.history.redo(); }
+            }
+          }
+        }
+      });
+      quill.on('text-change', post);
+      if (theme) window.editor.theme(theme);
+      post();
+    },
+    theme: function (vars) {
+      for (var key in vars) {
+        if (Object.prototype.hasOwnProperty.call(vars, key)) {
+          document.documentElement.style.setProperty('--' + key, vars[key]);
+        }
+      }
+    },
+    setHtml: function (html) {
+      if (!quill) return;
+      quill.setContents([]);
+      if (html) {
+        try {
+          quill.setContents(quill.clipboard.convert({ html: html }), 'silent');
+        } catch (e) {
+          quill.clipboard.dangerouslyPasteHTML(html);
+        }
+      }
+      quill.history.clear();
+      post();
+    },
+    html: function () { return exportHtml(); },
+    focus: function () { if (quill) quill.focus(); }
+  };
+})();
+
+window.__init = function (placeholder, themeJson) {
+  var theme = null;
+  try { theme = themeJson ? JSON.parse(themeJson) : null; } catch (e) { theme = null; }
+  window.editor.init(placeholder, theme);
+};
+window.__setHtml = function (html) { window.editor.setHtml(html); };
+window.__html = function () { return window.editor.html(); };
+window.__focus = function () { window.editor.focus(); };
+</script>
+</body>
+</html>

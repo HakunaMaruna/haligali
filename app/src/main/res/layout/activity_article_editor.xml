@@ -3,11 +3,11 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/screen_bg">
 
-    <!-- Header: close, title, undo and redo. -->
+    <!-- Header: close and the article name. -->
     <LinearLayout android:layout_width="match_parent"
         android:layout_height="@dimen/hg_header_height"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="4dp" android:paddingEnd="8dp">
+        android:paddingStart="4dp" android:paddingEnd="12dp">
         <ImageButton android:id="@+id/articleClose"
             android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
             android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
@@ -18,22 +18,6 @@
             android:text="@string/article_editor_title"
             android:textColor="@color/text_primary" android:textSize="17sp"
             android:fontFamily="sans-serif-medium"/>
-        <TextView android:id="@+id/articleUndo"
-            android:layout_width="40dp" android:layout_height="36dp"
-            android:layout_marginEnd="2dp" android:gravity="center"
-            android:text="@string/article_undo_glyph" android:textSize="19sp"
-            android:textColor="@color/fmt_button_text"
-            android:background="@drawable/bg_fmt_button"
-            android:clickable="true" android:focusable="false"
-            android:contentDescription="@string/article_undo"/>
-        <TextView android:id="@+id/articleRedo"
-            android:layout_width="40dp" android:layout_height="36dp"
-            android:gravity="center"
-            android:text="@string/article_redo_glyph" android:textSize="19sp"
-            android:textColor="@color/fmt_button_text"
-            android:background="@drawable/bg_fmt_button"
-            android:clickable="true" android:focusable="false"
-            android:contentDescription="@string/article_redo"/>
     </LinearLayout>
 
     <EditText android:id="@+id/articleTitle"
@@ -41,69 +25,22 @@
         android:hint="@string/article_title_hint"
         android:background="@null"
         android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:paddingTop="4dp" android:paddingBottom="6dp"
         android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
         android:textSize="24sp" android:textStyle="bold"
         android:inputType="textCapSentences|textMultiLine"
         android:maxLines="3" android:singleLine="false"/>
 
-    <com.haligali.messenger.ui.RichEditText android:id="@+id/articleBody"
+    <!-- The document: a local editor page. Every style shows as you type. -->
+    <WebView android:id="@+id/articleBody"
         android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1"
-        android:hint="@string/article_body_hint"
-        android:background="@null"
-        android:gravity="top"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingTop="4dp" android:paddingBottom="8dp"
-        android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
-        android:textSize="16sp" android:lineSpacingExtra="3dp"
-        android:inputType="textCapSentences|textMultiLine"
-        android:autofillHints=""/>
-
-    <!-- Heading and list blocks. Same button style as the format panel. -->
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="end|center_vertical"
-        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="2dp">
-        <TextView android:id="@+id/articleH1"
-            android:layout_width="44dp" android:layout_height="36dp"
-            android:layout_marginEnd="2dp" android:gravity="center"
-            android:text="@string/article_h1_glyph" android:textSize="15sp"
-            android:textStyle="bold" android:textColor="@color/fmt_button_text"
-            android:background="@drawable/bg_fmt_button"
-            android:clickable="true" android:focusable="false"
-            android:contentDescription="@string/article_h1"/>
-        <TextView android:id="@+id/articleH2"
-            android:layout_width="44dp" android:layout_height="36dp"
-            android:layout_marginEnd="2dp" android:gravity="center"
-            android:text="@string/article_h2_glyph" android:textSize="13sp"
-            android:textStyle="bold" android:textColor="@color/fmt_button_text"
-            android:background="@drawable/bg_fmt_button"
-            android:clickable="true" android:focusable="false"
-            android:contentDescription="@string/article_h2"/>
-        <TextView android:id="@+id/articleBullet"
-            android:layout_width="40dp" android:layout_height="36dp"
-            android:layout_marginEnd="2dp" android:gravity="center"
-            android:text="@string/article_bullet_glyph" android:textSize="16sp"
-            android:textColor="@color/fmt_button_text"
-            android:background="@drawable/bg_fmt_button"
-            android:clickable="true" android:focusable="false"
-            android:contentDescription="@string/article_bullet"/>
-        <TextView android:id="@+id/articleNumbered"
-            android:layout_width="40dp" android:layout_height="36dp"
-            android:gravity="center"
-            android:text="@string/article_numbered_glyph" android:textSize="13sp"
-            android:textStyle="bold" android:textColor="@color/fmt_button_text"
-            android:background="@drawable/bg_fmt_button"
-            android:clickable="true" android:focusable="false"
-            android:contentDescription="@string/article_numbered"/>
-    </LinearLayout>
-
-    <!-- Bold, italic, code, quote, link: the same panel the composer uses. -->
-    <include layout="@layout/composer_format_panel"/>
+        android:background="@color/screen_bg"/>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="end|center_vertical"
-        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="8dp">
+        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp"
+        android:paddingBottom="8dp">
         <TextView android:id="@+id/articleCounter"
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"

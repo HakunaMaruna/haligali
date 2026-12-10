@@ -588,6 +588,7 @@ public final class RichText {
     /** Load HTML into editable spans (drafts, saved descriptions). */
     public static CharSequence fromHtml(String html) {
         if (html == null || html.isEmpty()) return "";
+        html = normalizeParagraphs(html);
         try {
             if (html.indexOf('<') < 0) {
                 if (html.indexOf('&') < 0) return html;
@@ -617,6 +618,9 @@ public final class RichText {
                     replacement = new URLSpan(((URLSpan) span).getURL());
                 } else if (span instanceof android.text.style.QuoteSpan) {
                     replacement = new Quote(false);
+                } else if (span instanceof android.text.style.BulletSpan) {
+                    replacement = new android.text.style.BulletSpan(
+                            Math.round(Resources.getSystem().getDisplayMetrics().density * 16));
                 } else if (span instanceof ForegroundColorSpan) {
                     int color = ((ForegroundColorSpan) span).getForegroundColor();
                     if (color == SPOILER_COLOR) replacement = new Spoiler();
@@ -629,6 +633,18 @@ public final class RichText {
         } catch (Throwable t) {
             return html;
         }
+    }
+
+    /**
+     * The article editor writes one {@code <p>} per paragraph. The message
+     * renderer puts two line breaks around a block, which would leave a wide gap
+     * between paragraphs, so the opening tag is dropped and the closing tag
+     * becomes exactly one blank line.
+     */
+    private static String normalizeParagraphs(String html) {
+        if (html.indexOf("<p") < 0 && html.indexOf("<P") < 0) return html;
+        String out = html.replaceAll("(?i)<p\\b[^>]*>", "");
+        return out.replaceAll("(?i)</p\\s*>", "\n\n");
     }
 
     // ---------------------------------------------------------------- typing
