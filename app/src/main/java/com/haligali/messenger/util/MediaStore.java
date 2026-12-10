@@ -67,6 +67,62 @@ public final class MediaStore {
         return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
     }
 
+    /**
+     * Upload WITHOUT encryption (article media: channel posts are plain
+     * text, so embedded images/files are addressed by a plain URL).
+     * Streams the source so multi-gigabyte files never load into memory.
+     */
+    public static String uploadPlain(Context ctx, Uri source, ProgressListener progress) throws Exception {
+        long length = querySize(ctx, source);
+        try (InputStream in = ctx.getContentResolver().openInputStream(source)) {
+            if (in == null) throw new IllegalArgumentException("cannot open " + source);
+            if (length >= 0) return httpPutStream(in, length, progress);
+            return httpPut(readStream(in), progress);
+        }
+    }
+
+    private static long querySize(Context ctx, Uri uri) {
+        try {
+            android.database.Cursor c = ctx.getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
+            if (c != null) {
+                try { if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0); }
+                finally { c.close(); }
+            }
+        } catch (Throwable ignored) {}
+        return -1;
+    }
+
+    private static String httpPutStream(InputStream in, long length, ProgressListener progress) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(UPLOAD_URL).openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(300000);
+        c.setRequestProperty("Content-Type", "application/octet-stream");
+        if (length <= Integer.MAX_VALUE) c.setFixedLengthStreamingMode((int) length);
+        else c.setChunkedStreamingMode(65536);
+        try (OutputStream os = c.getOutputStream()) {
+            byte[] buf = new byte[65536];
+            long done = 0;
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                os.write(buf, 0, n);
+                done += n;
+                if (progress != null && length > 0) {
+                    progress.onProgress(Math.min(99, (int) (100L * done / length)));
+                }
+            }
+            os.flush();
+        }
+        int code = c.getResponseCode();
+        InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+        String body = new String(readStream(is), "UTF-8").trim();
+        if (code < 200 || code >= 300) throw new RuntimeException("upload " + code + ": " + body);
+        if (!body.startsWith("http")) throw new RuntimeException("bad upload response: " + body);
+        return body;
+    }
+
     /** Compress image to JPEG for "normal" send; returns a temp file Uri. */
     public static Uri compressImage(Context ctx, Uri source, int maxPx, int quality) {
         try {

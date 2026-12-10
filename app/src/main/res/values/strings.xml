@@ -625,6 +625,12 @@
     <string name="article_send_failed">Не удалось отправить статью</string>
     <string name="article_draft_saved">Статья сохранена в черновики</string>
     <string name="article_counter">%1$d слов · %2$d символов</string>
+    <string name="article_collapse">Свернуть панели редактора</string>
+    <string name="article_expand">Показать панели редактора</string>
+    <string name="article_uploading">Загрузка… %1$d%%</string>
+    <string name="article_insert_photo">Вставить фото</string>
+    <string name="article_insert_file">Вставить файл</string>
+    <string name="article_insert_failed">Не удалось загрузить файл</string>
     <string name="article_sample">Пример</string>
     <string name="msg_encrypted_on">Сообщение зашифровано</string>
     <string name="msg_encrypted_off">Сообщение не зашифровано</string>
