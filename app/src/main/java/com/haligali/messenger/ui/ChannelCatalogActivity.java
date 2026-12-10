@@ -203,7 +203,11 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge,
                     ChannelCatalogActivity.this, ch.jid, com.haligali.messenger.model.ChatType.CHANNEL);
             String d = ch.description == null ? "" : ch.description.trim();
-            desc.setText(d.isEmpty() ? getString(R.string.channel_description_hint) : d);
+            if (d.isEmpty()) {
+                desc.setText(getString(R.string.channel_description_hint));
+            } else {
+                desc.setText(com.haligali.messenger.ui.RichText.fromHtml(d));
+            }
             desc.setVisibility(View.VISIBLE);
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;
             if (cnt >= 5000) {
