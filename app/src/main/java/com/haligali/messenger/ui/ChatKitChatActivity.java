@@ -197,7 +197,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         adapter = new MessageAdapter();
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
-            @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
+            @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
         });
@@ -466,7 +466,7 @@ private void wireCaptionFormat(View root, EditText target) {
     View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
     View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
     View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\"">", "</a>"));
+    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\">", "</a>"));
 }
 
 private void insertFormatTag(EditText target, String open, String close) {
