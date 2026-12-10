@@ -26,6 +26,15 @@
             android:contentDescription="@string/wall_settings_title"/>
     </LinearLayout>
 
+    <TextView android:id="@+id/wallCatalogLink"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:text="@string/wall_open_catalog"
+        android:textColor="@color/hg_primary_text" android:textSize="14sp"
+        android:textStyle="bold" android:gravity="center"
+        android:background="?attr/selectableItemBackground"/>
+
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">
 

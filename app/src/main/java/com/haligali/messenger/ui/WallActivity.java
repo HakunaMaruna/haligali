@@ -69,6 +69,10 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         View catalog = findViewById(R.id.wallOpenCatalog);
         if (catalog != null) catalog.setOnClickListener(v ->
                 startActivity(new Intent(this, ChannelCatalogActivity.class)));
+        View catalogLink = findViewById(R.id.wallCatalogLink);
+        if (catalogLink != null) catalogLink.setOnClickListener(v ->
+                startActivity(new Intent(this, ChannelCatalogActivity.class)));
+        if (catalogLink != null) catalogLink.setVisibility(View.VISIBLE);
 
         // The shared bottom island stays on screen while the wall scrolls.
         BottomIsland.attach(this, BottomIsland.TAB_WALL);

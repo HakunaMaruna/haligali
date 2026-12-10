@@ -313,17 +313,22 @@ public class ArticleEditorActivity extends AppCompatActivity {
         final String text = Article.build(title, body);
         if (sendButton != null) sendButton.setEnabled(false);
         new Thread(() -> {
+            String[] err = new String[1];
             boolean ok;
             try {
-                ok = XmppManager.get(this).sendChannelMessage(peer, text);
+                ok = XmppManager.get(this).sendChannelMessage(peer, text, false, err);
             } catch (Throwable t) {
                 ok = false;
+                err[0] = t == null ? "" : String.valueOf(t.getMessage());
             }
             final boolean success = ok;
+            final String reason = (err[0] == null) ? "" : err[0].trim();
             runOnUiThread(() -> {
                 if (!success) {
                     if (sendButton != null) sendButton.setEnabled(true);
-                    Toast.makeText(this, R.string.article_send_failed, Toast.LENGTH_SHORT).show();
+                    String msg = getString(R.string.article_send_failed);
+                    if (!reason.isEmpty()) msg = msg + ": " + reason;
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                     return;
                 }
                 sent = true;

@@ -392,7 +392,8 @@ public class XmppManager {
         try {
             for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
                 if (c == null || c.peer == null) continue;
-                if (!ChatStore.isChannel(c.peer)) continue;
+                if (!ChatStore.isChannel(c.peer)
+                        && !c.peer.toLowerCase().contains("conference")) continue;
                 boolean known = false;
                 for (Channel ch : out) {
                     if (ch != null && ch.jid != null && ch.jid.equalsIgnoreCase(c.peer)) {
@@ -401,6 +402,7 @@ public class XmppManager {
                     }
                 }
                 if (known) continue;
+                try { ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL); } catch (Throwable ignored) {}
                 Channel ch = new Channel();
                 ch.jid = c.peer;
                 String title = c.title == null ? "" : c.title.trim();
@@ -422,12 +424,19 @@ public class XmppManager {
     }
 
     public boolean sendChannelMessage(String roomJid, String text, boolean silent) {
-        if (conn == null || roomJid == null || text == null) return false;
+        return sendChannelMessage(roomJid, text, silent, null);
+    }
+
+    public boolean sendChannelMessage(String roomJid, String text, boolean silent, String[] errorOut) {
+        if (roomJid == null || text == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "пустые данные"; return false; }
         ChatStore.init(ctx);
+        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        if (conn == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "нет соединения"; return false; }
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc == null) return false;
+            if (muc == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "комната недоступна"; return false; }
             if (!muc.isJoined()) joinChannel(roomJid);
+            if (!muc.isJoined()) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "не удалось войти в канал"; return false; }
             String stanzaId = java.util.UUID.randomUUID().toString();
             boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, roomJid);
             if (encrypted) {
@@ -482,6 +491,11 @@ public class XmppManager {
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "send failed " + roomJid + ": " + t);
+            if (errorOut != null && errorOut.length > 0) {
+                String msg = t == null ? "" : String.valueOf(t.getMessage());
+                if (msg == null || msg.trim().isEmpty()) msg = String.valueOf(t);
+                errorOut[0] = msg;
+            }
             return false;
         }
     }
