@@ -1297,7 +1297,7 @@ public class XmppManager {
                             org.jivesoftware.smack.roster.packet.RosterPacket.ItemType t = e.getType();
                             if (t == org.jivesoftware.smack.roster.packet.RosterPacket.ItemType.none
                                     || t == org.jivesoftware.smack.roster.packet.RosterPacket.ItemType.remove) continue;
-                            FriendsStore.add(ctx, bare(e.getJid().toString()));
+                            com.haligali.messenger.util.FriendsStore.add(ctx, bare(e.getJid().toString()));
                         } catch (Throwable ignored2) {}
                     }
                     return;
