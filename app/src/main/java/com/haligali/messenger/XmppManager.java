@@ -2702,15 +2702,21 @@ public class XmppManager {
         }
 
         // Shared encryption on/off control from the other participant.
+        // Encrypted TEXT bodies share the same wire prefix followed by
+        // ciphertext, so only an exact on/off suffix is a control message;
+        // anything else must fall through to the decrypt branch below.
         if (body.startsWith(ENC_PREFIX)) {
-            boolean on = "on".equalsIgnoreCase(body.substring(ENC_PREFIX.length()).trim());
-            if (ctx != null) {
-                com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, on);
+            String encSuffix = body.substring(ENC_PREFIX.length()).trim();
+            if ("on".equalsIgnoreCase(encSuffix) || "off".equalsIgnoreCase(encSuffix)) {
+                boolean on = "on".equalsIgnoreCase(encSuffix);
+                if (ctx != null) {
+                    com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, on);
+                }
+                com.haligali.messenger.util.DiagLog.i("CRYPTO", "encryption state received peer=" + peer
+                        + " on=" + on);
+                emitEncryptionChanged(peer, on);
+                return;
             }
-            com.haligali.messenger.util.DiagLog.i("CRYPTO", "encryption state received peer=" + peer
-                    + " on=" + on);
-            emitEncryptionChanged(peer, on);
-            return;
         }
 
         // key exchange control message (not shown to user)
