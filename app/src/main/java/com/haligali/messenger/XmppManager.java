@@ -840,11 +840,48 @@ public class XmppManager {
     /** Resolve a user-typed contact: 'name' -> name@domain; keep full JIDs. */
     public String normalizeJid(String input) {
         if (input == null) return "";
-        String s = input.trim();
+        String s = input.trim().toLowerCase(java.util.Locale.ROOT);
         int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
         if (s.isEmpty()) return s;
         if (s.indexOf('@') >= 0) return bare(s);
         return s + "@" + domain;
+    }
+
+    /** Static helper for unit tests: normalize a JID with a given default domain. */
+    public static String normalizeJidStatic(String input, String defaultDomain) {
+        if (input == null) return "";
+        String s = input.trim().toLowerCase(java.util.Locale.ROOT);
+        int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
+        if (s.isEmpty()) return s;
+        if (s.indexOf('@') >= 0) {
+            int at = s.indexOf('@');
+            return s.substring(0, at + 1) + s.substring(at + 1).trim();
+        }
+        if (defaultDomain == null || defaultDomain.isEmpty()) defaultDomain = "localhost";
+        return s + "@" + defaultDomain;
+    }
+
+    /** Returns the XMPP message type for a peer. */
+    public static String messageTypeForPeer(String peer) {
+        return isConferenceJid(peer) ? "groupchat" : "chat";
+    }
+
+    /** True when the JID belongs to a MUC room. */
+    public static boolean isConferenceJid(String jid) {
+        if (jid == null) return false;
+        return jid.toLowerCase(java.util.Locale.ROOT).contains("conference");
+    }
+
+    /** True for carbon copies of our own live stanzas. */
+    public static boolean isOwnCarbonCopy(boolean outgoing, boolean archived) {
+        return outgoing && !archived;
+    }
+
+    /** True when a key announcement deserves a reply. */
+    public static boolean shouldReplyToKey(String existingKey, String newKey) {
+        if (newKey == null || newKey.trim().isEmpty()) return false;
+        if (existingKey == null || existingKey.trim().isEmpty()) return true;
+        return !existingKey.trim().equals(newKey.trim());
     }
 
     // ---------------- connection ----------------
@@ -1011,8 +1048,10 @@ public class XmppManager {
                 emitConnected(ownBareJid());
                 publishAvatar();
                 refreshContactAvatars();
+                try { com.haligali.messenger.util.DiagLog.i("ROSTER", "roster loaded (local friends)"); } catch (Throwable ignored) {}
+                try { com.haligali.messenger.util.DiagLog.i("BOOKMARKS", "bookmarks loaded (local channels)"); } catch (Throwable ignored) {}
                 try { syncMam(c); } catch (Throwable ignored) {}
-                try { joinChannels(); } catch (Throwable ignored) {}
+                try { joinChannels(); com.haligali.messenger.util.DiagLog.i("MUC", "rooms joined"); } catch (Throwable ignored) {}
                 try { resendFailedTextMessages(); } catch (Throwable ignored) {}
             }
         }
@@ -1809,7 +1848,7 @@ public class XmppManager {
 
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
         ChatStore.init(ctx);
-        if (ChatStore.isChannel(toBareJid)) {
+        if (ChatStore.isChannel(toBareJid) || XmppManager.isConferenceJid(toBareJid)) {
             return sendChannelMessage(toBareJid, text, silent);
         }
         // Make sure the peer is a friend so messages can be delivered.
@@ -2457,6 +2496,7 @@ public class XmppManager {
      * which also buried real history in MAM pages).</p>
      */
     private void announceKey(String peerBare, boolean force) {
+        if (XmppManager.isConferenceJid(peerBare)) return;
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         long now = System.currentTimeMillis();
@@ -2541,6 +2581,11 @@ public class XmppManager {
         String self = ownBareJid();
         boolean outgoing = fromBare.equalsIgnoreCase(self);
         String peer = outgoing ? toBare : fromBare;
+        // Carbon copies of our own stanzas (XEP-0280) must never be processed
+        // or answered: they are echoes, not new messages.
+        if (XmppManager.isOwnCarbonCopy(outgoing, archived)) {
+            return;
+        }
         // Skip messages to/from ourselves (self-messages, MAM echoes of our own
         // stanzas with an empty/to-self recipient) — they must never create a
         // "chat with alice" inside alice's app.
