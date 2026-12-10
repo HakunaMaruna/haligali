@@ -190,8 +190,8 @@ public class NewChatActivity extends AppCompatActivity {
                     Row direct = new Row();
                     direct.type = Row.TYPE_FRIEND;
                     direct.jid = addr;
-                    direct.title = addr;
-                    direct.subtitle = "Открыть чат по адресу";
+                    direct.title = com.haligali.messenger.XmppManager.displayName(addr);
+                    direct.subtitle = "Открыть чат";
                     rows.add(direct);
                     showStatus("Пользователь не найден в поиске, но можно открыть чат по адресу");
                 } else {
