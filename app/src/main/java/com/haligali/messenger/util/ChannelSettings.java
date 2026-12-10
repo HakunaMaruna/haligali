@@ -20,9 +20,9 @@ public final class ChannelSettings {
     public static boolean encrypted(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "encrypted"), false); }
     public static void setEncrypted(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "encrypted"), on).apply(); }
 
-    /** Direct-chat end-to-end encryption. On by default: a chat starts protected. */
-    public static boolean chatEncryption(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "chatEnc"), true); }
-    public static void setChatEncryption(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "chatEnc"), on).apply(); }
+    /** Direct-chat end-to-end encryption. Always on: a chat is always protected. */
+    public static boolean chatEncryption(Context ctx, String peer) { return true; }
+    public static void setChatEncryption(Context ctx, String peer, boolean on) { /* no-op: encryption cannot be turned off */ }
 
     public static boolean inviteOnly(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "inviteOnly"), false); }
     public static void setInviteOnly(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "inviteOnly"), on).apply(); }

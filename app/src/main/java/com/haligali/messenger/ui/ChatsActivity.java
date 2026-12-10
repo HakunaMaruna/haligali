@@ -651,6 +651,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .append(ChatStore.isTyping(c.peer)).append('|')
                     .append(com.haligali.messenger.util.MuteStore.isMuted(this, c.peer)).append('|')
                     .append(com.haligali.messenger.util.ChatPins.isPinned(this, c.peer)).append('|')
+                    .append(com.haligali.messenger.util.AvatarStore.lastModified(this, c.peer)).append('|')
                     .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
         }
         String signature = sig.toString();

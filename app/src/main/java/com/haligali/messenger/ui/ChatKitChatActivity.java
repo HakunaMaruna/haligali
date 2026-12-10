@@ -2156,18 +2156,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
      * off is the unusual step, so it asks first and can be cancelled.
      */
     private void toggleChatEncryption() {
-        if (peer == null || ChatStore.isChannel(peer)) return;
-        if (com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer)) {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle(R.string.enc_off_title)
-                    .setMessage(R.string.enc_off_message)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.enc_off_continue,
-                            (d, w) -> applyChatEncryption(false))
-                    .show();
-            return;
-        }
-        applyChatEncryption(true);
+        // Encryption is always on; the header lock is informational only.
     }
 
     /** Store the new encryption state and tell the other side about it. */
@@ -2187,11 +2176,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void updateEncryptionIcon() {
         if (encLockButton == null || peer == null) return;
-        boolean on = com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
-        encLockButton.setImageResource(on ? R.drawable.ic_lock : R.drawable.ic_lock_off);
-        encLockButton.setAlpha(on ? 1f : 0.6f);
-        encLockButton.setContentDescription(getString(on
-                ? R.string.chat_encryption_toggle_off : R.string.chat_encryption_toggle_on));
+        encLockButton.setImageResource(R.drawable.ic_lock);
+        encLockButton.setAlpha(1f);
+        encLockButton.setContentDescription(getString(R.string.chat_encryption_toggle_off));
     }
 
     private void showEncryptionBanner() {

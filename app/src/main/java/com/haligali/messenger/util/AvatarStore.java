@@ -38,6 +38,14 @@ public final class AvatarStore {
         }
     }
 
+    /** @return last modified time of the cached avatar, or 0. */
+    public static long lastModified(Context ctx, String jid) {
+        try {
+            File f = new File(dir(ctx), key(jid) + ".jpg");
+            return f.exists() ? f.lastModified() : 0L;
+        } catch (Throwable t) { return 0L; }
+    }
+
     /** @return cached avatar for the peer, or null. */
     public static Bitmap load(Context ctx, String jid) {
         try {

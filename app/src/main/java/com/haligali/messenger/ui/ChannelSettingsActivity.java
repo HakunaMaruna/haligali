@@ -254,6 +254,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             bmp.recycle();
             AvatarStore.save(this, roomJid, out.toByteArray());
             ChannelSettings.setAvatar(this, roomJid, roomJid);
+            try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, title); } catch (Throwable ignored) {}
             return true;
         } catch (Throwable t) {
             DiagLog.w("CHANNEL", "photo encode failed: " + t);
@@ -273,6 +274,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         final String safeName = name;
         title = safeName;
         ChannelSettings.setDescription(this, roomJid, safeDesc);
+        try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
         Toast.makeText(this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try { xmpp.updateChannelInfo(roomJid, safeName, safeDesc); } catch (Throwable ignored) {}

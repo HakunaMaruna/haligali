@@ -743,38 +743,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private void applyLock(H h, Msg m) {
         if (h.lockIcon == null) return;
-        // Every bubble carries the lock, also in a group where the time line is
-        // hidden: encryption must be readable on each message.
-        boolean show = !m.deletedForAll;
-        h.lockIcon.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (!show) return;
-        Context ctx = h.itemView.getContext();
-        boolean enc = m.encrypted;
-        h.lockIcon.setImageResource(enc ? R.drawable.ic_lock : R.drawable.ic_lock_off);
-        h.lockIcon.setImageTintList(android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(ctx, enc ? R.color.hg_success : R.color.hg_danger)));
-        h.lockIcon.setContentDescription(ctx.getString(
-                enc ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
-        // Keep the icon from being squished by recycled layout params: enforce a
-        // fixed square size and a stable scale mode.
-        android.view.ViewGroup.LayoutParams lp = h.lockIcon.getLayoutParams();
-        if (lp != null) {
-            int sz = dp(h, 14);
-            lp.width = sz;
-            lp.height = sz;
-            if (lp instanceof android.widget.LinearLayout.LayoutParams) {
-                boolean timeShown = h.meta != null && h.meta.getVisibility() == View.VISIBLE;
-                ((android.widget.LinearLayout.LayoutParams) lp).bottomMargin = timeShown ? 0 : dp(h, 8);
-            }
-            h.lockIcon.setLayoutParams(lp);
-        }
-        h.lockIcon.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        boolean timeShown = h.meta != null && h.meta.getVisibility() == View.VISIBLE;
-        if (timeShown && h.meta != null) {
-            // The lock takes the left inset, so the time sits close to it.
-            h.meta.setPadding(dp(h, 4), h.meta.getPaddingTop(),
-                    h.meta.getPaddingRight(), h.meta.getPaddingBottom());
-        }
+        h.lockIcon.setVisibility(View.GONE);
     }
 
     /** First image address of an article body, or null. */
@@ -821,7 +790,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
         if (h.articleLock != null) {
-            h.articleLock.setVisibility(m.deletedForAll ? View.GONE : View.VISIBLE);
+            h.articleLock.setVisibility(View.GONE);
             h.articleLock.setImageResource(m.encrypted ? R.drawable.ic_lock : R.drawable.ic_lock_off);
             h.articleLock.setImageTintList(android.content.res.ColorStateList.valueOf(
                     ContextCompat.getColor(ctx, m.encrypted ? R.color.hg_success : R.color.hg_danger)));
