@@ -1489,11 +1489,35 @@ public class XmppManager {
         new Thread(() -> {
             try {
                 byte[] img = com.haligali.messenger.util.ProfilePhoto.readBytes(ctx);
-                if (img == null || img.length == 0) return;
                 org.jivesoftware.smackx.vcardtemp.VCardManager vm =
                         org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
                 org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(ownBareJid());
                 org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
+                if (img == null || img.length == 0) {
+                    // No local photo: remove a stale PHOTO left on the server by an
+                    // old install, otherwise contacts keep fetching/showing a
+                    // photo the user no longer has.
+                    if (vc != null && vc.getAvatar() != null && vc.getAvatar().length > 0) {
+                        org.jivesoftware.smackx.vcardtemp.packet.VCard clean =
+                                new org.jivesoftware.smackx.vcardtemp.packet.VCard();
+                        try {
+                            java.lang.reflect.Method m = vc.getClass().getMethod("getFieldNames");
+                            Object names = m.invoke(vc);
+                            if (names instanceof java.util.Collection) {
+                                for (Object n : (java.util.Collection<?>) names) {
+                                    if (n == null) continue;
+                                    String name = n.toString();
+                                    if (name.equalsIgnoreCase("PHOTO")) continue;
+                                    String val = vc.getField(name);
+                                    if (val != null) clean.setField(name, val);
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                        vm.saveVCard(clean);
+                        com.haligali.messenger.util.DiagLog.i("AVATAR", "cleared stale server avatar (no local photo)");
+                    }
+                    return;
+                }
                 if (vc == null) vc = new org.jivesoftware.smackx.vcardtemp.packet.VCard();
                 vc.setAvatar(img);
                 vm.saveVCard(vc);
@@ -1521,6 +1545,9 @@ public class XmppManager {
     public void fetchAvatar(String peerBare) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated() || peerBare == null) return;
+        // MUC rooms are not users: they have no vCard avatar (fetching one only
+        // logged item-not-found errors and risked cache collisions by localpart).
+        if (bare(peerBare).contains("@conference.")) return;
         new Thread(() -> {
             try {
                 org.jxmpp.jid.EntityBareJid jid = JidCreate.entityBareFrom(bare(peerBare));
@@ -1532,6 +1559,11 @@ public class XmppManager {
                 if (img != null && img.length > 0) {
                     com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
                     com.haligali.messenger.util.DiagLog.i("AVATAR", "cached from " + peerBare + " bytes=" + img.length);
+                } else {
+                    // No server photo: drop any stale cached image (e.g. left from
+                    // an old install's server vCard) so contacts show initials.
+                    com.haligali.messenger.util.AvatarStore.delete(ctx, peerBare);
+                    com.haligali.messenger.util.DiagLog.i("AVATAR", "no server avatar for " + peerBare + ", cleared stale cache");
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "fetch failed for " + peerBare + ": " + t);
@@ -2653,9 +2685,13 @@ public class XmppManager {
             // everything this device already shows, and a replayed one (MAM or
             // offline delivery) must keep the moment it was stored, not "now".
             long delayTs = tsOf(m);
+            if (timestampOverride > delayTs) delayTs = timestampOverride;
             if (delayTs > 0L) {
                 if (delayTs > clearTimestamp) clearTimestamp = delayTs;
-            } else if (System.currentTimeMillis() > clearTimestamp) {
+            } else if (!archived && System.currentTimeMillis() > clearTimestamp) {
+                // Live clear with no stamps at all: wipe everything shown so far.
+                // Archived replays must NEVER be inflated to "now" — that wiped
+                // messages sent after the actual clear when MAM had no delay stamp.
                 clearTimestamp = System.currentTimeMillis();
             }
             if (clearTimestamp <= 0L) clearTimestamp = System.currentTimeMillis();
@@ -2674,25 +2710,6 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.i("CRYPTO", "encryption state received peer=" + peer
                     + " on=" + on);
             emitEncryptionChanged(peer, on);
-            return;
-        }
-
-        // Messages the user cleared must not come back from live delivery or
-        // server archive replay. Old server entries stay stored server-side but
-        // are filtered per participant instead of re-entering this chat.
-        long clearCheckTimestamp = timestampOverride;
-        if (clearCheckTimestamp <= 0L) {
-            try {
-                org.jivesoftware.smackx.delay.packet.DelayInformation di =
-                        org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
-                if (di != null && di.getStamp() != null) clearCheckTimestamp = di.getStamp().getTime();
-            } catch (Throwable ignored) {}
-        }
-        if (clearCheckTimestamp <= 0L && !archived) clearCheckTimestamp = System.currentTimeMillis();
-        if (clearCheckTimestamp > 0L
-                && com.haligali.messenger.util.ClearedStore.isCleared(ctx, peer, clearCheckTimestamp)) {
-            com.haligali.messenger.util.DiagLog.i("CLEAR", "skip cleared message peer=" + peer
-                    + " timestamp=" + clearCheckTimestamp + " id=" + (stableId != null ? stableId : m.getStanzaId()));
             return;
         }
 
@@ -2718,6 +2735,25 @@ public class XmppManager {
                     // key unchanged - skip noisy log
                 }
             } catch (GeneralSecurityException ignored) {}
+            return;
+        }
+
+        // Messages the user cleared must not come back from live delivery or
+        // server archive replay. Old server entries stay stored server-side but
+        // are filtered per participant instead of re-entering this chat.
+        long clearCheckTimestamp = timestampOverride;
+        if (clearCheckTimestamp <= 0L) {
+            try {
+                org.jivesoftware.smackx.delay.packet.DelayInformation di =
+                        org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
+                if (di != null && di.getStamp() != null) clearCheckTimestamp = di.getStamp().getTime();
+            } catch (Throwable ignored) {}
+        }
+        if (clearCheckTimestamp <= 0L && !archived) clearCheckTimestamp = System.currentTimeMillis();
+        if (clearCheckTimestamp > 0L
+                && com.haligali.messenger.util.ClearedStore.isCleared(ctx, peer, clearCheckTimestamp)) {
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "skip cleared message peer=" + peer
+                    + " timestamp=" + clearCheckTimestamp + " id=" + (stableId != null ? stableId : m.getStanzaId()));
             return;
         }
 
@@ -2762,7 +2798,13 @@ public class XmppManager {
             return;
         }
         // Early dedupe for MAM re-sync: avoid re-decrypt/re-download side effects.
-        if (resolvedId != null && !resolvedId.isEmpty() && com.haligali.messenger.data.ChatStore.hasMessage(peer, resolvedId)) {
+        // Exception: a stored placeholder ("no key yet" / decrypt failed) must be
+        // replaced once the real text is available after key exchange.
+        com.haligali.messenger.model.Msg existingMsg = (resolvedId != null && !resolvedId.isEmpty())
+                ? com.haligali.messenger.data.ChatStore.getMessage(peer, resolvedId) : null;
+        boolean existingIsPlaceholder = existingMsg != null && existingMsg.text != null
+                && existingMsg.text.startsWith("\u26a0\ufe0f");
+        if (existingMsg != null && !existingIsPlaceholder) {
             // The stored copy was created from the device clock (live delivery or a
             // local send). If the archive knows the real server time, adopt it so
             // the message moves to its correct place in the thread.
@@ -2774,6 +2816,9 @@ public class XmppManager {
             }
             com.haligali.messenger.util.DiagLog.i("RECV", "skip already-stored id=" + resolvedId + " peer=" + peer);
             return;
+        }
+        if (existingIsPlaceholder) {
+            com.haligali.messenger.util.DiagLog.i("RECV", "replacing placeholder id=" + resolvedId + " peer=" + peer);
         }
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
