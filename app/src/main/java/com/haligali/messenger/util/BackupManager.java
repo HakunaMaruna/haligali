@@ -48,9 +48,13 @@ public final class BackupManager {
             zos.write(manifestBytes);
             zos.closeEntry();
 
-            // DB files (close first for consistent snapshot)
+            // DB files (checkpoint for consistent snapshot; keep live singleton open)
             File db = app.getDatabasePath("haligali.db");
-            AppDatabase.closeInstance();
+            try {
+                android.database.Cursor c = AppDatabase.get(app).getOpenHelper().getWritableDatabase()
+                        .query("PRAGMA wal_checkpoint(FULL)");
+                if (c != null) c.close();
+            } catch (Throwable ignored) {}
             putIfExists(zos, db, DB_DIR + "/haligali.db");
             putIfExists(zos, new File(db.getPath() + "-wal"), DB_DIR + "/haligali.db-wal");
             putIfExists(zos, new File(db.getPath() + "-shm"), DB_DIR + "/haligali.db-shm");
@@ -77,8 +81,13 @@ public final class BackupManager {
         Context app = ctx.getApplicationContext();
         byte[] zipBytes = BackupFormat.decrypt(container, password);
         File tempRoot = new File(app.getCacheDir(), "backup_restore_" + System.currentTimeMillis());
+        File rollbackRoot = new File(app.getCacheDir(), "backup_rollback_" + System.currentTimeMillis());
         deleteRecursively(tempRoot);
+        deleteRecursively(rollbackRoot);
         if (!tempRoot.mkdirs() && !tempRoot.isDirectory()) throw new IllegalStateException("Cannot create temp dir");
+        boolean dbReplaced = false;
+        boolean omemoReplaced = false;
+        boolean profileReplaced = false;
         try {
             unzip(zipBytes, tempRoot);
             File manifestFile = new File(tempRoot, MANIFEST);
@@ -86,34 +95,65 @@ public final class BackupManager {
             JSONObject manifest = new JSONObject(readUtf8(manifestFile));
             if (manifest.optInt("v", 0) != 1) throw new BackupFormat.InvalidBackupException("unsupported backup manifest version");
 
-            // Restore DB
+            // Quiesce live connections/singletons before replacing on-disk state.
+            try { com.haligali.messenger.XmppManager.get(app).disconnectQuietly(); } catch (Throwable ignored) {}
+            try { OmemoSupport.get().available = false; } catch (Throwable ignored) {}
+            AppDatabase.closeInstance();
+
+            // Restore DB (with rollback copy)
             File restoredDb = new File(tempRoot, DB_DIR + "/haligali.db");
             if (restoredDb.isFile()) {
-                AppDatabase.closeInstance();
                 File dbOut = app.getDatabasePath("haligali.db");
                 File dbDir = dbOut.getParentFile();
                 if (dbDir != null && !dbDir.exists()) //noinspection ResultOfMethodCallIgnored
                     dbDir.mkdirs();
-                copyFile(restoredDb, dbOut);
-                copyOptional(new File(tempRoot, DB_DIR + "/haligali.db-wal"), new File(dbOut.getPath() + "-wal"));
-                copyOptional(new File(tempRoot, DB_DIR + "/haligali.db-shm"), new File(dbOut.getPath() + "-shm"));
-                // remove stale wal/shm if not in backup
-                if (!new File(tempRoot, DB_DIR + "/haligali.db-wal").isFile()) deleteIfExists(new File(dbOut.getPath() + "-wal"));
-                if (!new File(tempRoot, DB_DIR + "/haligali.db-shm").isFile()) deleteIfExists(new File(dbOut.getPath() + "-shm"));
+                File dbRollback = new File(rollbackRoot, DB_DIR);
+                //noinspection ResultOfMethodCallIgnored
+                dbRollback.mkdirs();
+                copyOptional(dbOut, new File(dbRollback, "haligali.db"));
+                copyOptional(new File(dbOut.getPath() + "-wal"), new File(dbRollback, "haligali.db-wal"));
+                copyOptional(new File(dbOut.getPath() + "-shm"), new File(dbRollback, "haligali.db-shm"));
+                try {
+                    copyFile(restoredDb, dbOut);
+                    copyOptional(new File(tempRoot, DB_DIR + "/haligali.db-wal"), new File(dbOut.getPath() + "-wal"));
+                    copyOptional(new File(tempRoot, DB_DIR + "/haligali.db-shm"), new File(dbOut.getPath() + "-shm"));
+                    if (!new File(tempRoot, DB_DIR + "/haligali.db-wal").isFile()) deleteIfExists(new File(dbOut.getPath() + "-wal"));
+                    if (!new File(tempRoot, DB_DIR + "/haligali.db-shm").isFile()) deleteIfExists(new File(dbOut.getPath() + "-shm"));
+                    dbReplaced = true;
+                } catch (Throwable t) {
+                    restoreDbRollback(dbRollback, dbOut);
+                    throw t;
+                }
             }
 
             // Restore OMEMO
             File omemoSrc = new File(tempRoot, OMEMO_DIR);
             if (omemoSrc.isDirectory()) {
                 File omemoDst = new File(app.getFilesDir(), "omemo");
-                replaceDir(omemoSrc, omemoDst);
+                File omemoRollback = new File(rollbackRoot, OMEMO_DIR);
+                copyDirIfExists(omemoDst, omemoRollback);
+                try {
+                    replaceDir(omemoSrc, omemoDst);
+                    omemoReplaced = true;
+                } catch (Throwable t) {
+                    if (omemoRollback.isDirectory()) replaceDir(omemoRollback, omemoDst);
+                    throw t;
+                }
             }
 
             // Restore profile
             File profileSrc = new File(tempRoot, PROFILE_DIR);
             if (profileSrc.isDirectory()) {
                 File profileDst = new File(app.getFilesDir(), "profile");
-                replaceDir(profileSrc, profileDst);
+                File profileRollback = new File(rollbackRoot, PROFILE_DIR);
+                copyDirIfExists(profileDst, profileRollback);
+                try {
+                    replaceDir(profileSrc, profileDst);
+                    profileReplaced = true;
+                } catch (Throwable t) {
+                    if (profileRollback.isDirectory()) replaceDir(profileRollback, profileDst);
+                    throw t;
+                }
             }
 
             // Restore prefs
@@ -123,10 +163,19 @@ public final class BackupManager {
                 if (!prefsDst.exists()) //noinspection ResultOfMethodCallIgnored
                     prefsDst.mkdirs();
                 File[] files = prefsSrc.listFiles((d, n) -> n != null && n.endsWith(".xml"));
-                if (files != null) for (File f : files) copyFile(f, new File(prefsDst, f.getName()));
+                if (files != null) {
+                    for (File f : files) {
+                        File dst = new File(prefsDst, f.getName());
+                        File bak = new File(rollbackRoot, PREFS_DIR + "/" + f.getName() + ".bak");
+                        copyOptional(dst, bak);
+                        try { copyFile(f, dst); }
+                        catch (Throwable t) { if (bak.isFile()) copyFile(bak, dst); throw t; }
+                    }
+                }
             }
         } finally {
             deleteRecursively(tempRoot);
+            deleteRecursively(rollbackRoot);
         }
     }
 
@@ -191,6 +240,25 @@ public final class BackupManager {
             throw new SecurityException("bad zip entry: " + name);
         }
         return out;
+    }
+
+    private static void restoreDbRollback(File dbRollback, File dbOut) {
+        try { copyOptional(new File(dbRollback, "haligali.db"), dbOut); } catch (Throwable ignored) {}
+        try { copyOptional(new File(dbRollback, "haligali.db-wal"), new File(dbOut.getPath() + "-wal")); } catch (Throwable ignored) {}
+        try { copyOptional(new File(dbRollback, "haligali.db-shm"), new File(dbOut.getPath() + "-shm")); } catch (Throwable ignored) {}
+    }
+
+    private static void copyDirIfExists(File src, File dst) throws Exception {
+        if (src == null || !src.isDirectory()) return;
+        if (dst.exists()) deleteRecursively(dst);
+        if (!dst.mkdirs() && !dst.isDirectory()) throw new IllegalStateException("Cannot create dir: " + dst);
+        File[] children = src.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            File target = new File(dst, child.getName());
+            if (child.isDirectory()) copyDirIfExists(child, target);
+            else copyFile(child, target);
+        }
     }
 
     private static void replaceDir(File src, File dst) throws Exception {

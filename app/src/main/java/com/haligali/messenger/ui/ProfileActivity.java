@@ -45,7 +45,10 @@ public class ProfileActivity extends AppCompatActivity {
         createBackupLauncher = registerForActivityResult(new ActivityResultContracts.CreateDocument("application/octet-stream"), uri -> {
             char[] pwd = pendingBackupPassword;
             pendingBackupPassword = null;
-            if (uri == null || pwd == null) return;
+            if (uri == null || pwd == null) {
+                if (pwd != null) java.util.Arrays.fill(pwd, '\0');
+                return;
+            }
             runBackupCreate(uri, pwd);
         });
         openBackupLauncher = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
