@@ -1755,7 +1755,12 @@ public class XmppManager {
         AbstractXMPPConnection c = conn;
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
         // If the current socket is still alive (auth in progress), never open a second one.
-        if (c != null && c.isConnected()) return;
+        if (c != null && c.isConnected()) {
+            if (connecting) return;
+            com.haligali.messenger.util.DiagLog.w("XMPP", "ensureConnectedBlocking: dropping half-open socket");
+            disconnectForFreshConnect();
+            c = null;
+        }
         if (!beginConnect()) return;
         boolean ok = false;
         String error = null;
@@ -1822,7 +1827,15 @@ public class XmppManager {
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
         com.haligali.messenger.util.DiagLog.i("XMPP", "ensureConnected: conn=" + (c == null ? "null" : ("connected=" + c.isConnected() + " auth=" + c.isAuthenticated()))
                 + " connecting=" + connecting);
-        if (c != null && c.isConnected()) return; // auth in progress on the live socket
+        if (c != null && c.isConnected()) {
+            // Socket is up but auth did not complete. If our own login is in
+            // flight, wait for it; otherwise the socket is stuck half-open and
+            // would block reconnects forever.
+            if (connecting) return;
+            com.haligali.messenger.util.DiagLog.w("XMPP", "ensureConnected: dropping half-open socket");
+            disconnectForFreshConnect();
+            c = null;
+        }
         if (connecting) return;
         String pwd = prefs.getString("password", "");
         String u = prefs.getString("username", "");
