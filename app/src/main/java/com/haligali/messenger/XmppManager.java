@@ -2373,9 +2373,23 @@ public class XmppManager {
     public boolean sendEncryptionState(String peerBareJid, boolean on) {
         String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
         if (peer.isEmpty()) return false;
+        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        // Wait briefly for an in-progress connect/reconnect instead of dropping
+        // the state update (which left the peer stuck on the old value).
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+            for (int i = 0; i < 25; i++) {
+                try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                c = conn;
+                if (c != null && c.isConnected() && c.isAuthenticated()) break;
+                if (i % 5 == 0) try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+            }
+        }
+        if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+            com.haligali.messenger.util.DiagLog.w("CRYPTO", "encryption state not sent: not connected peer=" + peer);
+            return false;
+        }
         try {
-            AbstractXMPPConnection c = conn;
-            if (c == null || !c.isAuthenticated()) return false;
             Message msg = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peer))
                     .ofType(Message.Type.chat)
@@ -2390,6 +2404,13 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.w("CRYPTO", "encryption state failed: " + t);
             return false;
         }
+    }
+
+    /** Announce our public key to a peer (rate limited). Used to start key exchange. */
+    public void announceKeyTo(String peerBareJid) {
+        String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
+        if (peer.isEmpty()) return;
+        try { announceKey(peer, false); } catch (Throwable ignored) {}
     }
 
     /** Apply a local or remotely received clear marker; returns false if already applied. */
@@ -2678,17 +2699,24 @@ public class XmppManager {
         }
 
         // Keep the two sides in sync even when a control message was missed:
-        // an encrypted message means encryption is on, a genuinely plaintext
-        // one means it is off.
+        // an encrypted message means encryption is on. A plaintext message only
+        // means "off" when the sender could have encrypted it (we already hold
+        // their key) - otherwise it is just the first message before key
+        // exchange, and flipping the state off here killed encryption by default.
         if (!outgoing && ctx != null && !com.haligali.messenger.data.ChatStore.isChannel(peer)) {
             boolean wasCipher = body.startsWith(com.haligali.messenger.util.Crypto.ENC_PREFIX);
             if (encrypted && !com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)) {
                 com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, true);
                 emitEncryptionChanged(peer, true);
             } else if (!encrypted && !wasCipher
-                    && com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)) {
+                    && com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)
+                    && hasKeyFor(peer)) {
                 com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, false);
                 emitEncryptionChanged(peer, false);
+            } else if (!encrypted && !wasCipher
+                    && !hasKeyFor(peer)) {
+                // We have no key yet: ask for one instead of turning encryption off.
+                announceKey(peer, true);
             }
         }
 

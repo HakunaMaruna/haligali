@@ -2179,6 +2179,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         final boolean state = on;
         new Thread(() -> {
             try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+            if (state) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
         }, "enc-state").start();
         Toast.makeText(this, on ? R.string.chat_encryption_on : R.string.chat_encryption_off,
                 Toast.LENGTH_SHORT).show();
@@ -2216,6 +2217,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         final boolean state = com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
         new Thread(() -> {
             try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+            // Start key exchange proactively so the very first message can be
+            // encrypted instead of falling back to plain text.
+            if (state) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
         }, "enc-reconcile").start();
     }
 
@@ -2776,6 +2780,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
     @Override public void onEncryptionChanged(String p, boolean on) {
         if (peer == null || p == null || !peer.equalsIgnoreCase(p)) return;
+        if (on) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
         ui.post(() -> {
             updateEncryptionIcon();
             if (on) hideEncryptionBanner(); else showEncryptionBanner();

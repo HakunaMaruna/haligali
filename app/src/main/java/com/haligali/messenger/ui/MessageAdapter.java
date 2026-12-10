@@ -755,17 +755,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ContextCompat.getColor(ctx, enc ? R.color.hg_success : R.color.hg_danger)));
         h.lockIcon.setContentDescription(ctx.getString(
                 enc ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
-        boolean timeShown = h.meta.getVisibility() == View.VISIBLE;
-        if (timeShown) {
+        // Keep the icon from being squished by recycled layout params: enforce a
+        // fixed square size and a stable scale mode.
+        android.view.ViewGroup.LayoutParams lp = h.lockIcon.getLayoutParams();
+        if (lp != null) {
+            int sz = dp(h, 14);
+            lp.width = sz;
+            lp.height = sz;
+            if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+                boolean timeShown = h.meta != null && h.meta.getVisibility() == View.VISIBLE;
+                ((android.widget.LinearLayout.LayoutParams) lp).bottomMargin = timeShown ? 0 : dp(h, 8);
+            }
+            h.lockIcon.setLayoutParams(lp);
+        }
+        h.lockIcon.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        boolean timeShown = h.meta != null && h.meta.getVisibility() == View.VISIBLE;
+        if (timeShown && h.meta != null) {
             // The lock takes the left inset, so the time sits close to it.
             h.meta.setPadding(dp(h, 4), h.meta.getPaddingTop(),
                     h.meta.getPaddingRight(), h.meta.getPaddingBottom());
-        }
-        // Without a time line the lock needs its own inset from the bubble edge.
-        android.view.ViewGroup.LayoutParams lp = h.lockIcon.getLayoutParams();
-        if (lp instanceof android.widget.LinearLayout.LayoutParams) {
-            ((android.widget.LinearLayout.LayoutParams) lp).bottomMargin = timeShown ? 0 : dp(h, 8);
-            h.lockIcon.setLayoutParams(lp);
         }
     }
 
@@ -819,6 +827,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     ContextCompat.getColor(ctx, m.encrypted ? R.color.hg_success : R.color.hg_danger)));
             h.articleLock.setContentDescription(ctx.getString(m.encrypted
                     ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
+            android.view.ViewGroup.LayoutParams alp = h.articleLock.getLayoutParams();
+            if (alp != null) {
+                int sz = dp(h, 14);
+                alp.width = sz; alp.height = sz;
+                h.articleLock.setLayoutParams(alp);
+            }
+            h.articleLock.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         }
     }
 
