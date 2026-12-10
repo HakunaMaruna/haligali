@@ -228,7 +228,8 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return;
-            if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(username));
+            String resource = (username == null || username.trim().isEmpty()) ? "user" : username;
+            if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(resource));
             muc.addMessageListener(msg -> {
                 try {
                     if (msg == null || msg.getBody() == null) return;
@@ -487,12 +488,27 @@ public class XmppManager {
 
     /** Invite a friend to a channel and grant membership (needed for members-only rooms). */
     public boolean inviteToChannel(String roomJid, String inviteeBareJid) {
-        if (conn == null || roomJid == null) return false;
+        return inviteToChannel(roomJid, inviteeBareJid, null);
+    }
+
+    /** Like {@link #inviteToChannel(String, String)}, but writes the failure reason into
+     *  {@code errorOut[0]} so the UI can show it instead of a bare "failed" toast. */
+    public boolean inviteToChannel(String roomJid, String inviteeBareJid, String[] errorOut) {
+        if (conn == null || roomJid == null) {
+            if (errorOut != null && errorOut.length > 0) errorOut[0] = "no connection";
+            return false;
+        }
         String invitee = bare(inviteeBareJid);
-        if (invitee.isEmpty()) return false;
+        if (invitee.isEmpty()) {
+            if (errorOut != null && errorOut.length > 0) errorOut[0] = "empty address";
+            return false;
+        }
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc == null) return false;
+            if (muc == null) {
+                if (errorOut != null && errorOut.length > 0) errorOut[0] = "room unavailable";
+                return false;
+            }
             if (!muc.isJoined()) joinChannel(roomJid);
             org.jxmpp.jid.EntityBareJid jid =
                     org.jxmpp.jid.impl.JidCreate.entityBareFrom(invitee);
@@ -501,6 +517,7 @@ public class XmppManager {
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "invite failed " + invitee + ": " + t);
+            if (errorOut != null && errorOut.length > 0) errorOut[0] = String.valueOf(t);
             return false;
         }
     }

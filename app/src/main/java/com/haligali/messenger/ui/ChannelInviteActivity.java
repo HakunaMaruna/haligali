@@ -203,23 +203,30 @@ public class ChannelInviteActivity extends AppCompatActivity {
         final List<String> batch = new ArrayList<>(picked);
         new Thread(() -> {
             final List<String> sent = new ArrayList<>();
+            String[] firstError = new String[1];
             for (String jid : batch) {
                 try {
-                    if (xmpp.inviteToChannel(roomJid, jid)) {
+                    if (xmpp.inviteToChannel(roomJid, jid, firstError)) {
                         sent.add(jid);
                         ChannelInviteStore.addSent(this, roomJid, jid);
                     }
                 } catch (Throwable t) {
                     DiagLog.w("CHANNEL", "invite failed " + jid + ": " + t);
+                    if (firstError[0] == null) firstError[0] = String.valueOf(t);
                 }
             }
             runOnUiThread(() -> {
                 sending = false;
                 invited.addAll(sent);
                 picked.removeAll(sent);
-                Toast.makeText(this, getResources().getQuantityString(
-                        R.plurals.channel_invites_sent, sent.size(), sent.size()),
-                        Toast.LENGTH_SHORT).show();
+                if (sent.isEmpty() && firstError[0] != null) {
+                    Toast.makeText(this, getString(R.string.channel_invite_failed)
+                            + ": " + firstError[0], Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, getResources().getQuantityString(
+                            R.plurals.channel_invites_sent, sent.size(), sent.size()),
+                            Toast.LENGTH_SHORT).show();
+                }
                 if (!sent.isEmpty()) {
                     // Back to the subscribers screen: the invites are on their way.
                     finish();
