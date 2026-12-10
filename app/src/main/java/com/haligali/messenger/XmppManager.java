@@ -1283,6 +1283,27 @@ public class XmppManager {
             rm.disableAutomaticReconnection();
         } catch (Throwable ignored) {}
         try { startWatchdog(); } catch (Throwable ignored) {}
+        // Sync server roster into local FriendsStore so contacts appear in search.
+        new Thread(() -> {
+            for (int attempt = 0; attempt < 6; attempt++) {
+                try {
+                    Thread.sleep(1500);
+                    org.jivesoftware.smack.roster.Roster roster =
+                            org.jivesoftware.smack.roster.Roster.getInstanceFor(connection);
+                    java.util.Set<org.jivesoftware.smack.roster.RosterEntry> entries = roster.getEntries();
+                    if (entries == null || entries.isEmpty()) continue;
+                    for (org.jivesoftware.smack.roster.RosterEntry e : entries) {
+                        try {
+                            org.jivesoftware.smack.roster.packet.RosterPacket.ItemType t = e.getType();
+                            if (t == org.jivesoftware.smack.roster.packet.RosterPacket.ItemType.none
+                                    || t == org.jivesoftware.smack.roster.packet.RosterPacket.ItemType.remove) continue;
+                            FriendsStore.add(ctx, bare(e.getJid().toString()));
+                        } catch (Throwable ignored2) {}
+                    }
+                    return;
+                } catch (Throwable ignored) {}
+            }
+        }, "roster-sync").start();
         try {
             org.jivesoftware.smackx.ping.PingManager pm = org.jivesoftware.smackx.ping.PingManager.getInstanceFor(connection);
             pm.setPingInterval(120);
@@ -1329,7 +1350,7 @@ public class XmppManager {
             String toBare = to != null ? bare(to.toString()) : "";
             String self = ownBareJid();
             boolean outgoing = fromBare.equalsIgnoreCase(self);
-            String peer = outgoing ? toBare : fromBare;
+            String peer = normalizeJid(outgoing ? toBare : fromBare);
             if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
             Msg msgObj = new Msg(peer, outgoing, body, true);
             boolean timestampKnown = false;
@@ -1881,7 +1902,7 @@ public class XmppManager {
         }
         // Make sure the peer is a friend so messages can be delivered.
         try {
-            String bare = bare(toBareJid);
+            String bare = normalizeJid(toBareJid);
             if (ctx != null && bare != null && !bare.isEmpty()) {
                 com.haligali.messenger.util.DeletedChatsStore.forget(ctx, bare);
                 com.haligali.messenger.util.ClearedStore.forget(ctx, bare);
@@ -1909,7 +1930,7 @@ public class XmppManager {
                 }
             }
             if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
-            String peer = bare(toBareJid);
+            String peer = normalizeJid(toBareJid);
             // The lock in the chat header controls this flag: when it is off the
             // message goes out as plain text and no key exchange is started.
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings
@@ -1936,7 +1957,7 @@ public class XmppManager {
             // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
             boolean encrypted = false;
             String body;
-            PublicKey recipient = encryptOn ? contactPublicKey(peer) : null;
+            PublicKey recipient = encryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             try {
                 if (recipient != null) {
                     body = crypto.encryptFor(text, recipient);
@@ -1959,7 +1980,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.addMessage(out);
             try {
                 Message msg = c.getStanzaFactory().buildMessageStanza()
-                        .to(JidCreate.entityBareFrom(peer))
+                        .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                         .ofType(Message.Type.chat)
                         .setBody(body)
                         .build();
@@ -1993,7 +2014,7 @@ public class XmppManager {
                     // message itself. Retry once with a minimal body-only stanza.
                     com.haligali.messenger.util.DiagLog.w("SEND", "stanza failed, retry minimal: " + describe(sendErr));
                     Message retry = c.getStanzaFactory().buildMessageStanza()
-                            .to(JidCreate.entityBareFrom(peer))
+                            .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                             .ofType(Message.Type.chat)
                             .setBody(body)
                             .build();
@@ -2109,7 +2130,7 @@ public class XmppManager {
     public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
                          String caption, long durationMs, String waveform, boolean silent,
                          boolean noCompress) {
-        String peer = bare(toBareJid);
+        String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = kind;
         out.mime = com.haligali.messenger.util.MediaStore.guessMime(ctx, source, null);
@@ -2165,7 +2186,7 @@ public class XmppManager {
                     out.fileName, durationMs, waveform, caption, noCompress);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
-            PublicKey recipient = wireEncryptOn ? contactPublicKey(peer) : null;
+            PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             boolean encrypted;
             if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
@@ -2173,7 +2194,7 @@ public class XmppManager {
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peer))
+                    .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                     .ofType(Message.Type.chat)
                     .setBody(wire)
                     .build();
@@ -2195,7 +2216,7 @@ public class XmppManager {
     /** Send several images as one album message. Call off the UI thread. */
     public Msg sendAlbum(String toBareJid, java.util.List<android.net.Uri> sources,
                          String caption, boolean noCompress) {
-        String peer = bare(toBareJid);
+        String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
         out.mediaLocalPath = (sources != null && !sources.isEmpty()) ? sources.get(0).toString() : null;
@@ -2270,7 +2291,7 @@ public class XmppManager {
             String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
-            PublicKey recipient = wireEncryptOn ? contactPublicKey(peer) : null;
+            PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             boolean encrypted;
             if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
@@ -2278,7 +2299,7 @@ public class XmppManager {
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peer))
+                    .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                     .ofType(Message.Type.chat)
                     .setBody(wire)
                     .build();
@@ -2312,13 +2333,13 @@ public class XmppManager {
                     msg.original);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
-            PublicKey recipient = wireEncryptOn ? contactPublicKey(peer) : null;
+            PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
             else { wire = body; if (wireEncryptOn) announceKey(peer); }
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
             Message stanza = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peer))
+                    .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                     .ofType(Message.Type.chat)
                     .setBody(wire)
                     .build();
@@ -2440,7 +2461,7 @@ public class XmppManager {
             // The body is the only thing the server-side mod_hg_clear hook and the
             // other client look at, so the timestamp has to travel in the body.
             Message msg = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peer))
+                    .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                     .ofType(Message.Type.chat)
                     .setBody(CLEAR_PREFIX + clearTimestamp)
                     .build();
@@ -2481,7 +2502,7 @@ public class XmppManager {
         }
         try {
             Message msg = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peer))
+                    .to(JidCreate.entityBareFrom(normalizeJid(peer)))
                     .ofType(Message.Type.chat)
                     .setBody(ENC_PREFIX + (on ? "on" : "off"))
                     .build();
@@ -2608,7 +2629,7 @@ public class XmppManager {
         String toBare = to != null ? bare(to.toString()) : "";
         String self = ownBareJid();
         boolean outgoing = fromBare.equalsIgnoreCase(self);
-        String peer = outgoing ? toBare : fromBare;
+        String peer = normalizeJid(outgoing ? toBare : fromBare);
         // Carbon copies of our own stanzas (XEP-0280) must never be processed
         // or answered: they are echoes, not new messages.
         if (XmppManager.isOwnCarbonCopy(outgoing, archived)) {
@@ -2706,7 +2727,7 @@ public class XmppManager {
         boolean encrypted = false;
         String text = body;
         if (body.startsWith(Crypto.ENC_PREFIX)) {
-            PublicKey senderKey = contactPublicKey(peer);
+            PublicKey senderKey = contactPublicKey(normalizeJid(peer));
             if (senderKey != null) {
                 try {
                     text = crypto.decryptFrom(body, senderKey);
@@ -2871,7 +2892,7 @@ public class XmppManager {
     /** Send a shop order as an encrypted XMPP message. */
     public boolean sendOrder(String shopBareJid, String orderJson) {
         String peer = bare(shopBareJid);
-        PublicKey recipient = contactPublicKey(peer);
+        PublicKey recipient = contactPublicKey(normalizeJid(peer));
         String body;
         try {
             if (recipient != null) body = crypto.encryptFor(orderJson, recipient);

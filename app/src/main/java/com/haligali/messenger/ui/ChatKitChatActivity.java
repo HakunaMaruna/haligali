@@ -193,6 +193,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         } catch (Throwable ignored) {}
 
         peer = getIntent().getStringExtra(EXTRA_PEER);
+        if (peer != null) peer = com.haligali.messenger.XmppManager.get(this).normalizeJid(peer);
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
