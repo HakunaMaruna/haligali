@@ -308,71 +308,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         anchor.post(() -> popup.showAtLocation(anchor, android.view.Gravity.CENTER, 0, 0));
     }
 
-    /** Star action in the header: list every message marked "В избранное". */
-    private void showFavorites() {
-        java.util.List<String> ids = com.haligali.messenger.util.ChatFolders.favoriteIds(this);
-        final java.util.ArrayList<com.haligali.messenger.model.Msg> msgs = new java.util.ArrayList<>();
-        final java.util.ArrayList<String> peers = new java.util.ArrayList<>();
-        if (!ids.isEmpty()) {
-            for (Conversation c : ChatStore.conversations()) {
-                for (String id : ids) {
-                    com.haligali.messenger.model.Msg m = ChatStore.getMessage(c.peer, id);
-                    if (m != null) { msgs.add(m); peers.add(c.peer); }
-                }
-            }
-        }
-        // newest first
-        java.util.ArrayList<Integer> order = new java.util.ArrayList<>();
-        for (int i = 0; i < msgs.size(); i++) order.add(i);
-        java.util.Collections.sort(order, (a, b) -> Long.compare(msgs.get(b).timestamp, msgs.get(a).timestamp));
-
-        if (msgs.isEmpty()) {
-            Toast.makeText(this, R.string.favorites_empty, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(48)),
-                ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.favorites_title);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        for (int i : order) {
-            final com.haligali.messenger.model.Msg m = msgs.get(i);
-            final String p = peers.get(i);
-            TextView row = new TextView(this);
-            row.setText(msgPreview(m));
-            row.setTextSize(15f);
-            row.setTextColor(getResources().getColor(R.color.text_primary));
-            row.setPadding(dp(12), dp(10), dp(12), dp(10));
-            row.setMaxLines(2);
-            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.setBackgroundResource(R.drawable.tab_ripple);
-            row.setOnClickListener(v -> {
-                popup.dismiss();
-                Conversation c = null;
-                for (Conversation cc : ChatStore.conversations()) if (cc.peer != null && cc.peer.equals(p)) { c = cc; break; }
-                Intent i2 = new Intent(this, chatActivityClass());
-                i2.putExtra(ChatActivity.EXTRA_PEER, p);
-                i2.putExtra(ChatActivity.EXTRA_TITLE, c != null ? c.title : p);
-                startActivity(i2);
-            });
-            items.addView(row);
-        }
-        popup.showAtLocation(findViewById(R.id.list), android.view.Gravity.CENTER, 0, 0);
-    }
-
-    private String msgPreview(com.haligali.messenger.model.Msg m) {
-        if (m == null) return "";
-        String text = m.text == null ? "" : RichText.toPlain(m.text).replace('\n', ' ').trim();
-        if (!text.isEmpty()) return text;
-        if (m.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(m);
-        return getString(R.string.favorite_message);
-    }
-
     private void openFavoritesChat() {
         String peer = com.haligali.messenger.data.ChatStore.favoritesPeer();
         com.haligali.messenger.data.ChatStore.ensureThread(peer, getString(R.string.favorites_title),
@@ -679,6 +614,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.getDefault());
         boolean foldersOn = com.haligali.messenger.util.ChatFolders.isEnabled(this);
         for (Conversation c : convs) {
+            // "Избранное" is not a list item: it opens from the star button only.
+            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
+                    || ChatStore.isFavoritesPeer(c.peer)) continue;
             boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
             if (FOLDER_ARCHIVED.equals(selectedFolder)) {
                 if (!archived) continue;
