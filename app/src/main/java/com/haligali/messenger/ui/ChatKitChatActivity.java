@@ -2768,10 +2768,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
     @Override public void onEncryptionChanged(String p, boolean on) {
         if (peer == null || p == null || !peer.equalsIgnoreCase(p)) return;
-        if (on) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+        // Encryption is always on; ignore any "turned off" notification.
+        if (!on) return;
+        try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
         ui.post(() -> {
             updateEncryptionIcon();
-            if (on) hideEncryptionBanner(); else showEncryptionBanner();
+            hideEncryptionBanner();
         });
     }
     @Override public void onError(String message) {

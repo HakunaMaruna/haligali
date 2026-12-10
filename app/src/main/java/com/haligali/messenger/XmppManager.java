@@ -1838,7 +1838,7 @@ public class XmppManager {
                     .chatEncryption(ctx, peer);
             // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
             try {
-                if (encryptOn
+                if (false && encryptOn
                         && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String stanzaId = java.util.UUID.randomUUID().toString();
                     Msg outOmemo = new Msg(peer, true, text, true);
@@ -2720,11 +2720,6 @@ public class XmppManager {
             if (encrypted && !com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)) {
                 com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, true);
                 emitEncryptionChanged(peer, true);
-            } else if (!encrypted && !wasCipher
-                    && com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)
-                    && hasKeyFor(peer)) {
-                com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, false);
-                emitEncryptionChanged(peer, false);
             } else if (!encrypted && !wasCipher
                     && !hasKeyFor(peer)) {
                 // We have no key yet: ask for one instead of turning encryption off.
