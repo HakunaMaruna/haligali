@@ -46,6 +46,26 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private static final String DRAFT_SEP = "\u001F";
     private static final String EDITOR_URL = "file:///android_asset/article_editor/index.html";
 
+    /** Ready-made article: headings, photo, links, quote, lists and a form. */
+    private static final String SAMPLE_TITLE = "Hydra: тестовая статья";
+    private static final String SAMPLE_BODY =
+            "<h1>Заголовок первого уровня</h1>"
+            + "<p>Это <strong>тестовая статья</strong>. В ней есть <em>курсив</em>, "
+            + "<u>подчёркивание</u> и <s>зачёркивание</s>. Откройте её в канале и проверьте вид.</p>"
+            + "<img src='https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1200'>"
+            + "<p><em>Фото: Unsplash.</em></p>"
+            + "<h2>Ссылки</h2>"
+            + "<p>Код приложения: <a href='https://github.com/HakunaMaruna/haligali'>github.com/HakunaMaruna/haligali</a>. "
+            + "Редактор сделан по образцу <a href='https://quilljs.com'>quilljs.com</a>.</p>"
+            + "<h2>Цитата</h2>"
+            + "<blockquote>Хороший канал — это не громкие заголовки, а понятный текст.</blockquote>"
+            + "<h2>Списки</h2>"
+            + "<ul><li>Заголовки H1 и H2</li><li>Фотография и ссылки</li><li>Цитата и списки</li></ul>"
+            + "<ol><li>Откройте статью</li><li>Нажмите кнопки внизу</li><li>Отправьте статью в канал</li></ol>"
+            + "<h2>Форма заявки</h2>"
+            + "<p>☐ Имя<br>☐ Почта<br>☐ Комментарий</p>"
+            + "<p><strong>Проверьте:</strong> статья должна читаться с телефона без прокрутки вбок.</p>";
+
     private String peer;
     private EditText titleInput;
     private WebView bodyView;
@@ -76,6 +96,8 @@ public class ArticleEditorActivity extends AppCompatActivity {
         View close = findViewById(R.id.articleClose);
         if (close != null) close.setOnClickListener(v -> finish());
         if (sendButton != null) sendButton.setOnClickListener(v -> send());
+        View sample = findViewById(R.id.articleSample);
+        if (sample != null) sample.setOnClickListener(v -> applySample());
 
         titleInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -151,6 +173,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
             JSONObject json = new JSONObject();
             json.put("bg", hex(ContextCompat.getColor(this, R.color.screen_bg)));
             json.put("surface", hex(surface));
+            json.put("field", hex(ContextCompat.getColor(this, R.color.hg_surface_2)));
             json.put("fg", hex(ContextCompat.getColor(this, R.color.text_primary)));
             json.put("muted", hex(ContextCompat.getColor(this, R.color.text_secondary)));
             json.put("accent", hex(accent));
@@ -168,6 +191,12 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private static String rgba(int color, float alpha) {
         return String.format(Locale.US, "rgba(%d,%d,%d,%.2f)",
                 Color.red(color), Color.green(color), Color.blue(color), alpha);
+    }
+
+    /** Fill the editor with the ready-made test article. */
+    private void applySample() {
+        titleInput.setText(SAMPLE_TITLE);
+        setBodyHtml(SAMPLE_BODY);
     }
 
     private void setBodyHtml(String html) {

@@ -611,6 +611,9 @@
     <string name="article_send_failed">Не удалось отправить статью</string>
     <string name="article_draft_saved">Статья сохранена в черновики</string>
     <string name="article_counter">%1$d слов · %2$d символов</string>
+    <string name="article_sample">Пример</string>
+    <string name="msg_encrypted_on">Сообщение зашифровано</string>
+    <string name="msg_encrypted_off">Сообщение не зашифровано</string>
 
     <!-- Wall feed -->
     <string name="wall_settings_title">Настройки стены</string>

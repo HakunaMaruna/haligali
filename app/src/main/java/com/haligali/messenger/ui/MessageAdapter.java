@@ -734,17 +734,53 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
+        applyLock(h, m);
     }
 
-    /** Long channel article: source, title, formatted body, read-more and time. */
+    /**
+     * Small lock under the message: green when the text came encrypted, red when
+     * it travelled as plain text. Hidden where the row has no time line.
+     */
+    private void applyLock(H h, Msg m) {
+        if (h.lockIcon == null) return;
+        boolean show = h.meta.getVisibility() == View.VISIBLE && !m.deletedForAll;
+        h.lockIcon.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        Context ctx = h.itemView.getContext();
+        boolean enc = m.encrypted;
+        h.lockIcon.setImageResource(enc ? R.drawable.ic_lock : R.drawable.ic_lock_off);
+        h.lockIcon.setImageTintList(android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(ctx, enc ? R.color.hg_success : R.color.hg_danger)));
+        h.lockIcon.setContentDescription(ctx.getString(
+                enc ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
+        // The lock takes the left inset, so the time sits close to it.
+        h.meta.setPadding(dp(h, 4), h.meta.getPaddingTop(),
+                h.meta.getPaddingRight(), h.meta.getPaddingBottom());
+    }
+
+    /** First image address of an article body, or null. */
+    private static String firstImageSrc(String html) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("<img[^>]*\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']",
+                        java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(html == null ? "" : html);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** Long channel article: source, title, photo, formatted body, read-more and time. */
     private void bindArticle(H h, Msg m) {
         Context ctx = h.itemView.getContext();
         h.bubble.setVisibility(View.GONE);
+        if (h.lockIcon != null) h.lockIcon.setVisibility(View.GONE);
         h.articleCard.setVisibility(View.VISIBLE);
         String name = com.haligali.messenger.XmppManager.displayName(m.peer);
         h.articleSource.setText(name == null ? "" : name);
         h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
-        CharSequence bodyText = RichText.fromHtml(com.haligali.messenger.util.Article.body(m.text));
+        String articleHtml = com.haligali.messenger.util.Article.body(m.text);
+        final String photo = firstImageSrc(articleHtml);
+        if (photo != null) articleHtml = articleHtml.replaceAll("(?i)<img[^>]*>", "");
+        bindArticlePhoto(h, photo);
+        CharSequence bodyText = RichText.fromHtml(articleHtml);
         h.articleBody.setText(bodyText);
         h.articleBody.setMovementMethod(LinkMovementMethod.getInstance());
         h.articleBody.setTextColor(ContextCompat.getColor(ctx, R.color.hg_text));
@@ -765,6 +801,26 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.articleCard.setOnClickListener(v -> openListener.onOpen(m));
         }
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
+    }
+
+    /** Cover photo of an article: the first {@code <img>} in the body. */
+    private void bindArticlePhoto(H h, String photo) {
+        if (h.articleImage == null) return;
+        if (photo == null || photo.isEmpty()) {
+            h.articleImage.setTag(null);
+            h.articleImage.setImageDrawable(null);
+            h.articleImage.setVisibility(View.GONE);
+            return;
+        }
+        h.articleImage.setTag(photo);
+        h.articleImage.setImageDrawable(null);
+        h.articleImage.setVisibility(View.VISIBLE);
+        com.haligali.messenger.util.LinkPreviewFetcher.loadImage(photo, 1200, bmp -> {
+            if (bmp == null) return;
+            h.itemView.post(() -> {
+                if (photo.equals(h.articleImage.getTag())) h.articleImage.setImageBitmap(bmp);
+            });
+        });
     }
 
     private void bindAlbum(H h, Msg m) {
@@ -1891,6 +1947,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout replyBlock;
         final View replyLine;
         final ImageView selectCheck;
+        final ImageView lockIcon;
+        final ImageView articleImage;
         android.animation.ValueAnimator pulseAnim;
         H(View v) {
             super(v);
@@ -1928,6 +1986,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkDomain = v.findViewById(R.id.linkDomain);
             linkImage = v.findViewById(R.id.linkImage);
             selectCheck = v.findViewById(R.id.selectCheck);
+            lockIcon = v.findViewById(R.id.lockIcon);
+            articleImage = v.findViewById(R.id.articleImage);
             articleCard = v.findViewById(R.id.articleCard);
             articleSource = v.findViewById(R.id.articleSource);
             articleTitle = v.findViewById(R.id.articleTitle);
