@@ -57,6 +57,55 @@
         android:background="@color/screen_bg"/>
 
 
+    <!-- Formatting island: same pill contours/width as the main pill,
+         appears above it when the "А" button is tapped. -->
+    <LinearLayout android:id="@+id/articleFormatPopup"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_editor_pill"
+        android:elevation="6dp"
+        android:paddingStart="10dp" android:paddingEnd="10dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center">
+<TextView android:id="@+id/tbH1" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h1" android:text="H1"/><TextView android:id="@+id/tbH2" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h2" android:text="H2"/><TextView android:id="@+id/tbBold" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="Жирный" android:text="B"/><TextView android:id="@+id/tbItalic" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="italic" android:contentDescription="Курсив" android:text="I"/><TextView android:id="@+id/tbUnderline" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Подчёркнутый" android:text="U"/><TextView android:id="@+id/tbStrike" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Зачёркнутый" android:text="S"/><TextView android:id="@+id/tbBullet" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_bullet" android:text="•"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal" android:gravity="center">
+<TextView android:id="@+id/tbOrdered" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_numbered" android:text="1."/><TextView android:id="@+id/tbQuote" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Цитата" android:text="“”"/><TextView android:id="@+id/tbLink" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Ссылка" android:text="🔗"/><TextView android:id="@+id/tbUndo" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_undo" android:text="↶"/><TextView android:id="@+id/tbRedo" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_redo" android:text="↷"/><TextView android:id="@+id/tbClean" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Снять форматирование" android:text="Tx"/>
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Floating pill: photo/file + formats + counter + send in one row,
          same width (12dp margins) and height as the title field. -->
     <LinearLayout android:id="@+id/articleBottomPanel"
@@ -108,56 +157,17 @@
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
+            <TextView android:id="@+id/tbFormat"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:layout_marginStart="4dp" android:gravity="center"
+                android:text="А" android:textSize="20sp" android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:focusable="false" android:contentDescription="Форматирование статьи"/>
 
-            <HorizontalScrollView android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fillViewport="false" android:scrollbars="none">
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:gravity="center_vertical">
-            <TextView android:id="@+id/tbH1" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h1" android:text="H1"/>
-            <TextView android:id="@+id/tbH2" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h2" android:text="H2"/>
-            <TextView android:id="@+id/tbBold" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="Жирный" android:text="B"/>
-            <TextView android:id="@+id/tbItalic" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="italic" android:contentDescription="Курсив" android:text="I"/>
-            <TextView android:id="@+id/tbUnderline" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Подчёркнутый" android:text="U"/>
-            <TextView android:id="@+id/tbStrike" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Зачёркнутый" android:text="S"/>
-            <TextView android:id="@+id/tbBullet" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_bullet" android:text="•"/>
-            <TextView android:id="@+id/tbOrdered" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_numbered" android:text="1."/>
-            <TextView android:id="@+id/tbQuote" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Цитата" android:text="“”"/>
-            <TextView android:id="@+id/tbLink" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Ссылка" android:text="🔗"/>
-            <TextView android:id="@+id/tbUndo" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_undo" android:text="↶"/>
-            <TextView android:id="@+id/tbRedo" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_redo" android:text="↷"/>
-            <TextView android:id="@+id/tbClean" android:layout_width="40dp" android:layout_height="40dp" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Снять форматирование" android:text="Tx"/>
-                </LinearLayout>
-            </HorizontalScrollView>
         </LinearLayout>
 
-        <TextView android:id="@+id/articleCounter"
+        <TextView android:id="@+id/articleCounter" android:visibility="gone"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="6dp" android:maxLines="1" android:ellipsize="end" android:maxWidth="96dp"
                 android:textColor="@color/text_secondary" android:textSize="12sp"

@@ -82,6 +82,8 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private ImageButton sendButton;
     private View toolbarView;
     private View panelView;
+    private View formatPopup;
+    private TextView formatToggle;
     private ImageButton collapseButton;
     private final Map<String, TextView> formatButtons = new HashMap<>();
     private ActivityResultLauncher<String> photoPicker;
@@ -356,6 +358,14 @@ public class ArticleEditorActivity extends AppCompatActivity {
         if (file != null) file.setOnClickListener(v -> {
             if (!uploading && filePicker != null) filePicker.launch(new String[]{"*/*"});
         });
+        formatPopup = findViewById(R.id.articleFormatPopup);
+        formatToggle = findViewById(R.id.tbFormat);
+        if (formatToggle != null && formatPopup != null) formatToggle.setOnClickListener(v -> {
+            boolean show = formatPopup.getVisibility() != View.VISIBLE;
+            formatPopup.setVisibility(show ? View.VISIBLE : View.GONE);
+            formatToggle.setTextColor(ContextCompat.getColor(this,
+                    show ? R.color.hg_primary_text : R.color.text_primary));
+        });
     }
 
     private void bindFormat(String cmd, int viewId, String valLiteral) {
@@ -381,7 +391,12 @@ public class ArticleEditorActivity extends AppCompatActivity {
         boolean hideTitle = zenMode || (imeVisible && bodyFocused);
         titleInput.setVisibility(hideTitle ? View.GONE : View.VISIBLE);
         if (toolbarView != null) toolbarView.setVisibility(zenMode ? View.GONE : View.VISIBLE);
-        if (counter != null) counter.setVisibility(zenMode ? View.GONE : View.VISIBLE);
+        if (zenMode && formatPopup != null) {
+            formatPopup.setVisibility(View.GONE);
+            if (formatToggle != null) formatToggle.setTextColor(
+                    ContextCompat.getColor(this, R.color.text_primary));
+        }
+        if (counter != null) counter.setVisibility(uploading && !zenMode ? View.VISIBLE : View.GONE);
         if (collapseButton != null) {
             collapseButton.setRotation(zenMode ? 180f : 0f);
             collapseButton.setContentDescription(
@@ -438,7 +453,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private void insertPhoto(Uri uri) {
         if (uploading) return;
         uploading = true;
-        if (counter != null) counter.setText(getString(R.string.article_uploading, 0));
+        if (counter != null) { counter.setText(getString(R.string.article_uploading, 0)); counter.setVisibility(View.VISIBLE); }
         new Thread(() -> {
             try {
                 Uri src = MediaStore.compressImage(this, uri, 1600, 82);
@@ -460,7 +475,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
         if (uploading) return;
         uploading = true;
         final String name = MediaStore.guessName(this, uri, MediaStore.KIND_FILE);
-        if (counter != null) counter.setText(getString(R.string.article_uploading, 0));
+        if (counter != null) { counter.setText(getString(R.string.article_uploading, 0)); counter.setVisibility(View.VISIBLE); }
         new Thread(() -> {
             try {
                 String url = MediaStore.uploadPlain(this, uri, pct -> runOnUiThread(() -> {
@@ -480,6 +495,8 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     private void updateCounter() {
         if (counter == null) return;
+        counter.setVisibility(uploading ? View.VISIBLE : View.GONE);
+        if (uploading) return;
         if (bodyChars <= 0) {
             counter.setText("");
             return;
