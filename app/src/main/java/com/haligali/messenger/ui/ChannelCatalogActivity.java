@@ -206,7 +206,11 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             if (d.isEmpty()) {
                 desc.setText(getString(R.string.channel_description_hint));
             } else {
-                desc.setText(android.text.Html.fromHtml(d, android.text.Html.FROM_HTML_MODE_LEGACY));
+                String html = d;
+                if (html.contains("&lt;")) {
+                    html = html.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+                }
+                desc.setText(android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY));
             }
             desc.setVisibility(View.VISIBLE);
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;

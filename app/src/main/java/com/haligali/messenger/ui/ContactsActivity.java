@@ -12,6 +12,8 @@ import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.content.pm.PackageManager;
+import android.provider.ContactsContract;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -32,6 +34,7 @@ public class ContactsActivity extends AppCompatActivity {
     private ListView list;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<String> shown = new ArrayList<>();
+    private final List<String> deviceContacts = new ArrayList<>();
     private ContactAdapter adapter;
 
     @Override
@@ -67,7 +70,41 @@ public class ContactsActivity extends AppCompatActivity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
 
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CONTACTS)
+                == PackageManager.PERMISSION_GRANTED) {
+            loadDeviceContacts();
+        } else {
+            requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, 9001);
+        }
         load("");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 9001 && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            loadDeviceContacts();
+            load(search.getText() == null ? "" : search.getText().toString());
+        }
+    }
+
+    private void loadDeviceContacts() {
+        deviceContacts.clear();
+        try {
+            android.database.Cursor c = getContentResolver().query(
+                    ContactsContract.Contacts.CONTENT_URI,
+                    new String[]{ContactsContract.Contacts.DISPLAY_NAME_PRIMARY},
+                    null, null,
+                    ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " ASC");
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String name = c.getString(0);
+                    if (name != null && !name.trim().isEmpty() && !deviceContacts.contains(name.trim()))
+                        deviceContacts.add(name.trim());
+                }
+                c.close();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void load(String q) {
@@ -80,6 +117,7 @@ public class ContactsActivity extends AppCompatActivity {
             try {
                 if (query.isEmpty()) {
                     res.addAll(FriendsStore.list(this));
+                    res.addAll(deviceContacts);
                 } else {
                     res.addAll(XmppManager.get(this).searchUsers(query));
                     // Also keep matching friends.
@@ -88,6 +126,12 @@ public class ContactsActivity extends AppCompatActivity {
                         if (name.toLowerCase(Locale.getDefault()).contains(query.toLowerCase(Locale.getDefault()))
                                 || f.toLowerCase(Locale.getDefault()).contains(query.toLowerCase(Locale.getDefault()))) {
                             if (!res.contains(f)) res.add(f);
+                        }
+                    }
+                    // Device contacts matching by name.
+                    for (String name : deviceContacts) {
+                        if (name.toLowerCase(Locale.getDefault()).contains(query.toLowerCase(Locale.getDefault()))) {
+                            if (!res.contains(name)) res.add(name);
                         }
                     }
                 }
@@ -147,6 +191,15 @@ public class ContactsActivity extends AppCompatActivity {
             avatar.setText(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault()));
             name.setText(title);
             jidView.setText(jid);
+
+            boolean isJid = jid != null && jid.contains("@");
+            if (!isJid) {
+                // Device address book entry: search registered users by this name.
+                action.setText(R.string.contacts_find);
+                action.setEnabled(true);
+                action.setOnClickListener(vv -> search.setText(jid));
+                return v;
+            }
 
             boolean friend = FriendsStore.isFriend(ContactsActivity.this, jid);
             boolean outgoing = FriendsStore.hasOutgoing(ContactsActivity.this, jid);

@@ -232,4 +232,5 @@
     <string name="contacts_accept">Accept</string>
     <string name="contacts_add">Add</string>
     <string name="contacts_requested">Request sent</string>
+    <string name="contacts_find">Find</string>
 </resources>

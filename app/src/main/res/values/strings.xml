@@ -647,4 +647,5 @@
     <string name="contacts_accept">Принять</string>
     <string name="contacts_add">Добавить</string>
     <string name="contacts_requested">Заявка отправлена</string>
+    <string name="contacts_find">Найти</string>
 </resources>
