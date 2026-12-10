@@ -358,10 +358,22 @@ public class XmppManager {
                         nm = local;
                     }
                     ch.name = nm.trim();
+                    // Prefer the title stored on this device: the conference service may
+                    // report a different/default name and "rename" channels on its own.
+                    try {
+                        for (com.haligali.messenger.model.Conversation cc : ChatStore.conversations()) {
+                            if (cc != null && cc.peer != null && cc.peer.equalsIgnoreCase(ch.jid)
+                                    && cc.title != null && !cc.title.trim().isEmpty()) {
+                                ch.name = cc.title.trim();
+                                break;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
                     try {
                         org.jivesoftware.smackx.muc.RoomInfo info = mgr.getRoomInfo(r.getJid());
                         if (info != null) {
-                            if (info.getName() != null && !info.getName().trim().isEmpty())
+                            if ((ch.name == null || ch.name.trim().isEmpty())
+                                    && info.getName() != null && !info.getName().trim().isEmpty())
                                 ch.name = info.getName().trim();
                             if (info.getDescription() != null && !info.getDescription().trim().isEmpty())
                                 ch.description = info.getDescription().trim();

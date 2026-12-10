@@ -206,7 +206,7 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             if (d.isEmpty()) {
                 desc.setText(getString(R.string.channel_description_hint));
             } else {
-                desc.setText(com.haligali.messenger.ui.RichText.fromHtml(d));
+                desc.setText(android.text.Html.fromHtml(d, android.text.Html.FROM_HTML_MODE_LEGACY));
             }
             desc.setVisibility(View.VISIBLE);
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;

@@ -61,7 +61,27 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         adapter = new MessageAdapter();
         adapter.setWallMode(true);
         adapter.setOpenListener(this::openPost);
+        adapter.setActionListener(new MessageAdapter.ActionListener() {
+            @Override public void onRetry(com.haligali.messenger.model.Msg msg) {}
+            @Override public void onMessageAction(com.haligali.messenger.model.Msg msg) { showMessageActions(msg); }
+            @Override public void onReplyJump(String replyToId) {}
+            @Override public void onLike(com.haligali.messenger.model.Msg msg, android.view.View anchor) { onQuickLike(msg, anchor); }
+        });
         list.setAdapter(adapter);
+
+        android.view.View scrollDown = findViewById(R.id.wallScrollDown);
+        if (scrollDown != null) {
+            scrollDown.setOnClickListener(v -> {
+                if (adapter != null && adapter.getItemCount() > 0)
+                    list.smoothScrollToPosition(adapter.getItemCount() - 1);
+            });
+        }
+        list.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(androidx.recyclerview.widget.RecyclerView rv, int dx, int dy) {
+                if (scrollDown == null) return;
+                scrollDown.setVisibility(rv.canScrollVertically(1) ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+        });
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         View gear = findViewById(R.id.wallSettings);
@@ -137,6 +157,74 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         boolean noPosts = posts.isEmpty();
         empty.setVisibility(noPosts ? View.VISIBLE : View.GONE);
         list.setVisibility(noPosts ? View.GONE : View.VISIBLE);
+    }
+
+    private void onQuickLike(com.haligali.messenger.model.Msg msg, android.view.View anchor) {
+        if (msg == null || msg.id == null) return;
+        boolean liked;
+        try { liked = com.haligali.messenger.data.ChatStore.toggleLike(msg.peer, msg.id); }
+        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; }
+        if (adapter != null) adapter.refreshLike(msg);
+        if (liked) {
+            try { new HeartBurstView(this, 0, 0); } catch (Throwable ignored) {}
+            try {
+                android.view.View root = findViewById(android.R.id.content);
+                if (root instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup vg = (android.view.ViewGroup) root;
+                    int[] rootLoc = new int[2];
+                    vg.getLocationInWindow(rootLoc);
+                    float cx = vg.getWidth() / 2f;
+                    float cy = vg.getHeight() * 0.55f;
+                    if (anchor != null && anchor.getWidth() > 0) {
+                        int[] aLoc = new int[2];
+                        anchor.getLocationInWindow(aLoc);
+                        cx = aLoc[0] - rootLoc[0] + anchor.getWidth() / 2f;
+                        cy = aLoc[1] - rootLoc[1] + anchor.getHeight() / 2f;
+                    }
+                    HeartBurstView burst = new HeartBurstView(this, cx, cy);
+                    vg.addView(burst, new android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                }
+            } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
+        }
+    }
+
+    private void showMessageActions(com.haligali.messenger.model.Msg msg) {
+        if (msg == null) return;
+        android.view.View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+
+        android.widget.TextView favText = menu.findViewById(R.id.textFavorite);
+        boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+        if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
+
+        android.view.View copy = menu.findViewById(R.id.actionCopy);
+        if (copy != null) copy.setOnClickListener(v -> {
+            popup.dismiss();
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
+            android.widget.Toast.makeText(this, R.string.copied, android.widget.Toast.LENGTH_SHORT).show();
+        });
+        android.view.View favBtn = menu.findViewById(R.id.actionFavorite);
+        if (favBtn != null) favBtn.setOnClickListener(v -> {
+            popup.dismiss();
+            com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
+            android.widget.Toast.makeText(this, R.string.msg_fav_added, android.widget.Toast.LENGTH_SHORT).show();
+        });
+        android.view.View open = menu.findViewById(R.id.actionReply);
+        if (open != null) {
+            ((android.widget.TextView) open).setText(R.string.profile_open_chat);
+            open.setOnClickListener(v -> { popup.dismiss(); openPost(msg); });
+        }
     }
 
     /** Open the channel itself and jump to this post. */
@@ -222,7 +310,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             WindowManager.LayoutParams attrs = win.getAttributes();
             attrs.dimAmount = 0.55f;
-            attrs.width = WindowManager.LayoutParams.MATCH_PARENT;
+            attrs.width = Math.min(dp(360), getResources().getDisplayMetrics().widthPixels - dp(48));
             win.setAttributes(attrs);
         }
         dlg.setOnDismissListener(d -> refresh());
