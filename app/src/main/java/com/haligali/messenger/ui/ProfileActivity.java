@@ -1,25 +1,57 @@
 package com.haligali.messenger.ui;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.BackupManager;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 public class ProfileActivity extends AppCompatActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
 
+    private ActivityResultLauncher<String> createBackupLauncher;
+    private ActivityResultLauncher<String[]> openBackupLauncher;
+    private char[] pendingBackupPassword;
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
         findViewById(R.id.back).setOnClickListener(v -> finish());
+
+        createBackupLauncher = registerForActivityResult(new ActivityResultContracts.CreateDocument("application/octet-stream"), uri -> {
+            char[] pwd = pendingBackupPassword;
+            pendingBackupPassword = null;
+            if (uri == null || pwd == null) return;
+            runBackupCreate(uri, pwd);
+        });
+        openBackupLauncher = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+            if (uri == null) return;
+            promptPasswordForRestore(uri);
+        });
 
         String jid = getIntent().getStringExtra(EXTRA_JID);
         String title = getIntent().getStringExtra(EXTRA_TITLE);
@@ -105,6 +137,7 @@ public class ProfileActivity extends AppCompatActivity {
         if (self) {
             // A chat with yourself makes no sense; the profile tab is a read-only card for now.
             openChat.setVisibility(View.GONE);
+            wireBackupUi();
         } else {
             openChat.setOnClickListener(v -> {
                 android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
@@ -114,6 +147,153 @@ public class ProfileActivity extends AppCompatActivity {
                 finish();
             });
         }
+    }
+
+    private void wireBackupUi() {
+        View card = findViewById(R.id.backupCard);
+        if (card == null) return;
+        card.setVisibility(View.VISIBLE);
+        View help = findViewById(R.id.backupHelp);
+        if (help != null) help.setOnClickListener(v -> showBackupHelp());
+        View create = findViewById(R.id.backupCreate);
+        if (create != null) create.setOnClickListener(v -> promptPasswordForCreate());
+        View restore = findViewById(R.id.backupRestore);
+        if (restore != null) restore.setOnClickListener(v -> openBackupLauncher.launch(new String[]{"application/octet-stream", "*/*"}));
+    }
+
+    private void showBackupHelp() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.backup_help_title)
+                .setMessage(R.string.backup_help_text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void promptPasswordForCreate() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(16);
+        box.setPadding(pad, dp(8), pad, 0);
+        final EditText p1 = new EditText(this);
+        p1.setHint(R.string.backup_password_hint);
+        p1.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        final EditText p2 = new EditText(this);
+        p2.setHint(R.string.backup_password_confirm);
+        p2.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(p1);
+        box.addView(p2);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.backup_password_title)
+                .setView(box)
+                .setNegativeButton(R.string.backup_cancel, null)
+                .setPositiveButton(R.string.backup_create, (d, w) -> {
+                    String a = p1.getText() == null ? "" : p1.getText().toString();
+                    String b = p2.getText() == null ? "" : p2.getText().toString();
+                    if (a.length() < 8) {
+                        Toast.makeText(this, R.string.backup_password_short, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (!a.equals(b)) {
+                        Toast.makeText(this, R.string.backup_password_mismatch, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    pendingBackupPassword = a.toCharArray();
+                    String name = "haligali-backup-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".hgbak";
+                    createBackupLauncher.launch(name);
+                })
+                .show();
+    }
+
+    private void promptPasswordForRestore(Uri uri) {
+        final EditText input = new EditText(this);
+        input.setHint(R.string.backup_password_hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        int pad = dp(16);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(pad, dp(8), pad, 0);
+        box.addView(input, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.backup_restore)
+                .setView(box)
+                .setNegativeButton(R.string.backup_cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String p = input.getText() == null ? "" : input.getText().toString();
+                    if (p.length() < 8) {
+                        Toast.makeText(this, R.string.backup_password_short, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    confirmRestore(uri, p.toCharArray());
+                })
+                .show();
+    }
+
+    private void confirmRestore(Uri uri, char[] password) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.backup_restore_confirm_title)
+                .setMessage(R.string.backup_restore_confirm)
+                .setNegativeButton(R.string.backup_cancel, (d, w) -> java.util.Arrays.fill(password, '\0'))
+                .setPositiveButton(R.string.backup_restore, (d, w) -> runBackupRestore(uri, password))
+                .show();
+    }
+
+    private void runBackupCreate(Uri uri, char[] password) {
+        Toast.makeText(this, R.string.backup_creating, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                byte[] data = BackupManager.createBackup(getApplicationContext(), password);
+                try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) throw new IllegalStateException("Cannot open output");
+                    os.write(data);
+                    os.flush();
+                }
+                java.util.Arrays.fill(password, '\0');
+                runOnUiThread(() -> Toast.makeText(this, R.string.backup_created, Toast.LENGTH_LONG).show());
+            } catch (Throwable t) {
+                java.util.Arrays.fill(password, '\0');
+                runOnUiThread(() -> showError(t));
+            }
+        }, "backup-create").start();
+    }
+
+    private void runBackupRestore(Uri uri, char[] password) {
+        Toast.makeText(this, R.string.backup_restoring, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                byte[] data;
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IllegalStateException("Cannot open input");
+                    data = readAll(in);
+                }
+                BackupManager.restoreBackup(getApplicationContext(), data, password);
+                java.util.Arrays.fill(password, '\0');
+                runOnUiThread(() -> {
+                    Toast.makeText(this, R.string.backup_restored, Toast.LENGTH_LONG).show();
+                    BackupManager.restartApp(this);
+                });
+            } catch (Throwable t) {
+                java.util.Arrays.fill(password, '\0');
+                runOnUiThread(() -> showError(t));
+            }
+        }, "backup-restore").start();
+    }
+
+    private void showError(Throwable t) {
+        String msg = t instanceof com.haligali.messenger.util.BackupFormat.InvalidBackupException
+                ? getString(R.string.backup_password_wrong)
+                : getString(R.string.backup_error);
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    private static byte[] readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+        return bos.toByteArray();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private static String bare(String jid) {
