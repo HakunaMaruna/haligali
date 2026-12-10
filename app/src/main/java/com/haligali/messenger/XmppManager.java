@@ -1815,9 +1815,12 @@ public class XmppManager {
         // Make sure the peer is a friend so messages can be delivered.
         try {
             String bare = bare(toBareJid);
-            if (ctx != null && bare != null && !bare.isEmpty()
-                    && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
-                requestFriend(bare);
+            if (ctx != null && bare != null && !bare.isEmpty()) {
+                com.haligali.messenger.util.DeletedChatsStore.forget(ctx, bare);
+                com.haligali.messenger.util.ClearedStore.forget(ctx, bare);
+                if (!com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
+                    requestFriend(bare);
+                }
             }
         } catch (Throwable ignored) {}
         try {
