@@ -2,6 +2,8 @@ package com.haligali.messenger.ui;
 
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -17,18 +19,25 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.graphics.ColorUtils;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.Article;
 import com.haligali.messenger.util.DraftStore;
+import com.haligali.messenger.util.MediaStore;
 
 import org.json.JSONObject;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Full-screen article editor for channel posts.
@@ -71,6 +80,16 @@ public class ArticleEditorActivity extends AppCompatActivity {
     private WebView bodyView;
     private TextView counter;
     private ImageButton sendButton;
+    private View toolbarView;
+    private ImageButton collapseButton;
+    private final Map<String, TextView> formatButtons = new HashMap<>();
+    private ActivityResultLauncher<String> photoPicker;
+    private ActivityResultLauncher<String[]> filePicker;
+    private boolean zenMode;
+    private boolean imeVisible;
+    private boolean bodyFocused;
+    private boolean uploading;
+    private String pendingInsertJs;
 
     private String bodyHtml = "";
     private int bodyWords;
@@ -81,6 +100,10 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(),
+                uri -> { if (uri != null) insertPhoto(uri); });
+        filePicker = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
+                uri -> { if (uri != null) insertFile(uri); });
         peer = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PEER);
         if (peer == null || peer.trim().isEmpty()) {
             finish();
@@ -92,6 +115,24 @@ public class ArticleEditorActivity extends AppCompatActivity {
         bodyView = findViewById(R.id.articleBody);
         counter = findViewById(R.id.articleCounter);
         sendButton = findViewById(R.id.articleSend);
+        toolbarView = findViewById(R.id.articleToolbar);
+        collapseButton = findViewById(R.id.articleCollapse);
+        if (savedInstanceState != null) zenMode = savedInstanceState.getBoolean("hg_zen", false);
+        wireToolbar();
+        if (collapseButton != null) {
+            collapseButton.setOnClickListener(v -> { zenMode = !zenMode; applyChrome(); });
+        }
+        bodyView.setOnFocusChangeListener((v, hasFocus) -> { bodyFocused = hasFocus; applyChrome(); });
+        View root = findViewById(R.id.articleRoot);
+        if (root != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+                boolean now = insets.isVisible(WindowInsetsCompat.Type.ime());
+                if (now != imeVisible) { imeVisible = now; applyChrome(); }
+                return insets;
+            });
+            ViewCompat.requestApplyInsets(root);
+        }
+        applyChrome();
 
         View close = findViewById(R.id.articleClose);
         if (close != null) close.setOnClickListener(v -> finish());
@@ -159,6 +200,10 @@ public class ArticleEditorActivity extends AppCompatActivity {
                     setBodyHtml(pendingDraft);
                     pendingDraft = null;
                 }
+                if (pendingInsertJs != null) {
+                    view.evaluateJavascript(pendingInsertJs, null);
+                    pendingInsertJs = null;
+                }
             }
         });
         bodyView.loadUrl(EDITOR_URL);
@@ -210,6 +255,13 @@ public class ArticleEditorActivity extends AppCompatActivity {
     }
 
     private final class Bridge {
+        @JavascriptInterface
+        public void onFormats(final String json) {
+            runOnUiThread(() -> {
+                try { applyFormats(new JSONObject(json)); } catch (Throwable ignored) {}
+            });
+        }
+
         @JavascriptInterface
         public void onChange(final String html, final int words, final int chars) {
             runOnUiThread(() -> {
@@ -272,6 +324,139 @@ public class ArticleEditorActivity extends AppCompatActivity {
             bodyView.destroy();
         }
         super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ toolbar / chrome
+
+    private void wireToolbar() {
+        bindFormat("bold", R.id.tbBold, null);
+        bindFormat("italic", R.id.tbItalic, null);
+        bindFormat("underline", R.id.tbUnderline, null);
+        bindFormat("strike", R.id.tbStrike, null);
+        bindFormat("blockquote", R.id.tbQuote, null);
+        bindFormat("link", R.id.tbLink, null);
+        bindFormat("undo", R.id.tbUndo, null);
+        bindFormat("redo", R.id.tbRedo, null);
+        bindFormat("clean", R.id.tbClean, null);
+        bindFormat("header", R.id.tbH1, "1");
+        bindFormat("header", R.id.tbH2, "2");
+        bindFormat("list", R.id.tbBullet, "'bullet'");
+        bindFormat("list", R.id.tbOrdered, "'ordered'");
+        TextView u = findViewById(R.id.tbUnderline);
+        if (u != null) u.setPaintFlags(u.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        TextView s = findViewById(R.id.tbStrike);
+        if (s != null) s.setPaintFlags(s.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        View photo = findViewById(R.id.tbPhoto);
+        if (photo != null) photo.setOnClickListener(v -> {
+            if (!uploading && photoPicker != null) photoPicker.launch("image/*");
+        });
+        View file = findViewById(R.id.tbFile);
+        if (file != null) file.setOnClickListener(v -> {
+            if (!uploading && filePicker != null) filePicker.launch(new String[]{"*/*"});
+        });
+    }
+
+    private void bindFormat(String cmd, int viewId, String valLiteral) {
+        TextView b = findViewById(viewId);
+        if (b == null) return;
+        String key = valLiteral == null ? cmd : cmd + ":" + valLiteral.replace("'", "");
+        formatButtons.put(key, b);
+        final String js = "window.__format(" + JSONObject.quote(cmd)
+                + (valLiteral == null ? ")" : "," + valLiteral + ")");
+        b.setOnClickListener(v -> jsCall(js));
+    }
+
+    private void jsCall(String js) {
+        if (bodyView == null) return;
+        if (pageReady) bodyView.evaluateJavascript(js, null);
+        else pendingInsertJs = js;
+    }
+
+    /** Zen toggle hides title + formatting bar + counter; an open keyboard
+     *  while writing the body additionally hides the title. */
+    private void applyChrome() {
+        if (titleInput == null) return;
+        boolean hideTitle = zenMode || (imeVisible && bodyFocused);
+        titleInput.setVisibility(hideTitle ? View.GONE : View.VISIBLE);
+        if (toolbarView != null) toolbarView.setVisibility(zenMode ? View.GONE : View.VISIBLE);
+        if (counter != null) counter.setVisibility(zenMode ? View.GONE : View.VISIBLE);
+        if (collapseButton != null) {
+            collapseButton.setRotation(zenMode ? 180f : 0f);
+            collapseButton.setContentDescription(
+                    getString(zenMode ? R.string.article_expand : R.string.article_collapse));
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("hg_zen", zenMode);
+    }
+
+    private void applyFormats(JSONObject fmt) {
+        if (fmt == null) return;
+        setActive("bold", fmt.optBoolean("bold"));
+        setActive("italic", fmt.optBoolean("italic"));
+        setActive("underline", fmt.optBoolean("underline"));
+        setActive("strike", fmt.optBoolean("strike"));
+        setActive("blockquote", fmt.optBoolean("blockquote"));
+        setActive("link", fmt.optBoolean("link"));
+        setActive("header:1", fmt.optInt("header", 0) == 1);
+        setActive("header:2", fmt.optInt("header", 0) == 2);
+        String list = fmt.optString("list", "");
+        setActive("list:bullet", "bullet".equals(list));
+        setActive("list:ordered", "ordered".equals(list));
+    }
+
+    private void setActive(String key, boolean active) {
+        TextView b = formatButtons.get(key);
+        if (b == null) return;
+        b.setTextColor(ContextCompat.getColor(this,
+                active ? R.color.hg_primary_text : R.color.text_primary));
+    }
+
+    // ------------------------------------------------------------ media insert
+
+    private void insertPhoto(Uri uri) {
+        if (uploading) return;
+        uploading = true;
+        if (counter != null) counter.setText(getString(R.string.article_uploading, 0));
+        new Thread(() -> {
+            try {
+                Uri src = MediaStore.compressImage(this, uri, 1600, 82);
+                String url = MediaStore.uploadPlain(this, src, pct -> runOnUiThread(() -> {
+                    if (counter != null) counter.setText(getString(R.string.article_uploading, pct));
+                }));
+                jsCall("window.__insertImage(" + JSONObject.quote(url) + ")");
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(
+                        ArticleEditorActivity.this, R.string.article_insert_failed, Toast.LENGTH_LONG).show());
+            } finally {
+                uploading = false;
+                runOnUiThread(ArticleEditorActivity.this::updateCounter);
+            }
+        }, "article-photo").start();
+    }
+
+    private void insertFile(Uri uri) {
+        if (uploading) return;
+        uploading = true;
+        final String name = MediaStore.guessName(this, uri, MediaStore.KIND_FILE);
+        if (counter != null) counter.setText(getString(R.string.article_uploading, 0));
+        new Thread(() -> {
+            try {
+                String url = MediaStore.uploadPlain(this, uri, pct -> runOnUiThread(() -> {
+                    if (counter != null) counter.setText(getString(R.string.article_uploading, pct));
+                }));
+                jsCall("window.__insertFile(" + JSONObject.quote(url) + ","
+                        + JSONObject.quote(name) + ")");
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(
+                        ArticleEditorActivity.this, R.string.article_insert_failed, Toast.LENGTH_LONG).show());
+            } finally {
+                uploading = false;
+                runOnUiThread(ArticleEditorActivity.this::updateCounter);
+            }
+        }, "article-file").start();
     }
 
     private void updateCounter() {
