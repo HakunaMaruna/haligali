@@ -245,6 +245,13 @@ public class XmppManager {
                         }
                         return;
                     }
+                    if (mucBody != null && mucBody.startsWith(CLEAR_PREFIX)) {
+                        long clearTs = 0L;
+                        try { clearTs = Long.parseLong(mucBody.substring(CLEAR_PREFIX.length()).trim()); } catch (Throwable ignored) {}
+                        if (clearTs > 0L) applyClearedChat(roomJid, clearTs);
+                        com.haligali.messenger.util.DiagLog.i("CLEAR", "MUC clear control room=" + roomJid + " at=" + clearTs);
+                        return;
+                    }
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
                             && ChatStore.hasMessage(roomJid, sid)) return;
@@ -1311,6 +1318,7 @@ public class XmppManager {
                             com.haligali.messenger.util.FriendsStore.add(ctx, bare(e.getJid().toString()));
                         } catch (Throwable ignored2) {}
                     }
+                    flushPendingControls();
                     return;
                 } catch (Throwable ignored) {}
             }
@@ -2497,26 +2505,90 @@ public class XmppManager {
         if (peer.isEmpty()) return false;
         long clearTimestamp = System.currentTimeMillis();
         applyClearedChat(peer, clearTimestamp);
+        // Send off the UI thread: waiting for a flapping connection must not
+        // block the UI, and a dropped control must be retried / queued so the
+        // clear reaches the peer on a later login instead of staying local.
+        final String body = CLEAR_PREFIX + clearTimestamp;
+        final String target = normalizeJid(peer);
+        sendControlReliableAsync(target, body, "CLEAR");
+        return true;
+    }
 
+    /** Build + send one control stanza (HGCLEAR1/HGDEL1). False when not connected. */
+    private boolean sendControlStanza(String peer, String body) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return false;
         try {
-            AbstractXMPPConnection c = conn;
-            if (c == null || !c.isAuthenticated()) return false;
-            // The body is the only thing the server-side mod_hg_clear hook and the
-            // other client look at, so the timestamp has to travel in the body.
+            Message.Type type = isConferenceJid(peer) ? Message.Type.groupchat : Message.Type.chat;
             Message msg = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(normalizeJid(peer)))
-                    .ofType(Message.Type.chat)
-                    .setBody(CLEAR_PREFIX + clearTimestamp)
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(type)
+                    .setBody(body)
                     .build();
             msg.setStanzaId(java.util.UUID.randomUUID().toString());
             c.sendStanza(msg);
-            com.haligali.messenger.util.DiagLog.i("CLEAR", "control sent peer=" + peer
-                    + " at=" + clearTimestamp);
             return true;
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("CLEAR", "sync failed peer=" + peer + ": " + t);
             return false;
         }
+    }
+
+    /**
+     * Reliable control delivery: wait briefly for a reconnecting connection
+     * (sessions flap on battery-optimised phones), then fall back to a
+     * persisted pending queue flushed after the next login.
+     */
+    private void sendControlReliableAsync(final String peer, final String body, final String tag) {
+        new Thread(() -> {
+            try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isAuthenticated()) {
+                for (int i = 0; i < 25; i++) {
+                    try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    c = conn;
+                    if (c != null && c.isAuthenticated()) break;
+                    if (i % 5 == 0) try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+                }
+            }
+            if (sendControlStanza(peer, body)) {
+                com.haligali.messenger.util.DiagLog.i(tag, "control sent peer=" + peer);
+            } else {
+                queuePendingControl(peer, body);
+                com.haligali.messenger.util.DiagLog.w(tag, "control queued (pending) peer=" + peer);
+            }
+        }, "hg-control-send").start();
+    }
+
+    private void queuePendingControl(String peer, String body) {
+        try {
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("hg_pending_controls", android.content.Context.MODE_PRIVATE);
+            org.json.JSONArray a = new org.json.JSONArray(sp.getString("list", "[]"));
+            String entry = peer + "\t" + body;
+            for (int i = 0; i < a.length(); i++) if (entry.equals(a.optString(i))) return;
+            a.put(entry);
+            sp.edit().putString("list", a.toString()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Resend controls queued while offline; called after login. */
+    private void flushPendingControls() {
+        try {
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("hg_pending_controls", android.content.Context.MODE_PRIVATE);
+            org.json.JSONArray a = new org.json.JSONArray(sp.getString("list", "[]"));
+            if (a.length() == 0) return;
+            org.json.JSONArray remaining = new org.json.JSONArray();
+            for (int i = 0; i < a.length(); i++) {
+                String entry = a.optString(i, "");
+                int tab = entry.indexOf('\t');
+                boolean sent = false;
+                if (tab > 0) {
+                    sent = sendControlStanza(entry.substring(0, tab), entry.substring(tab + 1));
+                }
+                if (!sent && tab > 0) remaining.put(entry);
+            }
+            sp.edit().putString("list", remaining.toString()).apply();
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "pending controls flushed, remaining=" + remaining.length());
+        } catch (Throwable ignored) {}
     }
 
     /**
@@ -2620,18 +2692,7 @@ public class XmppManager {
     }
 
     private void sendRetraction(String peerBare, String msgId) {
-        AbstractXMPPConnection c = conn;
-        if (c == null || !c.isAuthenticated()) return;
-        try {
-            Message.Type type = isConferenceJid(peerBare) ? Message.Type.groupchat : Message.Type.chat;
-            Message m = c.getStanzaFactory().buildMessageStanza()
-                    .to(JidCreate.entityBareFrom(peerBare))
-                    .ofType(type)
-                    .setBody(DEL_PREFIX + msgId)
-                    .build();
-            c.sendStanza(m);
-            com.haligali.messenger.util.DiagLog.i("DELETE", "retraction sent peer=" + peerBare + " id=" + msgId);
-        } catch (Throwable ignored) {}
+        sendControlReliableAsync(peerBare, DEL_PREFIX + msgId, "DELETE");
     }
 
     private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false, false); }
