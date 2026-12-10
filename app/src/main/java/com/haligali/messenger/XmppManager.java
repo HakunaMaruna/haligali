@@ -837,14 +837,26 @@ public class XmppManager {
         return at >= 0 ? b.substring(0, at) : b;
     }
 
-    /** Resolve a user-typed contact: 'name' -> name@domain; keep full JIDs. */
+    /**
+     * Resolve a user-typed contact: 'name' -> name@domain. For user JIDs the
+     * domain is ALWAYS forced to our own server domain: if a person types
+     * bob@194.226.187.109 or bob@hydra.h2onetwork.pro, keeping that domain
+     * would create a thread with a foreign server (messages bounce with
+     * host-unknown) that never matches the real bob@localhost thread.
+     * Only MUC domains (conference.*) are preserved as typed.
+     */
     public String normalizeJid(String input) {
         if (input == null) return "";
         String s = input.trim().toLowerCase(java.util.Locale.ROOT);
         int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
         if (s.isEmpty()) return s;
-        if (s.indexOf('@') >= 0) return bare(s);
-        return s + "@" + domain;
+        int at = s.indexOf('@');
+        if (at < 0) return s + "@" + domain;
+        String local = s.substring(0, at).trim();
+        String dom = s.substring(at + 1).trim();
+        if (local.isEmpty()) return bare(s);
+        if (dom.startsWith("conference.")) return local + "@" + dom;
+        return local + "@" + domain;
     }
 
     /** Static helper for unit tests: normalize a JID with a given default domain. */
@@ -853,12 +865,14 @@ public class XmppManager {
         String s = input.trim().toLowerCase(java.util.Locale.ROOT);
         int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
         if (s.isEmpty()) return s;
-        if (s.indexOf('@') >= 0) {
-            int at = s.indexOf('@');
-            return s.substring(0, at + 1) + s.substring(at + 1).trim();
-        }
         if (defaultDomain == null || defaultDomain.isEmpty()) defaultDomain = "localhost";
-        return s + "@" + defaultDomain;
+        int at = s.indexOf('@');
+        if (at < 0) return s + "@" + defaultDomain;
+        String local = s.substring(0, at).trim();
+        String dom = s.substring(at + 1).trim();
+        if (local.isEmpty()) return s;
+        if (dom.startsWith("conference.")) return local + "@" + dom;
+        return local + "@" + defaultDomain;
     }
 
     /** Returns the XMPP message type for a peer. */
@@ -2908,24 +2922,50 @@ public class XmppManager {
 
     /**
      * Best-effort check that an account with this JID exists on the server.
-     * We use vCard-temp (already used for avatars): a missing account makes
-     * ejabberd answer item-not-found. Any other failure is treated as "not
-     * found" so we never open a chat with an unverified user.
+     * NOTE: a plain vCard load is NOT enough on our ejabberd: mod_vcard
+     * answers result with an EMPTY vCard both for a real user without a
+     * profile and for a nonexistent user, so "no exception" always returned
+     * true and any typed name opened a chat. disco/devicelist are equally
+     * indistinguishable for non-subscribed users, and ejabberd 26.9 ships
+     * no mod_search. So we accept the JID only when there is positive
+     * evidence: it is us, it is in our friends/roster, or its vCard actually
+     * carries data (avatar/photo/name).
      */
     public boolean userExists(String jid) {
         String normalized = normalizeJid(jid);
         if (normalized == null || normalized.isEmpty()) return false;
+        if (isConferenceJid(normalized)) return false;
         if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) return true;
+        try {
+            if (com.haligali.messenger.util.FriendsStore.isFriend(ctx, normalized)) return true;
+        } catch (Throwable ignored) {}
         org.jxmpp.jid.EntityBareJid e;
         try { e = org.jxmpp.jid.impl.JidCreate.entityBareFrom(normalized); }
         catch (Throwable t) { return false; }
         org.jivesoftware.smack.AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return false;
         try {
+            org.jivesoftware.smack.roster.Roster roster =
+                    org.jivesoftware.smack.roster.Roster.getInstanceFor(c);
+            if (roster != null && roster.getEntry(e) != null) return true;
+        } catch (Throwable ignored) {}
+        try {
             org.jivesoftware.smackx.vcardtemp.VCardManager vm =
                     org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
-            vm.loadVCard(e);
-            return true;
+            org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(e);
+            if (vc == null) return false;
+            byte[] avatar = vc.getAvatar();
+            if (avatar != null && avatar.length > 0) return true;
+            try {
+                java.lang.reflect.Method m = vc.getClass().getMethod("getFieldNames");
+                Object names = m.invoke(vc);
+                if (names instanceof java.util.Collection
+                        && !((java.util.Collection<?>) names).isEmpty()) return true;
+                if (names instanceof java.util.Map
+                        && !((java.util.Map<?, ?>) names).isEmpty()) return true;
+            } catch (Throwable ignored) {}
+            String xml = vc.toXML().toString();
+            return xml.contains("PHOTO") || xml.contains("<FN>") || xml.contains("<NICKNAME>");
         } catch (Throwable t) {
             return false;
         }
