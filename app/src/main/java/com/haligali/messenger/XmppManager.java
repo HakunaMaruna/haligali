@@ -211,25 +211,35 @@ public class XmppManager {
     }
 
     // ---- MUC channels (XEP-0045) ----
+    private volatile String lastMucJoinError = "";
+
     private org.jivesoftware.smackx.muc.MultiUserChat mucFor(String roomJid) {
         org.jivesoftware.smackx.muc.MultiUserChat muc = mucRooms.get(roomJid);
-        if (muc == null && conn != null) {
+        if (conn != null) {
             try {
                 org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
                         org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
-                muc = mgr.getMultiUserChat(org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid));
-                mucRooms.put(roomJid, muc);
+                org.jivesoftware.smackx.muc.MultiUserChat fresh =
+                        mgr.getMultiUserChat(org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid));
+                // A reconnect creates a NEW connection; a MultiUserChat cached from
+                // the dead connection can never join again (article send failed with
+                // "не удалось войти в канал"). Always keep the instance that
+                // belongs to the current connection.
+                if (fresh != null && fresh != muc) {
+                    mucRooms.put(roomJid, fresh);
+                    muc = fresh;
+                }
             } catch (Throwable ignored) {}
         }
         return muc;
     }
 
-    public void joinChannel(String roomJid) {
-        if (conn == null || roomJid == null) return;
+    public boolean joinChannel(String roomJid) {
+        if (conn == null || roomJid == null) return false;
         ChatStore.init(ctx);
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc == null) return;
+            if (muc == null) return false;
             String resource = (username == null || username.trim().isEmpty()) ? "user" : username;
             if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(resource));
             muc.addMessageListener(msg -> {
@@ -283,8 +293,14 @@ public class XmppManager {
                 } catch (Throwable ignored) {}
             });
         } catch (Throwable t) {
+            lastMucJoinError = String.valueOf(t);
             com.haligali.messenger.util.DiagLog.w("MUC", "join failed " + roomJid + ": " + t);
+            return false;
         }
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat mucNow = mucRooms.get(roomJid);
+            return mucNow != null && mucNow.isJoined();
+        } catch (Throwable ignored) { return false; }
     }
 
     public void joinChannels() {
@@ -466,7 +482,19 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "комната недоступна"; return false; }
             if (!muc.isJoined()) joinChannel(roomJid);
-            if (!muc.isJoined()) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "не удалось войти в канал"; return false; }
+            if (!muc.isJoined()) {
+                // Stale MultiUserChat from a previous connection: drop and retry once.
+                mucRooms.remove(roomJid);
+                muc = mucFor(roomJid);
+                if (muc != null && !muc.isJoined()) joinChannel(roomJid);
+            }
+            if (muc == null || !muc.isJoined()) {
+                if (errorOut != null && errorOut.length > 0) {
+                    String why = lastMucJoinError == null ? "" : lastMucJoinError.trim();
+                    errorOut[0] = "не удалось войти в канал" + (why.isEmpty() ? "" : ": " + why);
+                }
+                return false;
+            }
             String stanzaId = java.util.UUID.randomUUID().toString();
             boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, roomJid);
             if (encrypted) {
