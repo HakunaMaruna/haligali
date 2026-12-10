@@ -201,7 +201,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         adapter = new MessageAdapter();
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
-            @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
+            @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
         });
