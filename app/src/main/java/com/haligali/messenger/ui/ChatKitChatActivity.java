@@ -61,6 +61,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private EditText input;
     private RichTextPanel richPanel;
     private ImageButton muteButton;
+    private ImageButton encLockButton;
+    /** Shown when the other side turned encryption off. */
+    private View encBanner;
     private ImageButton jumpBottom;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
@@ -239,6 +242,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             muteButton.setOnClickListener(v -> toggleMute());
             updateMuteIcon();
         }
+        encLockButton = findViewById(R.id.encLock);
+        if (encLockButton != null) {
+            encLockButton.setOnClickListener(v -> toggleChatEncryption());
+            updateEncryptionIcon();
+        }
+        encBanner = findViewById(R.id.encBanner);
+        View encBannerClose = findViewById(R.id.encBannerClose);
+        if (encBannerClose != null) encBannerClose.setOnClickListener(v -> hideEncryptionBanner());
         jumpBottom = findViewById(R.id.jumpBottom);
         if (jumpBottom != null) jumpBottom.setOnClickListener(v -> scrollToBottom());
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -1700,6 +1711,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
         View muteBtn = findViewById(R.id.mute);
         if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (encLockButton != null && !ChatStore.isChannel(peer)) {
+            encLockButton.setVisibility(on ? View.GONE : View.VISIBLE);
+        }
         if (on) {
             View jump = findViewById(R.id.unreadJump);
             if (jump != null) jump.setVisibility(View.GONE);
@@ -1830,6 +1844,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View statusDot = findViewById(R.id.statusDot);
         ImageView headerAvatar = findViewById(R.id.headerAvatar);
         boolean channel = ChatStore.isChannel(peer);
+        // Channels use the OMEMO switch on the channel screen; the chat lock is
+        // only for a direct chat.
+        if (encLockButton != null) {
+            encLockButton.setVisibility(channel ? View.GONE : View.VISIBLE);
+        }
+        if (channel) hideEncryptionBanner();
         if (headerAvatar != null) {
             android.graphics.Bitmap bmp = channel
                     ? com.haligali.messenger.util.AvatarStore.load(this, peer) : null;
@@ -1934,6 +1954,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 (android.widget.ImageView) chatWallpaper);
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         applyChannelPermissions();
+        bindEncryptionUi();
         // MAM is synced on login/reconnect; don't re-read the archive on every
         // onResume — that used to re-add old messages and bury new ones.
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
@@ -2104,6 +2125,50 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         boolean muted = com.haligali.messenger.util.MuteStore.toggle(this, peer);
         updateMuteIcon();
         Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Lock in the chat header: turn end-to-end encryption on or off. */
+    private void toggleChatEncryption() {
+        if (peer == null || ChatStore.isChannel(peer)) return;
+        boolean on = !com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
+        com.haligali.messenger.util.ChannelSettings.setChatEncryption(this, peer, on);
+        updateEncryptionIcon();
+        if (on) hideEncryptionBanner();
+        final boolean state = on;
+        new Thread(() -> {
+            try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+        }, "enc-state").start();
+        Toast.makeText(this, on ? R.string.chat_encryption_on : R.string.chat_encryption_off,
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateEncryptionIcon() {
+        if (encLockButton == null || peer == null) return;
+        boolean on = com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
+        encLockButton.setImageResource(on ? R.drawable.ic_lock : R.drawable.ic_lock_off);
+        encLockButton.setAlpha(on ? 1f : 0.6f);
+        encLockButton.setContentDescription(getString(on
+                ? R.string.chat_encryption_toggle_off : R.string.chat_encryption_toggle_on));
+    }
+
+    private void showEncryptionBanner() {
+        if (encBanner == null || peer == null || ChatStore.isChannel(peer)) return;
+        encBanner.setVisibility(View.VISIBLE);
+    }
+
+    private void hideEncryptionBanner() {
+        if (encBanner != null) encBanner.setVisibility(View.GONE);
+    }
+
+    /** Reflect the saved per-chat state when the chat screen opens. */
+    private void bindEncryptionUi() {
+        updateEncryptionIcon();
+        if (peer == null || ChatStore.isChannel(peer)) { hideEncryptionBanner(); return; }
+        if (com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer)) {
+            hideEncryptionBanner();
+        } else {
+            showEncryptionBanner();
+        }
     }
 
     private void updateMuteIcon() {
@@ -2661,6 +2726,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
     @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
+    @Override public void onEncryptionChanged(String p, boolean on) {
+        if (peer == null || p == null || !peer.equalsIgnoreCase(p)) return;
+        ui.post(() -> {
+            updateEncryptionIcon();
+            if (on) hideEncryptionBanner(); else showEncryptionBanner();
+        });
+    }
     @Override public void onError(String message) {
         // "MAM: загружено N" is routine background sync, not an error worth a toast
         // in the open chat (it looked like the chat kept reloading).

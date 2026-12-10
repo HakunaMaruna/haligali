@@ -684,6 +684,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 privateSwitch.setEnabled(true);
                 if (done) {
+                    // Group encryption needs a members-only room, so a channel that
+                    // goes back to public drops OMEMO and returns to plain text.
+                    if (!isPrivate && omemoSwitch.isChecked()) {
+                        omemoSwitch.setChecked(false);
+                        Toast.makeText(this, R.string.channel_encryption_off_public,
+                                Toast.LENGTH_LONG).show();
+                    }
                     Toast.makeText(this,
                             isPrivate ? R.string.channel_private_on : R.string.channel_private_off,
                             Toast.LENGTH_SHORT).show();

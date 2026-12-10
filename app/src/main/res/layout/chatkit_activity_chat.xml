@@ -25,6 +25,7 @@
                 android:contentDescription="@string/channel_settings_title"/>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:orientation="vertical">
+                <!-- Title row: name and the public/private pill only. -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1"
@@ -44,20 +45,31 @@
                         android:textColor="@color/hg_chat_badge_public_text"
                         android:textSize="11sp"
                         android:visibility="gone"/>
+                </LinearLayout>
+                <!-- Second row: presence, mute and encryption stay here, so they
+                     never push into the three-dot menu at the right edge. -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
                     <View android:id="@+id/statusDot" android:layout_width="@dimen/hg_presence_dot"
-                        android:layout_height="@dimen/hg_presence_dot"
-                        android:layout_marginStart="6dp" android:background="@drawable/status_offline"/>
-                    <ImageButton android:id="@+id/mute" android:layout_width="30dp"
-                        android:layout_height="30dp" android:layout_marginStart="2dp"
+                        android:layout_height="@dimen/hg_presence_dot" android:background="@drawable/status_offline"/>
+                    <TextView android:id="@+id/subtitle" android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:layout_marginStart="6dp"
+                        android:textColor="@color/text_secondary" android:textSize="12sp"
+                        android:singleLine="true" android:ellipsize="end"
+                        android:text=""/>
+                    <ImageButton android:id="@+id/encLock" android:layout_width="24dp"
+                        android:layout_height="24dp" android:layout_marginStart="2dp"
+                        android:src="@drawable/ic_lock"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:padding="3dp" android:scaleType="centerInside"
+                        android:contentDescription="@string/chat_encryption_on"/>
+                    <ImageButton android:id="@+id/mute" android:layout_width="24dp"
+                        android:layout_height="24dp" android:layout_marginStart="2dp"
                         android:src="@drawable/ic_volume_on"
                         android:background="?attr/selectableItemBackgroundBorderless"
-                        android:padding="6dp" android:scaleType="centerInside"
+                        android:padding="2dp" android:scaleType="centerInside"
                         android:contentDescription="@string/mute_chat"/>
                 </LinearLayout>
-                <TextView android:id="@+id/subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/text_secondary" android:textSize="12sp"
-                    android:singleLine="true" android:ellipsize="end"
-                    android:text=""/>
             </LinearLayout>
         </LinearLayout>
 
@@ -87,6 +99,31 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/msg_delete"/>
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Shown when the other side turns end-to-end encryption off. -->
+    <LinearLayout android:id="@+id/encBanner"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="2dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_card" android:paddingStart="10dp"
+        android:paddingEnd="4dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+        android:visibility="gone">
+        <ImageView android:layout_width="14dp" android:layout_height="14dp"
+            android:src="@drawable/ic_lock_off" android:tint="@color/text_secondary"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/encBannerText"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/chat_encryption_off_banner"
+            android:textColor="@color/text_primary" android:textSize="12sp"/>
+        <ImageButton android:id="@+id/encBannerClose"
+            android:layout_width="28dp" android:layout_height="28dp"
+            android:src="@drawable/ic_close" android:tint="@color/text_secondary"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp" android:scaleType="centerInside"
+            android:contentDescription="@string/close"/>
     </LinearLayout>
 
     <LinearLayout

@@ -64,6 +64,12 @@
     <string name="channel_encryption_hint">Makes the channel private: posts are encrypted for all members. Off — plain text.</string>
     <string name="channel_encryption_enabled">OMEMO is on for this channel</string>
     <string name="channel_encryption_unavailable">OMEMO is unavailable: the server or room does not support group encryption</string>
+    <string name="chat_encryption_on">Encryption on</string>
+    <string name="chat_encryption_off">Encryption off</string>
+    <string name="chat_encryption_off_banner">The other person turned encryption off. This chat is not encrypted.</string>
+    <string name="chat_encryption_toggle_on">Turn encryption on</string>
+    <string name="chat_encryption_toggle_off">Turn encryption off</string>
+    <string name="channel_encryption_off_public">The channel is public again. OMEMO is off: it only works in a private channel.</string>
     <string name="channel_invite">Invite friends</string>
     <string name="channel_invite_hint">Friends from your contacts list receive a channel invitation.</string>
     <string name="channel_invite_action">Invite</string>

@@ -410,6 +410,11 @@
     <string name="mute_chat">Выключить звук</string>
     <string name="unmute_chat">Включить звук</string>
     <string name="chat_muted">Уведомления без звука</string>
+    <string name="chat_encryption_on">Шифрование включено</string>
+    <string name="chat_encryption_off">Шифрование выключено</string>
+    <string name="chat_encryption_off_banner">Собеседник выключил шифрование. Чат не зашифрован.</string>
+    <string name="chat_encryption_toggle_on">Включить шифрование</string>
+    <string name="chat_encryption_toggle_off">Выключить шифрование</string>
     <string name="chat_unmuted">Звук уведомлений включён</string>
     <string name="menu_actions">Действия</string>
     <string name="chat_menu_title">Чат</string>
@@ -496,6 +501,7 @@
     <string name="channel_private_on">Канал теперь приватный</string>
     <string name="channel_private_off">Канал теперь публичный</string>
     <string name="channel_private_failed">Не удалось изменить тип канала</string>
+    <string name="channel_encryption_off_public">Канал снова публичный. Шифрование OMEMO выключено: оно работает только в закрытом канале.</string>
     <string name="channel_admin_section">Администраторы</string>
     <string name="channel_admin_pick">Назначить администратора</string>
     <string name="channel_admin_none">Нет участников для назначения</string>

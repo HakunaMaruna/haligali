@@ -41,6 +41,8 @@ public class XmppManager {
 
     /** Application-level shared clear-history control; server MAM filtering is per-chat. */
     public static final String CLEAR_PREFIX = "HGCLEAR1:";
+    /** Control body: "HGENC1:on" or "HGENC1:off" announces the chat encryption state. */
+    public static final String ENC_PREFIX = "HGENC1:";
 
     public interface XmppListener {
         void onConnected(String ownBareJid);
@@ -51,6 +53,9 @@ public class XmppManager {
 
         /** A friend request or channel invitation was added, accepted or declined. */
         default void onSocialChanged() {}
+
+        /** The other side switched end-to-end encryption on or off for this chat. */
+        default void onEncryptionChanged(String peer, boolean on) {}
     }
 
     private static XmppManager instance;
@@ -126,6 +131,9 @@ public class XmppManager {
     private void emitKeyUpdate(String p) { for (XmppListener l : listeners) safe(() -> l.onKeyUpdate(p)); }
     private void emitError(String m) { for (XmppListener l : listeners) safe(() -> l.onError(m)); }
     private void emitSocialChanged() { for (XmppListener l : listeners) safe(l::onSocialChanged); }
+    private void emitEncryptionChanged(String p, boolean on) {
+        for (XmppListener l : listeners) safe(() -> l.onEncryptionChanged(p, on));
+    }
 
     private interface Run { void run(); }
     private void safe(Run r) { try { r.run(); } catch (Throwable ignored) {} }
@@ -550,11 +558,19 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             if (!muc.isJoined()) joinChannel(roomJid);
-            org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
-            form.setModerated(true);
-            form.setMembersOnly(isPrivate);
-            form.setPublic(!isPrivate);
-            form.submitConfigurationForm();
+            // Send only the two privacy answers. A fresh form built from scratch
+            // resets other room fields the server still requires, and the server
+            // then rejects the change, so the switch fell back to private.
+            org.jivesoftware.smackx.xdata.form.FillableForm form =
+                    muc.getConfigurationForm().getFillableForm();
+            form.setAnswer("muc#roomconfig_moderatedroom", Boolean.TRUE);
+            form.setAnswer("muc#roomconfig_membersonly", Boolean.valueOf(isPrivate));
+            form.setAnswer("muc#roomconfig_publicroom", Boolean.valueOf(!isPrivate));
+            if (!isPrivate) {
+                // An old password on the room also keeps it out of the public list.
+                form.setAnswer("muc#roomconfig_passwordprotectedroom", Boolean.FALSE);
+            }
+            muc.sendConfigurationForm(form);
             com.haligali.messenger.util.ChannelSettings.setInviteOnly(ctx, roomJid, isPrivate);
             com.haligali.messenger.util.DiagLog.i("MUC",
                     "channel " + roomJid + (isPrivate ? " is now private" : " is now public"));
@@ -1727,9 +1743,14 @@ public class XmppManager {
             }
             if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
             String peer = bare(toBareJid);
+            // The lock in the chat header controls this flag: when it is off the
+            // message goes out as plain text and no key exchange is started.
+            boolean encryptOn = com.haligali.messenger.util.ChannelSettings
+                    .chatEncryption(ctx, peer);
             // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
             try {
-                if (com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                if (encryptOn
+                        && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String stanzaId = java.util.UUID.randomUUID().toString();
                     Msg outOmemo = new Msg(peer, true, text, true);
                     outOmemo.id = stanzaId;
@@ -1748,14 +1769,13 @@ public class XmppManager {
             // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
             boolean encrypted = false;
             String body;
-            PublicKey recipient = contactPublicKey(peer);
+            PublicKey recipient = encryptOn ? contactPublicKey(peer) : null;
             try {
                 if (recipient != null) {
                     body = crypto.encryptFor(text, recipient);
                     encrypted = true;
                 } else {
                     body = text;
-                    announceKey(peer); // ask peer to send us their key + share ours
                 }
             } catch (GeneralSecurityException e) {
                 body = text;
@@ -1976,11 +1996,13 @@ public class XmppManager {
 
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
                     out.fileName, durationMs, waveform, caption, noCompress);
-            PublicKey recipient = contactPublicKey(peer);
+            boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
+                    .chatEncryption(ctx, peer);
+            PublicKey recipient = wireEncryptOn ? contactPublicKey(peer) : null;
             String wire;
             boolean encrypted;
             if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
-            else { wire = body; encrypted = false; announceKey(peer); }
+            else { wire = body; encrypted = false; if (wireEncryptOn) announceKey(peer); }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -2079,11 +2101,13 @@ public class XmppManager {
                 return out;
             }
             String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress);
-            PublicKey recipient = contactPublicKey(peer);
+            boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
+                    .chatEncryption(ctx, peer);
+            PublicKey recipient = wireEncryptOn ? contactPublicKey(peer) : null;
             String wire;
             boolean encrypted;
             if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
-            else { wire = body; encrypted = false; announceKey(peer); }
+            else { wire = body; encrypted = false; if (wireEncryptOn) announceKey(peer); }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -2119,10 +2143,12 @@ public class XmppManager {
                     msg.fileName, msg.durationMs, msg.waveform,
                     (msg.text != null && !msg.text.startsWith("📎") && !msg.text.startsWith("🎬") && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤")) ? msg.text : "",
                     msg.original);
-            PublicKey recipient = contactPublicKey(peer);
+            boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
+                    .chatEncryption(ctx, peer);
+            PublicKey recipient = wireEncryptOn ? contactPublicKey(peer) : null;
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
-            else { wire = body; announceKey(peer); }
+            else { wire = body; if (wireEncryptOn) announceKey(peer); }
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
             Message stanza = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peer))
@@ -2262,6 +2288,33 @@ public class XmppManager {
         }
     }
 
+    /**
+     * Tell the other client that this side switched end-to-end encryption on or
+     * off. The body is a control marker, not a chat message, so it is never
+     * shown in the thread.
+     */
+    public boolean sendEncryptionState(String peerBareJid, boolean on) {
+        String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
+        if (peer.isEmpty()) return false;
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isAuthenticated()) return false;
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(ENC_PREFIX + (on ? "on" : "off"))
+                    .build();
+            msg.setStanzaId(java.util.UUID.randomUUID().toString());
+            c.sendStanza(msg);
+            com.haligali.messenger.util.DiagLog.i("CRYPTO", "encryption state sent peer=" + peer
+                    + " on=" + on);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CRYPTO", "encryption state failed: " + t);
+            return false;
+        }
+    }
+
     /** Apply a local or remotely received clear marker; returns false if already applied. */
     private boolean applyClearedChat(String peer, long clearTimestamp) {
         if (peer == null || peer.isEmpty() || clearTimestamp <= 0L) return false;
@@ -2394,6 +2447,18 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.i("CLEAR", "control received peer=" + peer
                     + " at=" + clearTimestamp);
             applyClearedChat(peer, clearTimestamp);
+            return;
+        }
+
+        // Shared encryption on/off control from the other participant.
+        if (body.startsWith(ENC_PREFIX)) {
+            boolean on = "on".equalsIgnoreCase(body.substring(ENC_PREFIX.length()).trim());
+            if (ctx != null) {
+                com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, on);
+            }
+            com.haligali.messenger.util.DiagLog.i("CRYPTO", "encryption state received peer=" + peer
+                    + " on=" + on);
+            emitEncryptionChanged(peer, on);
             return;
         }
 
