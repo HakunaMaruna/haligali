@@ -126,6 +126,9 @@
         <activity android:name=".ui.PetSettingsActivity" android:exported="false" android:label="@string/pet_settings_title" />
         <activity android:name=".ui.WallpaperSettingsActivity" android:exported="false" android:label="Обои чатов" />
         <activity android:name=".ui.ChannelSettingsActivity" android:exported="false" android:label="@string/channel_settings_title" />
+        <activity android:name=".ui.ChannelInviteActivity" android:exported="false"
+            android:label="@string/channel_invite"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.ArticleEditorActivity"

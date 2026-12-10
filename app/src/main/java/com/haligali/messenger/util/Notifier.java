@@ -177,6 +177,51 @@ public final class Notifier {
         }
     }
 
+    /**
+     * A channel invitation: its own notification, so an invite is never mixed
+     * with a new post of that channel. A tap opens the chat list, where the
+     * invitation card waits with Accept and Decline.
+     */
+    public static void showChannelInvite(Context ctx, String room, String inviterJid,
+                                         String channelName) {
+        try {
+            init(ctx);
+            if (!canNotify(ctx)) return;
+            String inviter = XmppManager.displayName(inviterJid);
+            if (inviter == null || inviter.trim().isEmpty()) inviter = inviterJid == null ? "" : inviterJid;
+            String name = channelName == null || channelName.trim().isEmpty()
+                    ? XmppManager.displayName(room) : channelName;
+            String body = ctx.getString(R.string.notify_channel_invite_body, inviter, name);
+
+            int id = idFor("invite:" + room);
+            Intent intent = new Intent(ctx, ChatsActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
+
+            Notification n = new NotificationCompat.Builder(ctx, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat_hy)
+                    .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setLargeIcon(appLargeIcon(ctx))
+                    .setContentTitle(ctx.getString(R.string.notify_channel_invite_title))
+                    .setContentText(body)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setSortKey("invite:" + room)
+                    .build();
+            NotificationManagerCompat.from(ctx).notify(id, n);
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "invite notification failed: " + t);
+        }
+    }
+
     /** Cancel a chat notification (e.g. when the conversation is opened). */
     public static void clear(Context ctx, String peer) {
         if (peer == null) return;

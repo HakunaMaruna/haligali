@@ -1634,8 +1634,14 @@ public class XmppManager {
                         if (room == null || room.getRoom() == null) return;
                         String roomJid = room.getRoom().toString();
                         String from = inviter == null ? "" : inviter.asBareJid().toString();
+                        String channelName = XmppManager.displayName(roomJid);
                         com.haligali.messenger.util.ChannelInviteStore.add(
-                                ctx, roomJid, from, XmppManager.displayName(roomJid));
+                                ctx, roomJid, from, channelName);
+                        // The invitee sees an invitation notification, not a new post.
+                        try {
+                            com.haligali.messenger.util.Notifier.showChannelInvite(
+                                    ctx, roomJid, from, channelName);
+                        } catch (Throwable ignored) {}
                         com.haligali.messenger.util.DiagLog.i("MUC",
                                 "invitation from " + from + " to " + roomJid);
                         emitSocialChanged();

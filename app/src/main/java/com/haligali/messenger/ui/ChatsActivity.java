@@ -707,12 +707,97 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 .setText(channelName.isEmpty() ? "?"
                         : channelName.substring(0, 1).toUpperCase(Locale.getDefault()));
         card.findViewById(R.id.invAccept).setOnClickListener(v -> acceptChannelInvite(inv));
-        card.findViewById(R.id.invDecline).setOnClickListener(v -> {
-            XmppManager.get(this).declineChannelInvite(inv.room);
-            Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
-            refresh();
-        });
+        card.findViewById(R.id.invDecline).setOnClickListener(v -> declineChannelInvite(inv));
+        // A tap on the card itself shows what the channel is before a decision.
+        card.setOnClickListener(v -> showChannelInvitePreview(inv));
         return card;
+    }
+
+    /**
+     * Dark preview of an invited channel: name, public/private, member count,
+     * description and inviter. Accept joins the channel, close keeps the invite.
+     */
+    private void showChannelInvitePreview(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
+        final android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_channel_invite_preview, null, false);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            int side = (int) (20 * getResources().getDisplayMetrics().density);
+            int width = getResources().getDisplayMetrics().widthPixels - side * 2;
+            dialog.getWindow().setLayout(Math.max(side * 8, width),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        String channelName = inv.name != null && !inv.name.isEmpty()
+                ? inv.name : XmppManager.displayName(inv.room);
+        if (channelName == null || channelName.trim().isEmpty()) channelName = inv.room;
+        ((TextView) content.findViewById(R.id.previewAvatar))
+                .setText(channelName.isEmpty() ? "?"
+                        : channelName.substring(0, 1).toUpperCase(Locale.getDefault()));
+        ((TextView) content.findViewById(R.id.previewName)).setText(channelName);
+
+        boolean isPublic = com.haligali.messenger.util.ChatVisibility.isPublic(this, inv.room);
+        ((TextView) content.findViewById(R.id.previewBadge))
+                .setText(isPublic ? R.string.invite_preview_public : R.string.invite_preview_private);
+        content.findViewById(R.id.previewEncryption).setVisibility(
+                com.haligali.messenger.util.ChannelSettings.encrypted(this, inv.room)
+                        ? View.VISIBLE : View.GONE);
+
+        final TextView members = content.findViewById(R.id.previewMembers);
+        members.setText(R.string.invite_preview_no_members);
+
+        TextView description = content.findViewById(R.id.previewDescription);
+        String desc = com.haligali.messenger.util.ChannelSettings.description(this, inv.room);
+        if (desc == null || desc.trim().isEmpty()) {
+            description.setVisibility(View.GONE);
+        } else {
+            description.setText(RichText.fromHtml(desc));
+            description.setVisibility(View.VISIBLE);
+        }
+
+        TextView inviter = content.findViewById(R.id.previewInviter);
+        String inviterJid = inv.inviter == null ? "" : inv.inviter.trim();
+        String inviterName = inviterJid.isEmpty() ? "" : XmppManager.displayName(inviterJid);
+        if (inviterName == null || inviterName.trim().isEmpty()) inviterName = inviterJid;
+        if (inviterName.isEmpty()) {
+            inviter.setVisibility(View.GONE);
+        } else {
+            inviter.setText(getString(R.string.invite_preview_invited_by, inviterName));
+        }
+
+        content.findViewById(R.id.previewClose).setOnClickListener(v -> dialog.dismiss());
+        content.findViewById(R.id.previewDecline).setOnClickListener(v -> {
+            dialog.dismiss();
+            declineChannelInvite(inv);
+        });
+        content.findViewById(R.id.previewAccept).setOnClickListener(v -> {
+            dialog.dismiss();
+            acceptChannelInvite(inv);
+        });
+        dialog.show();
+
+        new Thread(() -> {
+            int count = 0;
+            try { count = XmppManager.get(this).channelMembers(inv.room).size(); }
+            catch (Throwable ignored) {}
+            final int total = count;
+            ui.post(() -> {
+                if (total > 0) {
+                    members.setText(getResources().getQuantityString(
+                            R.plurals.channel_members_count, total, total));
+                }
+            });
+        }, "invite-preview-members").start();
+    }
+
+    private void declineChannelInvite(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
+        XmppManager.get(this).declineChannelInvite(inv.room);
+        Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
+        refresh();
     }
 
     private void acceptChannelInvite(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
@@ -732,6 +817,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 SuccessCheckView.show(this);
                 Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
                 refresh();
+                // The invitation is accepted: the channel is a normal chat now.
+                android.content.Intent open = new android.content.Intent(this, ChatKitChatActivity.class);
+                open.putExtra(ChatKitChatActivity.EXTRA_PEER, inv.room);
+                open.putExtra(ChatKitChatActivity.EXTRA_TITLE,
+                        inv.name != null && !inv.name.isEmpty()
+                                ? inv.name : XmppManager.displayName(inv.room));
+                startActivity(open);
             });
         }, "accept-channel-invite").start();
     }

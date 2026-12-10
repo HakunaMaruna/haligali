@@ -2151,10 +2151,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
     }
 
-    /** Lock in the chat header: turn end-to-end encryption on or off. */
+    /**
+     * Lock in the chat header. A chat is encrypted by default; turning the lock
+     * off is the unusual step, so it asks first and can be cancelled.
+     */
     private void toggleChatEncryption() {
         if (peer == null || ChatStore.isChannel(peer)) return;
-        boolean on = !com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
+        if (com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer)) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.enc_off_title)
+                    .setMessage(R.string.enc_off_message)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.enc_off_continue,
+                            (d, w) -> applyChatEncryption(false))
+                    .show();
+            return;
+        }
+        applyChatEncryption(true);
+    }
+
+    /** Store the new encryption state and tell the other side about it. */
+    private void applyChatEncryption(boolean on) {
+        if (peer == null) return;
         com.haligali.messenger.util.ChannelSettings.setChatEncryption(this, peer, on);
         updateEncryptionIcon();
         if (on) hideEncryptionBanner();
@@ -2295,7 +2313,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (manager) {
             items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(R.string.channel_settings),
                     () -> openChannelSettings(false)));
-            items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(R.string.channel_invite),
+            items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(R.string.channel_invite_subscribers),
                     () -> openChannelSettings(true)));
             items.add(ChatMenu.Item.gap());
         }

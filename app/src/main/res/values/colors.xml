@@ -71,6 +71,11 @@
     <color name="hg_neon_a">#35D6FF</color>
     <color name="hg_neon_b">#8A6BFF</color>
 
+    <!-- Channel invite preview: dark card with a neon rim -->
+    <color name="hg_invite_card">#10162B</color>
+    <color name="hg_invite_text">#F2F5FF</color>
+    <color name="hg_invite_text_dim">#9AA6C4</color>
+
     <!-- Hydra brand artwork -->
     <color name="hydra_navy">#0D111D</color>
 
