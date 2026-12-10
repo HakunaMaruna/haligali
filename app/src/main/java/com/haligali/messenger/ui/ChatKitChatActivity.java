@@ -1038,8 +1038,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         });
         if (delAll != null) delAll.setOnClickListener(v -> {
             popup.dismiss();
-            com.haligali.messenger.data.ChatStore.deleteMessageForAll(msg.peer, msg.id);
-            // XEP-0424 message retraction (best-effort) can be wired later; local state is updated.
+            com.haligali.messenger.XmppManager.get(this).deleteMessageForAll(msg.peer, msg.id);
             refresh();
             ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
         });
