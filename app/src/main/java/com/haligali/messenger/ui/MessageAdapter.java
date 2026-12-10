@@ -785,9 +785,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
         }
         if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
-        if (openListener != null) {
-            h.articleCard.setOnClickListener(v -> openListener.onOpen(m));
-        }
+        final android.view.GestureDetector articleGesture = new android.view.GestureDetector(h.articleCard.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (actionListener != null && m != null) actionListener.onLike(m, h.articleCard);
+                        return true;
+                    }
+                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (openListener != null && m != null) openListener.onOpen(m);
+                        return true;
+                    }
+                    @Override public void onLongPress(android.view.MotionEvent e) {
+                        if (m == null || actionListener == null) return;
+                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard);
+                        actionListener.onMessageAction(m);
+                    }
+                });
+        h.articleCard.setOnTouchListener((v, e) -> articleGesture.onTouchEvent(e));
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
         if (h.articleLock != null) {
             h.articleLock.setVisibility(View.GONE);

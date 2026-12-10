@@ -578,6 +578,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         XmppManager x = XmppManager.get(this);
         com.haligali.messenger.data.ChatStore.setOwnLocal(x.ownBareJid() != null ? x.ownBareJid().split("@")[0] : null);
         if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
+        renderedSignature = null;
         refresh();
         BottomIsland.updateBadges(this);
         com.haligali.messenger.util.Notifier.refreshSummary(this);
