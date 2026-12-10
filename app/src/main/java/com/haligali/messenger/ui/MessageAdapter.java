@@ -185,7 +185,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDoubleTap(android.view.MotionEvent e) {
-                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
+                        if (actionListener != null && h.currentMsg != null) {
+                            android.view.View anchor = (h.articleCard != null && h.articleCard.getVisibility() == android.view.View.VISIBLE)
+                                    ? h.articleCard : h.bubble;
+                            actionListener.onLike(h.currentMsg, anchor);
+                        }
                         return true;
                     }
                 });
@@ -219,6 +223,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
+        if (h.articleCard != null) h.articleCard.setOnTouchListener(likeTouch);
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
@@ -716,6 +721,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(actions);
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
+            if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
@@ -732,6 +738,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(null);
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(null);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
+            if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
         applyLock(h, m);
@@ -785,23 +792,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
         }
         if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
-        final android.view.GestureDetector articleGesture = new android.view.GestureDetector(h.articleCard.getContext(),
-                new android.view.GestureDetector.SimpleOnGestureListener() {
-                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
-                        if (actionListener != null && m != null) actionListener.onLike(m, h.articleCard);
-                        return true;
-                    }
-                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
-                        if (openListener != null && m != null) openListener.onOpen(m);
-                        return true;
-                    }
-                    @Override public void onLongPress(android.view.MotionEvent e) {
-                        if (m == null || actionListener == null) return;
-                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard);
-                        actionListener.onMessageAction(m);
-                    }
-                });
-        h.articleCard.setOnTouchListener((v, e) -> articleGesture.onTouchEvent(e));
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
         if (h.articleLock != null) {
             h.articleLock.setVisibility(View.GONE);

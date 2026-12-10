@@ -1979,6 +1979,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         applyChannelPermissions();
         bindEncryptionUi();
+        bindHeaderStatus();
         // MAM is synced on login/reconnect; don't re-read the archive on every
         // onResume — that used to re-add old messages and bury new ones.
         ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
