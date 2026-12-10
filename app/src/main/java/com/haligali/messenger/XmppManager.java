@@ -1812,6 +1812,14 @@ public class XmppManager {
         if (ChatStore.isChannel(toBareJid)) {
             return sendChannelMessage(toBareJid, text, silent);
         }
+        // Make sure the peer is a friend so messages can be delivered.
+        try {
+            String bare = bare(toBareJid);
+            if (ctx != null && bare != null && !bare.isEmpty()
+                    && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
+                requestFriend(bare);
+            }
+        } catch (Throwable ignored) {}
         try {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
