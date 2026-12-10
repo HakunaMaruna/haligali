@@ -532,6 +532,9 @@ public final class ChatStore {
         }
         if (!threads.containsKey(peer)) threads.put(peer, new ArrayList<Msg>());
         if (title != null) titles.put(peer, title);
+        if (peer != null && peer.toLowerCase().contains("conference") && types.get(peer) == null) {
+            types.put(peer, ChatType.CHANNEL);
+        }
         upsertConversationFor(peer);
         notifyChanged();
     }
