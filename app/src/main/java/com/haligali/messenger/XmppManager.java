@@ -454,7 +454,11 @@ public class XmppManager {
                         "OMEMO unavailable for " + roomJid + ", sending plain text");
             }
             org.jivesoftware.smack.packet.MessageBuilder mb =
-                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId);
+                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
+                            .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+            // Without a body the server drops the post: the article never reached
+            // the channel and only looked sent on this device.
+            mb.setBody(text);
             if (silent) {
                 try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
             }

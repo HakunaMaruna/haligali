@@ -743,7 +743,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private void applyLock(H h, Msg m) {
         if (h.lockIcon == null) return;
-        boolean show = h.meta.getVisibility() == View.VISIBLE && !m.deletedForAll;
+        // Every bubble carries the lock, also in a group where the time line is
+        // hidden: encryption must be readable on each message.
+        boolean show = !m.deletedForAll;
         h.lockIcon.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         Context ctx = h.itemView.getContext();
@@ -753,9 +755,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ContextCompat.getColor(ctx, enc ? R.color.hg_success : R.color.hg_danger)));
         h.lockIcon.setContentDescription(ctx.getString(
                 enc ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
-        // The lock takes the left inset, so the time sits close to it.
-        h.meta.setPadding(dp(h, 4), h.meta.getPaddingTop(),
-                h.meta.getPaddingRight(), h.meta.getPaddingBottom());
+        boolean timeShown = h.meta.getVisibility() == View.VISIBLE;
+        if (timeShown) {
+            // The lock takes the left inset, so the time sits close to it.
+            h.meta.setPadding(dp(h, 4), h.meta.getPaddingTop(),
+                    h.meta.getPaddingRight(), h.meta.getPaddingBottom());
+        }
+        // Without a time line the lock needs its own inset from the bubble edge.
+        android.view.ViewGroup.LayoutParams lp = h.lockIcon.getLayoutParams();
+        if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+            ((android.widget.LinearLayout.LayoutParams) lp).bottomMargin = timeShown ? 0 : dp(h, 8);
+            h.lockIcon.setLayoutParams(lp);
+        }
     }
 
     /** First image address of an article body, or null. */
@@ -801,6 +812,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.articleCard.setOnClickListener(v -> openListener.onOpen(m));
         }
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
+        if (h.articleLock != null) {
+            h.articleLock.setVisibility(m.deletedForAll ? View.GONE : View.VISIBLE);
+            h.articleLock.setImageResource(m.encrypted ? R.drawable.ic_lock : R.drawable.ic_lock_off);
+            h.articleLock.setImageTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(ctx, m.encrypted ? R.color.hg_success : R.color.hg_danger)));
+            h.articleLock.setContentDescription(ctx.getString(m.encrypted
+                    ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
+        }
     }
 
     /** Cover photo of an article: the first {@code <img>} in the body. */
@@ -1948,6 +1967,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final View replyLine;
         final ImageView selectCheck;
         final ImageView lockIcon;
+        final ImageView articleLock;
         final ImageView articleImage;
         android.animation.ValueAnimator pulseAnim;
         H(View v) {
@@ -1987,6 +2007,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkImage = v.findViewById(R.id.linkImage);
             selectCheck = v.findViewById(R.id.selectCheck);
             lockIcon = v.findViewById(R.id.lockIcon);
+            articleLock = v.findViewById(R.id.articleLock);
             articleImage = v.findViewById(R.id.articleImage);
             articleCard = v.findViewById(R.id.articleCard);
             articleSource = v.findViewById(R.id.articleSource);
