@@ -882,7 +882,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             String clip = msg.text == null ? "" : msg.text;
             if (com.haligali.messenger.util.Article.isArticle(clip)) {
                 clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
-                        + com.haligali.messenger.util.RichText.toPlain(
+                        + com.haligali.messenger.ui.RichText.toPlain(
                                 com.haligali.messenger.util.Article.body(clip));
             }
             if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
