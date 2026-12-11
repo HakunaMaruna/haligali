@@ -28,7 +28,13 @@
 
   function card(title,kpi,sub,extra=''){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div>${extra}</div>`; }
 
+  let dashboardLoading=false;
   async function renderDashboard(){
+    if(!$content || dashboardLoading) return;
+    dashboardLoading=true;
+    try { await renderDashboardInner(); } finally { dashboardLoading=false; }
+  }
+  async function renderDashboardInner(){
     if(!$content) return;
     let d=null,h=[];
     try { d=await (await fetch('/api/dashboard')).json(); h=await (await fetch('/api/dashboard/history')).json(); } catch(e){}
@@ -300,5 +306,5 @@
     e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active');
     renderPage(a.dataset.page || 'dashboard');
   }));
-  renderDashboard(); setInterval(()=>{ if(currentPage==='dashboard') renderDashboard(); },5000);
+  renderDashboard(); setInterval(()=>{ if(currentPage==='dashboard' && !document.hidden) renderDashboard(); },15000);
 })();

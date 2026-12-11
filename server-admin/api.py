@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.parse
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 DOMAIN = os.environ.get("EJABBERD_DOMAIN", "localhost")
 MUC_SERVICE = os.environ.get("EJABBERD_MUC", "conference." + DOMAIN)
@@ -21,6 +22,98 @@ _history = deque(maxlen=120)
 _prev_cpu = None
 _lock = threading.Lock()
 
+# --- Caches ---------------------------------------------------------------
+# Every ejabberdctl call is a `docker exec` + Erlang node connect (expensive).
+# The dashboard used to run hundreds of them per request, every 5s, with no
+# caching or coalescing, which saturated the CPU on prod. Read commands are
+# cached briefly; whole endpoint snapshots are cached and computed once.
+_cache_lock = threading.RLock()
+_cache = {}          # endpoint key -> (expires_at, value)
+_ej_cache = {}       # tuple(args) -> (expires_at, (stdout, stderr, code))
+
+_EJ_READ_TTL = {
+    "connected_users": 5,
+    "connected_users_info": 5,
+    "connected_users_number": 5,
+    "connected_users_vhost": 5,
+    "user_sessions_info": 5,
+    "registered_users": 30,
+    "registered_vhosts": 60,
+    "list_banned": 15,
+    "get_mam_count": 30,
+    "get_offline_count": 30,
+    "muc_online_rooms": 10,
+    "get_room_occupants_number": 10,
+    "get_room_options": 60,
+    "get_loglevel": 60,
+    "modules_installed": 300,
+    "modules_available": 300,
+}
+
+def _cache_get(store, key):
+    with _cache_lock:
+        hit = store.get(key)
+        if hit and hit[0] > time.time():
+            return hit[1]
+    return None
+
+def _cache_put(store, key, ttl, value):
+    with _cache_lock:
+        store[key] = (time.time() + ttl, value)
+
+_inflight = {}  # endpoint key -> Event, while one thread computes it
+
+def cached(key, ttl, fn):
+    """Return a cached snapshot, computing it once if stale (coalesced).
+
+    Single-flight: the first caller computes (without holding _cache_lock,
+    so parallel ejabberdctl workers can use the room-level cache), other
+    concurrent callers wait for its result instead of launching their own
+    hundreds of ejabberdctl calls.
+    """
+    while True:
+        hit = _cache_get(_cache, key)
+        if hit is not None:
+            return hit
+        with _cache_lock:
+            hit = _cache_get(_cache, key)
+            if hit is not None:
+                return hit
+            ev = _inflight.get(key)
+            if ev is None:
+                ev = threading.Event()
+                _inflight[key] = ev
+                owner = True
+            else:
+                owner = False
+        if not owner:
+            ev.wait()
+            continue
+        try:
+            value = fn()  # may raise; exceptions are never cached
+        except BaseException:
+            with _cache_lock:
+                _inflight.pop(key, None)
+            ev.set()
+            raise
+        _cache_put(_cache, key, ttl, value)
+        with _cache_lock:
+            _inflight.pop(key, None)
+        ev.set()
+        return value
+
+def invalidate_caches():
+    with _cache_lock:
+        _cache.clear()
+        _ej_cache.clear()
+
+def parallel_map(fn, items, workers=8):
+    items = list(items)
+    if len(items) <= 1:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as ex:
+        return list(ex.map(fn, items))
+
 def run(cmd, timeout=8):
     try:
         p = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, check=False)
@@ -28,12 +121,24 @@ def run(cmd, timeout=8):
     except Exception as e:
         return "", str(e), 1
 
+def _ej_run(args, timeout=8):
+    ttl = _EJ_READ_TTL.get(args[0], 0) if args else 0
+    key = tuple(args)
+    if ttl:
+        hit = _cache_get(_ej_cache, key)
+        if hit is not None:
+            return hit
+    result = run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
+    if ttl and result[2] == 0:  # never cache failures
+        _cache_put(_ej_cache, key, ttl, result)
+    return result
+
 def ej(args, timeout=8):
-    out, err, code = run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
+    out, err, code = _ej_run(args, timeout=timeout)
     return out if code == 0 else ""
 
 def ej_result(args, timeout=8):
-    return run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
+    return _ej_run(args, timeout=timeout)
 
 def lines(s):
     return [x.strip() for x in (s or "").splitlines() if x.strip() and not x.startswith("Unhandled exception")]
@@ -219,16 +324,25 @@ def registered_users():
 
 
 def user_rows():
-    online = connected_users(); onlineBare = {x.split("/")[0].lower() for x in online}; 
+    online = connected_users(); onlineBare = {x.split("/")[0].lower() for x in online};
     bannedOut = ej(["list_banned"]); banned = [x.strip().split("@")[0].lower() for x in lines(bannedOut)]
+    # One call for every session instead of one ejabberdctl per user.
+    sessions_by_bare = {}
+    try:
+        for s in connected_sessions():
+            bare = (s.get("jid") or "").lower()
+            if bare:
+                sessions_by_bare[bare] = sessions_by_bare.get(bare, 0) + 1
+    except Exception:
+        sessions_by_bare = {}
     rows=[]
     for u in registered_users():
         bare = u.split("/")[0].lower(); user = bare.split("@")[0]; host = u.split("@",1)[1] if "@" in u else DOMAIN
-        sessionOut = ej(["user_sessions_info", user, host]); sessionLines=lines(sessionOut)
+        n_sessions = sessions_by_bare.get(bare, 0)
         rows.append({
             "jid": u.split("/")[0], "localpart": user, "host": host,
-            "online": bare in onlineBare, "sessions": len(sessionLines),
-            "resources": len(sessionLines), "banned": user.lower() in banned or u.lower() in banned,
+            "online": bare in onlineBare, "sessions": n_sessions,
+            "resources": n_sessions, "banned": user.lower() in banned or u.lower() in banned,
             "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else "user",
         })
     return rows
@@ -248,44 +362,38 @@ def parse_opts(raw):
 
 def rooms():
     raw = ej(["muc_online_rooms", MUC_SERVICE])
-    out = []
-    for r in lines(raw):
+    def one_room(r):
         jid = r.split("\t")[0].strip(); name=jid.split("@")[0]
-        occupants = None; title=name; description=""; public=False; membersOnly=False; persistent=False; moderated=False; mam=False
+        occupants = None
         # count only if server command succeeds
         cnt = ej(["get_room_occupants_number", name, MUC_SERVICE])
         try: occupants = int(lines(cnt)[-1])
         except Exception: occupants = None
         opts=parse_opts(ej(["get_room_options", name, MUC_SERVICE]))
-        title=opts.get("title") or name; description=opts.get("description") or ""
-        public=opts.get("public")=="true"; membersOnly=opts.get("members_only")=="true"; persistent=opts.get("persistent")=="true"
-        moderated=opts.get("moderated")=="true"; mam=opts.get("mam")=="true"
-        out.append({"jid": jid, "name": name, "title": title, "description": description, "occupants": occupants,
-                    "public": public, "membersOnly": membersOnly, "persistent": persistent, "moderated": moderated, "mam": mam})
-    return out
+        return {"jid": jid, "name": name, "title": opts.get("title") or name,
+                "description": opts.get("description") or "", "occupants": occupants,
+                "public": opts.get("public")=="true", "membersOnly": opts.get("members_only")=="true",
+                "persistent": opts.get("persistent")=="true",
+                "moderated": opts.get("moderated")=="true", "mam": opts.get("mam")=="true"}
+    return parallel_map(one_room, lines(raw))
 
 def safe_name(name):
     if not name or len(name)>64: return False
     import re
     return bool(re.fullmatch(r"[a-zA-Z0-9._-]+", name))
 
-def mam_count():
-    total = 0
-    for u in registered_users():
+def _per_user_int(command):
+    def one(u):
         user, host = u.split("@",1) if "@" in u else (u, DOMAIN)
-        s = ej(["get_mam_count", user, host])
-        try: total += int(lines(s)[-1])
-        except Exception: pass
-    return total
+        try: return int(lines(ej([command, user, host]))[-1])
+        except Exception: return 0
+    return sum(parallel_map(one, registered_users()))
+
+def mam_count():
+    return _per_user_int("get_mam_count")
 
 def offline_count():
-    total = 0
-    for u in registered_users():
-        user, host = u.split("@",1) if "@" in u else (u, DOMAIN)
-        s = ej(["get_offline_count", user, host])
-        try: total += int(lines(s)[-1])
-        except Exception: pass
-    return total
+    return _per_user_int("get_offline_count")
 
 def ejabberd_int(args):
     out = ej(args)
@@ -293,12 +401,13 @@ def ejabberd_int(args):
     except Exception: return 0
 
 def message_rows():
-    online = connected_users(); online_bare = {x.split("/")[0].lower() for x in online}; rows=[]
-    for u in registered_users():
+    online = connected_users(); online_bare = {x.split("/")[0].lower() for x in online}
+    def one(u):
         bare = u.split("/")[0]; user, host = bare.split("@",1) if "@" in bare else (bare,DOMAIN)
         mam = ejabberd_int(["get_mam_count", user, host]); offline = ejabberd_int(["get_offline_count", user, host])
-        rows.append({"jid": bare, "user": user, "host": host, "online": bare.lower() in online_bare,
-                     "mamCount": mam, "offline": offline, "total": mam + offline})
+        return {"jid": bare, "user": user, "host": host, "online": bare.lower() in online_bare,
+                "mamCount": mam, "offline": offline, "total": mam + offline}
+    rows = parallel_map(one, registered_users())
     rows.sort(key=lambda r: r["total"], reverse=True)
     return rows
 
@@ -319,14 +428,13 @@ def registered_users_for_host(host):
     return [x if "@" in x else x + "@" + host for x in users]
 
 def vhost_rows():
-    hosts = lines(ej(["registered_vhosts"])); rows=[]
-    for vhost in hosts:
+    def one(vhost):
         registered = registered_users_for_host(vhost); connected = lines(ej(["connected_users_vhost", vhost]))
         online_bare = {x.split("/")[0].lower() for x in connected}
-        rows.append({"vhost": vhost, "host": vhost, "registered": len(registered), "registeredUsers": len(registered),
-                     "online": len(online_bare), "onlineSessions": len(connected), "connected": len(connected),
-                     "jid": vhost})
-    return rows
+        return {"vhost": vhost, "host": vhost, "registered": len(registered), "registeredUsers": len(registered),
+                "online": len(online_bare), "onlineSessions": len(connected), "connected": len(connected),
+                "jid": vhost}
+    return parallel_map(one, lines(ej(["registered_vhosts"])))
 
 def modules_snapshot():
     installed = lines(ej(["modules_installed"])); available = lines(ej(["modules_available"]))
@@ -404,13 +512,14 @@ def snapshot():
     }
     sample = {"time": int(time.time() * 1000), **metrics}
     with _lock: _history.append(sample)
+    online_bare = {x.split("/")[0].lower() for x in online}
     return {
         "server": {"domain": DOMAIN, "muc": MUC_SERVICE, "online": len(online) > 0},
         "cards": {"users": len(registered), "online": len(online), "muc": len(muc), "messages": sample["mamCount"] + sample["offline"]},
         "system": {"cpu": {"percent": cpu, "load": l}, "memory": m, "disk": d, "uptimeSeconds": up},
         "xmpp": {"mamCount": sample["mamCount"], "offline": sample["offline"], "mucOccupants": sum(x.get("occupants") or 0 for x in muc)},
         "channels": muc,
-        "users": [{"jid": u, "online": u.split("/")[0] in [x.split("/")[0] for x in online]} for u in registered],
+        "users": [{"jid": u, "online": u.split("/")[0].lower() in online_bare} for u in registered],
         "onlineSessions": online,
     }
 
@@ -427,19 +536,19 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         try:
-            if path == "/api/dashboard": self.send_json(snapshot())
+            if path == "/api/dashboard": self.send_json(cached("snapshot", 10, snapshot))
             elif path == "/api/dashboard/history": self.send_json(history())
-            elif path == "/api/users": self.send_json(user_rows())
-            elif path == "/api/rooms": self.send_json(rooms())
-            elif path == "/api/sessions": self.send_json(connected_sessions())
-            elif path == "/api/messages": self.send_json(messages_snapshot())
-            elif path == "/api/mam": self.send_json(messages_snapshot())
-            elif path == "/api/offline": self.send_json(messages_snapshot())
-            elif path == "/api/vhosts": self.send_json(vhost_rows())
-            elif path == "/api/modules": self.send_json(modules_snapshot())
-            elif path == "/api/logs": self.send_json(logs_snapshot())
-            elif path == "/api/settings": self.send_json(settings_snapshot())
-            elif path == "/api/acl": self.send_json(acl_snapshot())
+            elif path == "/api/users": self.send_json(cached("users", 10, user_rows))
+            elif path == "/api/rooms": self.send_json(cached("rooms", 10, rooms))
+            elif path == "/api/sessions": self.send_json(cached("sessions", 5, connected_sessions))
+            elif path == "/api/messages": self.send_json(cached("messages", 15, messages_snapshot))
+            elif path == "/api/mam": self.send_json(cached("messages", 15, messages_snapshot))
+            elif path == "/api/offline": self.send_json(cached("messages", 15, messages_snapshot))
+            elif path == "/api/vhosts": self.send_json(cached("vhosts", 30, vhost_rows))
+            elif path == "/api/modules": self.send_json(cached("modules", 300, modules_snapshot))
+            elif path == "/api/logs": self.send_json(cached("logs", 60, logs_snapshot))
+            elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
+            elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/health": self.send_json({"ok": True})
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)
@@ -454,7 +563,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
-        body = self.read_json(); 
+        invalidate_caches()
+        body = self.read_json();
         try:
             if path == "/api/logs/rotate":
                 out, err, code = ej_result(["rotate_log"])
@@ -535,6 +645,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: return self.send_json({"error":str(e)},500)
 
     def do_DELETE(self):
+        invalidate_caches()
         parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
         try:
             if len(parts)==3 and parts[:2]==["api","rooms"]:
