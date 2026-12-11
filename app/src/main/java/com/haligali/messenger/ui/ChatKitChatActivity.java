@@ -1383,7 +1383,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 fos.close();
                 bmp.recycle();
                 android.net.Uri uri = android.net.Uri.fromFile(out);
-                xmpp.sendAlbum(peer, java.util.Collections.singletonList(uri), "", false);
+                final String fPath = out.getAbsolutePath();
+                final String fName = "hgstk_" + st.value + ".png";
+                new Thread(() -> {
+                    try {
+                        com.haligali.messenger.util.MediaStore.UploadResult up =
+                                com.haligali.messenger.util.MediaStore.uploadEncrypted(
+                                        getApplicationContext(), uri, null);
+                        com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg(peer, true, "📷HGSTK1", true);
+                        m.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
+                        m.mediaUrl = up.url;
+                        m.mediaKey = up.keyB64;
+                        m.mime = "image/png";
+                        m.fileName = fName;
+                        m.mediaLocalPath = fPath;
+                        m.imageUri = uri.toString();
+                        com.haligali.messenger.data.ChatStore.addMessage(m);
+                        xmpp.resendMediaDescriptor(m);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("STICKER", "send failed: " + t);
+                    }
+                }, "send-sticker").start();
                 return;
             }
             if (st.url != null) {
@@ -1394,7 +1414,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 m.mediaUrl = st.url;
                 m.mediaKey = st.key;
                 m.mime = st.mime;
-                m.fileName = st.name;
+                m.fileName = "video".equals(st.type) ? st.name : "hgstk_" + st.name;
+                if (!"video".equals(st.type)) m.text = "📷HGSTK1";
                 com.haligali.messenger.data.ChatStore.addMessage(m);
                 xmpp.resendMediaDescriptor(m);
             }
