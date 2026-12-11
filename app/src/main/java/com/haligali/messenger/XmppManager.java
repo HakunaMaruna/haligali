@@ -869,8 +869,8 @@ public class XmppManager {
         }
     }
 
-    /** Remove a member's affiliation (owner/admins). For members-only rooms
-     *  this also locks the user out; in a public room they may rejoin later. */
+    /** Remove a member and BAN them (outcast affiliation): unlike a plain
+     *  affiliation revoke, a banned user cannot rejoin even a public room. */
     public boolean removeRoomMember(String roomJid, String jid) {
         if (roomJid == null || jid == null) return false;
         try {
@@ -878,14 +878,49 @@ public class XmppManager {
             if (muc == null) return false;
             org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
                     .entityBareFrom(normalizeJid(jid));
-            try { muc.revokeMembership(bare); } catch (Throwable ignored) {}
             try { muc.revokeAdmin(bare); } catch (Throwable ignored) {}
-            com.haligali.messenger.util.DiagLog.i("MUC", "removed member " + bare + " from " + roomJid);
+            try { muc.revokeMembership(bare); } catch (Throwable ignored) {}
+            boolean banned = false;
+            try { muc.banUser(bare.asBareJid(), "removed by admin"); banned = true; }
+            catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("MUC", "ban failed " + bare + ": " + t); }
+            com.haligali.messenger.util.DiagLog.i("MUC", "removed member " + bare + " from " + roomJid + " banned=" + banned);
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "remove member failed " + jid + ": " + t);
             return false;
         }
+    }
+
+    /** Grant or revoke the admin affiliation of a room member. */
+    public boolean setRoomAdmin(String roomJid, String jid, boolean admin) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
+                    .entityBareFrom(normalizeJid(jid));
+            if (admin) muc.grantAdmin(bare); else muc.revokeAdmin(bare);
+            com.haligali.messenger.util.DiagLog.i("MUC",
+                    (admin ? "granted admin " : "revoked admin ") + bare + " in " + roomJid);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "set room admin failed " + jid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Whether the JID currently holds the admin affiliation in the room. */
+    public boolean isRoomAdmin(String roomJid, String jid) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            String want = normalizeJid(jid).toLowerCase(java.util.Locale.US);
+            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
+                if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     /**

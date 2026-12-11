@@ -600,22 +600,41 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     private void showMemberActions(String jid) {
         if (!managerRole) return;
-        new AlertDialog.Builder(this)
-                .setTitle(XmppManager.displayName(jid))
-                .setItems(new String[]{getString(R.string.room_member_kick)}, (d, which) -> {
-                    new Thread(() -> {
-                        boolean ok = false;
-                        try { ok = xmpp.removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
-                        final boolean done = ok;
-                        runOnUiThread(() -> {
-                            Toast.makeText(this, done ? R.string.room_member_kicked
-                                    : R.string.room_member_kick_failed, Toast.LENGTH_SHORT).show();
-                            if (done) loadMembers();
-                        });
-                    }, "room-kick").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        new Thread(() -> {
+            final boolean adm = xmpp.isRoomAdmin(roomJid, jid);
+            runOnUiThread(() -> {
+                String[] items = new String[]{
+                        getString(adm ? R.string.room_member_remove_admin : R.string.room_member_make_admin),
+                        getString(R.string.room_member_kick)};
+                new AlertDialog.Builder(this)
+                        .setTitle(XmppManager.displayName(jid))
+                        .setItems(items, (d, which) -> {
+                            if (which == 0) {
+                                new Thread(() -> {
+                                    boolean ok = false;
+                                    try { ok = xmpp.setRoomAdmin(roomJid, jid, !adm); } catch (Throwable ignored) {}
+                                    final boolean done = ok;
+                                    runOnUiThread(() -> Toast.makeText(this,
+                                            done ? R.string.room_member_admin_set : R.string.room_member_admin_failed,
+                                            Toast.LENGTH_SHORT).show());
+                                }, "room-admin").start();
+                            } else {
+                                new Thread(() -> {
+                                    boolean ok = false;
+                                    try { ok = xmpp.removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
+                                    final boolean done = ok;
+                                    runOnUiThread(() -> {
+                                        Toast.makeText(this, done ? R.string.room_member_banned
+                                                : R.string.room_member_kick_failed, Toast.LENGTH_SHORT).show();
+                                        if (done) loadMembers();
+                                    });
+                                }, "room-kick").start();
+                            }
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        }, "room-member-actions").start();
     }
 
     private void applyPrivacy(boolean isPrivate) {

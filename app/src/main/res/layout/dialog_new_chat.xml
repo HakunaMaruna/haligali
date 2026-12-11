@@ -30,6 +30,18 @@
             android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold"/>
     </LinearLayout>
 
+    <TextView android:id="@+id/membersLabel" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/group_add_members" android:textColor="@color/text_secondary"
+        android:textSize="13sp" android:paddingBottom="2dp" android:visibility="gone"/>
+
+    <ScrollView android:layout_height="wrap_content" android:maxHeight="180dp"
+        android:id="@+id/membersSection" android:layout_width="match_parent"
+        android:visibility="gone">
+        <LinearLayout android:id="@+id/membersList" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingTop="6dp" android:paddingBottom="6dp"/>
+    </ScrollView>
+
     <EditText android:id="@+id/inputJid" android:layout_width="match_parent"
         android:layout_height="48dp" android:background="@drawable/bg_input"
         android:hint="@string/new_chat_hint" android:textColor="@color/text_primary"
