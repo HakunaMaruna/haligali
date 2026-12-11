@@ -51,6 +51,14 @@ public class Msg {
     public boolean authoritativeTimestamp = false;
     /** Local Instagram-style "like" reaction on this message. */
     public boolean liked = false;
+    // ---- synced emoji reactions (HGREACT1) ----
+    /** Per-sender reactions "key\u0001emoji;key\u0001emoji" (U+0001 between key and emoji). */
+    public String reactionUsers;
+    /** My own reaction emoji, "" when none. */
+    public String myReaction = "";
+    // ---- synced repost counter (HGREPOST1) ----
+    /** ';'-joined dedupe keys "senderKey@targetPeer"; count = number of keys. */
+    public String repostUsers;
 
     public Msg() {}
 

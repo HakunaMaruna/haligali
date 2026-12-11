@@ -36,6 +36,10 @@ public class MessageEntity {
     public String mediaKind;
     public String albumUrls;  // JSON array of remote urls
     public String albumKeys;  // JSON array of base64 keys
+    // synced reactions / reposts (v5)
+    public String reactionUsers;
+    public String repostUsers;
+    public String myReaction;
     // stage 3 channel post metadata
     public String author;
     public boolean silent;

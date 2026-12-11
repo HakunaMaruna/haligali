@@ -470,6 +470,96 @@ public final class ChatStore {
         return false;
     }
 
+    // ---- synced emoji reactions (HGREACT1) / repost counters (HGREPOST1) ----
+
+    private static final String RX_SEP = "\u0001";
+
+    /** Per-emoji reaction counts for a message, most popular first. */
+    public static java.util.LinkedHashMap<String, Integer> reactionCountsOf(Msg m) {
+        java.util.LinkedHashMap<String, Integer> counts = new java.util.LinkedHashMap<>();
+        if (m == null || m.reactionUsers == null || m.reactionUsers.isEmpty()) return counts;
+        for (String entry : m.reactionUsers.split(";")) {
+            int i = entry.indexOf(RX_SEP);
+            if (i < 0) continue;
+            String emoji = entry.substring(i + 1);
+            if (emoji.isEmpty()) continue;
+            counts.merge(emoji, 1, Integer::sum);
+        }
+        java.util.List<java.util.Map.Entry<String, Integer>> list = new ArrayList<>(counts.entrySet());
+        list.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        java.util.LinkedHashMap<String, Integer> sorted = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, Integer> e : list) sorted.put(e.getKey(), e.getValue());
+        return sorted;
+    }
+
+    /** Number of recorded reposts of a message. */
+    public static int repostCountOf(Msg m) {
+        if (m == null || m.repostUsers == null || m.repostUsers.isEmpty()) return 0;
+        int n = 0;
+        for (String k : m.repostUsers.split(";")) if (!k.isEmpty()) n++;
+        return n;
+    }
+
+    /**
+     * Set senderKey's reaction on a message (empty emoji clears it).
+     * Idempotent under MAM replay. Returns true when state changed.
+     */
+    public static synchronized boolean applyReaction(String peer, String msgId, String senderKey,
+                                                     String emoji, String myKey) {
+        if (peer == null || msgId == null || senderKey == null) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        String clean = emoji == null ? "" : emoji.trim();
+        for (Msg m : list) {
+            if (!msgId.equals(m.id)) continue;
+            java.util.LinkedHashMap<String, String> byUser = new java.util.LinkedHashMap<>();
+            if (m.reactionUsers != null && !m.reactionUsers.isEmpty()) {
+                for (String entry : m.reactionUsers.split(";")) {
+                    int i = entry.indexOf(RX_SEP);
+                    if (i > 0) byUser.put(entry.substring(0, i), entry.substring(i + 1));
+                }
+            }
+            String prev = byUser.get(senderKey);
+            if (clean.isEmpty()) byUser.remove(senderKey); else byUser.put(senderKey, clean);
+            if (java.util.Objects.equals(prev, clean.isEmpty() ? null : clean)
+                    && !(senderKey.equals(myKey) && !clean.equals(m.myReaction == null ? "" : m.myReaction))) {
+                return false;
+            }
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : byUser.entrySet()) {
+                if (sb.length() > 0) sb.append(';');
+                sb.append(e.getKey()).append(RX_SEP).append(e.getValue());
+            }
+            m.reactionUsers = sb.length() == 0 ? null : sb.toString();
+            if (senderKey.equals(myKey)) {
+                m.myReaction = clean;
+                m.liked = "\u2764\uFE0F".equals(clean);
+            }
+            notifyChanged();
+            return true;
+        }
+        return false;
+    }
+
+    /** Record one repost (dedupe key) on a message. Returns true when new. */
+    public static synchronized boolean applyRepost(String peer, String msgId, String dedupeKey) {
+        if (peer == null || msgId == null || dedupeKey == null || dedupeKey.isEmpty()) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        for (Msg m : list) {
+            if (!msgId.equals(m.id)) continue;
+            java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+            if (m.repostUsers != null && !m.repostUsers.isEmpty()) {
+                for (String k : m.repostUsers.split(";")) if (!k.isEmpty()) keys.add(k);
+            }
+            if (!keys.add(dedupeKey)) return false;
+            m.repostUsers = String.join(";", keys);
+            notifyChanged();
+            return true;
+        }
+        return false;
+    }
+
     /** Newest timestamp among all stored messages (used to seed the MAM cursor). */
     public static synchronized long maxMessageTimestamp() {
         init(appCtx);
@@ -1046,6 +1136,9 @@ public final class ChatStore {
                 e.albumKeys = arr.toString();
             } catch (Throwable ignored) { e.albumKeys = null; }
         } else e.albumKeys = null;
+        e.reactionUsers = m.reactionUsers;
+        e.repostUsers = m.repostUsers;
+        e.myReaction = m.myReaction;
         e.author = m.author;
         e.silent = m.silent;
         e.expiresAt = m.expiresAt;
@@ -1068,6 +1161,10 @@ public final class ChatStore {
                 m.replyPreview = e.replyPreview;
 
         m.forwardedFrom = e.forwardedFrom;
+        m.reactionUsers = e.reactionUsers;
+        m.repostUsers = e.repostUsers;
+        m.myReaction = e.myReaction == null ? "" : e.myReaction;
+        m.liked = "\u2764\uFE0F".equals(m.myReaction);
         m.author = e.author;
         m.silent = e.silent;
         m.expiresAt = e.expiresAt;

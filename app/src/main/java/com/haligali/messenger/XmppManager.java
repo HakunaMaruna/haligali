@@ -45,6 +45,10 @@ public class XmppManager {
     public static final String ENC_PREFIX = "HGENC1:";
     /** Control body: "HGDEL1:<message-id>" retracts (delete-for-all) a message. */
     public static final String DEL_PREFIX = "HGDEL1:";
+    /** Control body: "HGREACT1:<msg-id>:<emoji>" sets sender's reaction (empty emoji clears). */
+    public static final String REACT_PREFIX = "HGREACT1:";
+    /** Control body: "HGREPOST1:<orig-msg-id>:<target-peer>" records a forward of origMsgId. */
+    public static final String REPOST_PREFIX = "HGREPOST1:";
 
     public interface XmppListener {
         void onConnected(String ownBareJid);
@@ -252,6 +256,30 @@ public class XmppManager {
                         if (!targetId.isEmpty()) {
                             ChatStore.deleteMessageForAll(roomJid, targetId);
                             com.haligali.messenger.util.DiagLog.i("DELETE", "MUC retraction received room=" + roomJid + " id=" + targetId);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(REACT_PREFIX)) {
+                        String rest = mucBody.substring(REACT_PREFIX.length());
+                        int sep = rest.indexOf(':');
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (sep > 0 && senderKey != null) {
+                            String targetId = rest.substring(0, sep).trim();
+                            String emoji = rest.substring(sep + 1).trim();
+                            boolean changed = ChatStore.applyReaction(roomJid, targetId, senderKey, emoji, myReactionKey(roomJid));
+                            com.haligali.messenger.util.DiagLog.i("REACT", "MUC reaction room=" + roomJid + " id=" + targetId + " from=" + senderKey + " emoji=" + emoji + " changed=" + changed);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(REPOST_PREFIX)) {
+                        String rest = mucBody.substring(REPOST_PREFIX.length());
+                        int sep = rest.indexOf(':');
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (sep > 0 && senderKey != null) {
+                            String targetId = rest.substring(0, sep).trim();
+                            String target = rest.substring(sep + 1).trim();
+                            boolean changed = ChatStore.applyRepost(roomJid, targetId, senderKey + "@" + target);
+                            com.haligali.messenger.util.DiagLog.i("REPOST", "MUC repost room=" + roomJid + " id=" + targetId + " from=" + senderKey + " changed=" + changed);
                         }
                         return;
                     }
@@ -2723,6 +2751,41 @@ public class XmppManager {
         sendControlReliableAsync(peerBare, DEL_PREFIX + msgId, "DELETE");
     }
 
+    /** Reaction identity: bare JID in 1-1 chats, occupant JID in MUC rooms. */
+    private String myReactionKey(String peer) {
+        if (peer != null && isConferenceJid(peer)) {
+            String u = (username == null || username.trim().isEmpty()) ? "user" : username.trim();
+            return peer + "/" + u;
+        }
+        return ownBareJid();
+    }
+
+    /**
+     * Set my emoji reaction on a message: apply locally, then notify the peer
+     * with an MAM-archived HGREACT1 control stanza (empty emoji clears).
+     */
+    public void setMyReaction(String peer, String msgId, String emoji) {
+        if (peer == null || msgId == null || msgId.isEmpty()) return;
+        String normalized = normalizeJid(peer);
+        String clean = emoji == null ? "" : emoji.trim();
+        String myKey = myReactionKey(normalized);
+        com.haligali.messenger.data.ChatStore.applyReaction(normalized, msgId, myKey, clean, myKey);
+        sendControlReliableAsync(normalized, REACT_PREFIX + msgId + ":" + clean, "REACT");
+    }
+
+    /**
+     * Record that the original message (in origPeer) was forwarded to targetPeer:
+     * bump its repost counter locally and notify the source chat participants.
+     */
+    public void recordRepost(String origPeer, String origMsgId, String targetPeer) {
+        if (origPeer == null || origMsgId == null || origMsgId.isEmpty()) return;
+        String normalized = normalizeJid(origPeer);
+        String target = targetPeer == null ? "" : normalizeJid(targetPeer);
+        String key = myReactionKey(normalized) + "@" + target;
+        com.haligali.messenger.data.ChatStore.applyRepost(normalized, origMsgId, key);
+        sendControlReliableAsync(normalized, REPOST_PREFIX + origMsgId + ":" + target, "REPOST");
+    }
+
     private void handleIncoming(Stanza stanza) { handleIncoming(stanza, null, 0L, false, false); }
 
     private void handleIncoming(Stanza stanza, String stableId) { handleIncoming(stanza, stableId, 0L, false, false); }
@@ -2852,6 +2915,38 @@ public class XmppManager {
             if (!targetId.isEmpty()) {
                 com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);
                 com.haligali.messenger.util.DiagLog.i("DELETE", "retraction received peer=" + peer + " id=" + targetId);
+            }
+            return;
+        }
+
+        // Synced emoji reaction / repost counters (1-1 path; MUC handled by the room listener).
+        if (!isConferenceJid(peer) && body.startsWith(REACT_PREFIX)) {
+            String rest = body.substring(REACT_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0) {
+                String targetId = rest.substring(0, sep).trim();
+                String emoji = rest.substring(sep + 1).trim();
+                if (!targetId.isEmpty() && !fromBare.isEmpty()) {
+                    boolean changed = com.haligali.messenger.data.ChatStore.applyReaction(
+                            peer, targetId, fromBare, emoji, ownBareJid());
+                    com.haligali.messenger.util.DiagLog.i("REACT", "reaction peer=" + peer + " id=" + targetId
+                            + " from=" + fromBare + " emoji=" + emoji + " changed=" + changed);
+                }
+            }
+            return;
+        }
+        if (!isConferenceJid(peer) && body.startsWith(REPOST_PREFIX)) {
+            String rest = body.substring(REPOST_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0) {
+                String targetId = rest.substring(0, sep).trim();
+                String target = rest.substring(sep + 1).trim();
+                if (!targetId.isEmpty() && !fromBare.isEmpty()) {
+                    String key = fromBare + "@" + target;
+                    boolean changed = com.haligali.messenger.data.ChatStore.applyRepost(peer, targetId, key);
+                    com.haligali.messenger.util.DiagLog.i("REPOST", "repost peer=" + peer + " id=" + targetId
+                            + " from=" + fromBare + " target=" + target + " changed=" + changed);
+                }
             }
             return;
         }
