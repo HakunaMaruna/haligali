@@ -10,7 +10,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
             android:src="@drawable/ic_back" android:background="@null" android:contentDescription="@string/back"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/channel_settings_title" android:textColor="@color/text_primary"
+            android:id="@+id/settingsTitle" android:text="@string/channel_settings_title" android:textColor="@color/text_primary"
             android:textSize="22sp" android:textStyle="bold"/>
     </LinearLayout>
 
@@ -100,6 +100,40 @@
                         android:textColor="@color/text_secondary" android:textSize="12sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/privateSwitch"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/publishedCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:background="@drawable/bg_card" android:padding="14dp" android:visibility="gone">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/room_published_title" android:textColor="@color/text_primary"
+                        android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" android:text="@string/room_published_hint"
+                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/publishedSwitch"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/adminsOnlyCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:background="@drawable/bg_card" android:padding="14dp" android:visibility="gone">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/group_admins_only_title" android:textColor="@color/text_primary"
+                        android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" android:text="@string/group_admins_only_hint"
+                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/adminsOnlySwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             </LinearLayout>
 
@@ -194,7 +228,7 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/channel_invite_subscribers" android:textColor="@color/text_primary"
+                        android:id="@+id/membersTitle" android:text="@string/channel_invite_subscribers" android:textColor="@color/text_primary"
                         android:textSize="15sp" android:textStyle="bold"/>
                     <TextView android:id="@+id/memberCount" android:layout_width="wrap_content"
                         android:layout_height="wrap_content" android:textColor="@color/text_secondary"

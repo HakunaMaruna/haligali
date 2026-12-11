@@ -18,6 +18,18 @@
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginBottom="10dp">
+        <TextView android:id="@+id/typeGroup" android:layout_width="0dp" android:layout_height="40dp"
+            android:layout_weight="1" android:layout_marginEnd="6dp" android:gravity="center"
+            android:background="@drawable/bg_cache_chip" android:text="@string/new_group"
+            android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/typeChannel" android:layout_width="0dp" android:layout_height="40dp"
+            android:layout_weight="1" android:layout_marginStart="6dp" android:gravity="center"
+            android:background="@drawable/bg_cache_chip" android:text="@string/new_channel"
+            android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold"/>
+    </LinearLayout>
+
     <EditText android:id="@+id/inputJid" android:layout_width="match_parent"
         android:layout_height="48dp" android:background="@drawable/bg_input"
         android:hint="@string/new_chat_hint" android:textColor="@color/text_primary"

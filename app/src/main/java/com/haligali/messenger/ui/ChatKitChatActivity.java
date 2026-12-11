@@ -1874,7 +1874,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, this, peer, ChatStore.typeOf(peer));
         View statusDot = findViewById(R.id.statusDot);
         ImageView headerAvatar = findViewById(R.id.headerAvatar);
-        boolean channel = ChatStore.isChannel(peer);
+        boolean channel = ChatStore.isChannel(peer)
+                || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
         // Channels use the OMEMO switch on the channel screen; the chat lock is
         // only for a direct chat.
         if (encLockButton != null) {
@@ -1955,7 +1956,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
      * rejects posts from non-admins).
      */
     private void applyChannelPermissions() {
-        if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
+        if (peer == null || !(com.haligali.messenger.data.ChatStore.isChannel(peer)
+                || com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP)) return;
         final View host = findViewById(R.id.composerHost);
         final View readOnly = findViewById(R.id.channelReadOnly);
         if (host == null) return;
@@ -2279,7 +2281,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void showChatMenu(View anchor) {
         java.util.List<ChatMenu.Item> items = new java.util.ArrayList<>();
-        boolean channel = ChatStore.isChannel(peer);
+        boolean channel = ChatStore.isChannel(peer)
+                || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
         boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
         items.add(ChatMenu.Item.of(R.drawable.ic_search,
                 getString(channel ? R.string.menu_channel_search : R.string.menu_search),
@@ -2318,9 +2321,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void addChannelItems(java.util.List<ChatMenu.Item> items) {
         boolean manager = !"SUBSCRIBER".equals(channelRole);
         if (manager) {
-            items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(R.string.channel_settings),
+            items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_settings_title : R.string.channel_settings),
                     () -> openChannelSettings(false)));
-            items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(R.string.channel_invite_subscribers),
+            items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_invite_members : R.string.channel_invite_subscribers),
                     () -> openChannelSettings(true)));
             items.add(ChatMenu.Item.gap());
         }
