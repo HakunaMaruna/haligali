@@ -139,7 +139,7 @@
 
         <LinearLayout
             android:id="@+id/voiceRow"
-            android:layout_width="216dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:background="@drawable/bg_voice_capsule"
