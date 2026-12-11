@@ -2058,6 +2058,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleMeta = v.findViewById(R.id.articleMeta);
             reactionsRow = v.findViewById(R.id.reactionsRow);
             articleReactionsRow = v.findViewById(R.id.articleReactionsRow);
+            metaReply = v.findViewById(R.id.metaReply);
+            metaForward = v.findViewById(R.id.metaForward);
+            imageMetaReply = v.findViewById(R.id.imageMetaReply);
+            imageMetaForward = v.findViewById(R.id.imageMetaForward);
+            articleMetaReply = v.findViewById(R.id.articleMetaReply);
+            articleMetaForward = v.findViewById(R.id.articleMetaForward);
         }
     }
 
