@@ -496,7 +496,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Group consecutive messages from the same sender: tighter gaps and a single
         // timestamp under the last bubble instead of one under every message.
         boolean groupedPrev = groupedWith(items, pos, -1);
-        boolean groupedNext = groupedWith(items, pos, 1);
         h.itemView.setPadding(0, dp(h, groupedPrev ? 1 : 3), 0, dp(h, 3));
 
         // Selection mode visuals
@@ -570,13 +569,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setLayoutParams(bodyLp);
         }
         h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
-        if (groupedNext) {
-            // Keep one meta line per group; the bubble gets the bottom padding instead.
-            h.meta.setVisibility(View.GONE);
-            h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, dp(h, 8));
-        } else {
-            h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
-        }
+        // Timestamp on every message (713): meta stays visible even inside a
+        // burst; grouping only tightens the spacing between bubbles.
+        h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
 
         // Channel article: a full-width card instead of a narrow bubble.
