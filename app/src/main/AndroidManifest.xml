@@ -154,6 +154,7 @@
         <activity android:name=".ui.WallpaperSettingsActivity" android:exported="false" android:label="Обои чатов" />
         <activity android:name=".ui.ChannelSettingsActivity" android:exported="false" android:label="@string/channel_settings_title" />
         <activity android:name=".ui.RoomMembersActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.ForwardPickerActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.QrScanActivity" android:exported="false" android:screenOrientation="portrait"/>
         <activity android:name=".ui.ChannelInviteActivity" android:exported="false"
             android:label="@string/channel_invite"

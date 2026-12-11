@@ -706,4 +706,8 @@
     <string name="qr_scan_denied">Нужен доступ к камере, чтобы сканировать QR-код</string>
     <string name="friend_already">В друзьях</string>
     <string name="channel_member_already">уже участник</string>
+    <string name="forward_tab_friends">Друзья</string>
+    <string name="forward_tab_channels">Каналы и группы</string>
+    <string name="forward_search_hint">Поиск</string>
+    <string name="forward_empty">Ничего не найдено</string>
 </resources>
