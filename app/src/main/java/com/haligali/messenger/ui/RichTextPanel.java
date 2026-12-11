@@ -76,7 +76,10 @@ public final class RichTextPanel {
         toggle.setOnClickListener(v -> setExpanded(!expanded));
         toggle.setContentDescription(toggle.getContext().getString(R.string.format_expand));
 
-        input.setSelectionListener((start, end) -> refresh());
+        input.setSelectionListener((start, end) -> {
+            refresh();
+            if (end > start && !expanded) setExpanded(true);
+        });
         input.setShortcutListener(new RichEditText.ShortcutListener() {
             @Override public void onStyleShortcut(RichText.Style style) {
                 applyStyle(style);
