@@ -139,14 +139,13 @@
 
         <LinearLayout
             android:id="@+id/voiceRow"
-            android:layout_width="240dp"
+            android:layout_width="216dp"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@drawable/bg_voice_capsule"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
             android:visibility="gone">
 
             <LinearLayout
@@ -169,27 +168,16 @@
                 <com.haligali.messenger.ui.WaveformView
                     android:id="@+id/voiceWave"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="44dp"
                     android:layout_marginStart="10dp"
-                    android:layout_marginEnd="10dp"
                     android:layout_weight="1" />
 
-                <ImageButton
-                    android:id="@+id/voiceShare"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/bg_voice_blue"
-                    android:src="@drawable/ic_up_arrow"
-                    android:tint="#11131A"
-                    android:padding="10dp"
-                    android:scaleType="centerInside"
-                    android:contentDescription="@string/msg_forward_pick" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
@@ -202,16 +190,9 @@
                     android:textSize="11sp"
                     android:text="0:00 / 0:00" />
 
-                <com.haligali.messenger.ui.SliderView
-                    android:id="@+id/voiceSlider"
-                    android:layout_width="0dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="10dp"
-                    android:layout_weight="1" />
-
                 <TextView
                     android:id="@+id/voiceSpeed"
+                    android:layout_marginStart="10dp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_voice_chip"
@@ -226,17 +207,6 @@
                     android:singleLine="true"
                     android:visibility="gone" />
 
-                <ImageButton
-                    android:id="@+id/voiceStop"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_voice_btn"
-                    android:src="@drawable/ic_stop"
-                    android:tint="#E2E5F0"
-                    android:padding="9dp"
-                    android:scaleType="centerInside"
-                    android:contentDescription="@string/voice_stop" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout
