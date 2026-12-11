@@ -2813,6 +2813,12 @@ public class XmppManager {
         }
     }
 
+    /** Bot inline-keyboard callback: tell the bot peer which button was pressed (plain control, like HGDEL1). */
+    public void sendCallbackTo(String peer, String msgId, String data) {
+        if (peer == null || msgId == null || data == null) return;
+        sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
+    }
+
     /**
      * Reliable control delivery: wait briefly for a reconnecting connection
      * (sessions flap on battery-optimised phones), then fall back to a

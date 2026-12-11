@@ -236,6 +236,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
             @Override public void onQuickReply(Msg msg) { setReply(msg); }
             @Override public void onQuickForward(Msg msg) { showForwardPicker(msg); }
+            @Override public void onBotButton(Msg msg, String data) { xmpp.sendCallbackTo(peer, msg.id, data); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         adapter.setStickerPackListener(link -> showStickerPackPreview(link));
