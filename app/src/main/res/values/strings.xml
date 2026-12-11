@@ -682,4 +682,10 @@
     <string name="room_member_kick">Исключить участника</string>
     <string name="room_member_kicked">Участник исключён</string>
     <string name="room_member_kick_failed">Не удалось исключить участника</string>
+    <string name="group_add_members">Добавить участников</string>
+    <string name="room_member_banned">Участник исключён и не сможет вернуться</string>
+    <string name="room_member_make_admin">Сделать администратором</string>
+    <string name="room_member_remove_admin">Снять администратора</string>
+    <string name="room_member_admin_set">Права администратора обновлены</string>
+    <string name="room_member_admin_failed">Не удалось изменить права</string>
 </resources>

@@ -553,7 +553,45 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
             if (titleTv != null) titleTv.setText(g ? R.string.new_group : R.string.new_channel);
             input.setHint(g ? R.string.group_name_hint : R.string.channel_name_hint);
+            View ms = menu.findViewById(R.id.membersSection);
+            if (ms != null) ms.setVisibility(g ? View.VISIBLE : View.GONE);
+            View ml = menu.findViewById(R.id.membersLabel);
+            if (ml != null) ml.setVisibility(g ? View.VISIBLE : View.GONE);
         };
+        final java.util.Set<String> pickedMembers = new java.util.LinkedHashSet<>();
+        {
+            View ml2 = menu.findViewById(R.id.membersList);
+            if (ml2 instanceof android.widget.LinearLayout) {
+                android.widget.LinearLayout box = (android.widget.LinearLayout) ml2;
+                java.util.List<String> fr = new java.util.ArrayList<>();
+                try { fr.addAll(com.haligali.messenger.util.FriendsStore.list(this)); } catch (Throwable ignored) {}
+                for (String fj : fr) {
+                    final String fjid = fj;
+                    android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+                    row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(4), dp(8), dp(4), dp(8));
+                    android.widget.TextView nm = new android.widget.TextView(this);
+                    nm.setLayoutParams(new android.widget.LinearLayout.LayoutParams(0,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    nm.setText(com.haligali.messenger.XmppManager.displayName(fjid));
+                    nm.setTextColor(getColor(R.color.text_primary));
+                    nm.setTextSize(14);
+                    row.addView(nm);
+                    android.widget.TextView ck = new android.widget.TextView(this);
+                    ck.setText("\u2713");
+                    ck.setTextSize(16);
+                    ck.setTextColor(getColor(R.color.hg_primary_text));
+                    ck.setVisibility(View.GONE);
+                    row.addView(ck);
+                    row.setOnClickListener(v -> {
+                        if (pickedMembers.contains(fjid)) { pickedMembers.remove(fjid); ck.setVisibility(View.GONE); }
+                        else { pickedMembers.add(fjid); ck.setVisibility(View.VISIBLE); }
+                    });
+                    box.addView(row);
+                }
+            }
+        }
         refreshType.run();
         if (typeGroup != null) typeGroup.setOnClickListener(v -> { groupSel[0] = true; refreshType.run(); });
         if (typeChannel != null) typeChannel.setOnClickListener(v -> { groupSel[0] = false; refreshType.run(); });
@@ -564,6 +602,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             new Thread(() -> {
                 String roomJid = groupSel[0] ? XmppManager.get(this).createGroup(name)
                         : XmppManager.get(this).createChannel(name);
+                if (groupSel[0] && roomJid != null && !roomJid.isEmpty()) {
+                    for (String inv : pickedMembers) {
+                        try { XmppManager.get(this).inviteToChannel(roomJid, inv); } catch (Throwable ignored) {}
+                    }
+                }
                 ui.post(() -> {
                     if (roomJid == null || roomJid.isEmpty()) {
                         Toast.makeText(this, groupSel[0] ? "Не удалось создать группу" : "Не удалось создать канал", Toast.LENGTH_SHORT).show();
