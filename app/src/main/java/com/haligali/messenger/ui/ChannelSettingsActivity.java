@@ -247,6 +247,17 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }
         bindAutoDelete();
         if (autoDeleteLabel != null) autoDeleteLabel.setOnClickListener(v -> showAutoDeleteDialog());
+        View channelQrRow = findViewById(R.id.channelQrRow);
+        if (channelQrRow != null) {
+            channelQrRow.setOnClickListener(v -> {
+                String slug = roomJid == null ? "" : roomJid.split("@")[0];
+                if (slug.isEmpty()) return;
+                String nm = XmppManager.displayName(roomJid);
+                com.haligali.messenger.util.QrUtil.show(this,
+                        nm != null && !nm.isEmpty() ? nm : "@" + slug,
+                        "https://hydra.h2onetwork.pro/c/" + slug);
+            });
+        }
         findViewById(R.id.copyPublicLink).setOnClickListener(
                 v -> copyText(ChannelAddress.publicLink(roomJid)));
         findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
