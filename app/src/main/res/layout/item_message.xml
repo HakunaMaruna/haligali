@@ -137,53 +137,108 @@
             </FrameLayout>
         </FrameLayout>
 
-        <FrameLayout
+        <LinearLayout
             android:id="@+id/voiceRow"
-            android:layout_width="240dp" android:layout_height="96dp"
-            android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:paddingTop="10dp" android:paddingBottom="8dp"
+            android:layout_width="240dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_voice_capsule"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:visibility="gone">
+
             <LinearLayout
-                android:layout_width="match_parent" android:layout_height="match_parent"
-                android:orientation="vertical">
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageButton
+                    android:id="@+id/voicePlay"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="@drawable/bg_voice_btn"
+                    android:src="@drawable/ic_play"
+                    android:tint="#E2E5F0"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:contentDescription="@string/play" />
+
                 <com.haligali.messenger.ui.WaveformView
                     android:id="@+id/voiceWave"
-                    android:layout_width="match_parent" android:layout_height="52dp" />
-                <LinearLayout
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:gravity="center_vertical"
-                    android:layout_marginTop="4dp">
-                    <TextView
-                        android:id="@+id/voiceDuration"
-                        android:layout_width="0dp" android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textColor="@color/text_secondary" android:textSize="11sp"
-                        android:fontFeatureSettings="tnum"
-                        android:text="0:00 / 0:00" />
-                    <TextView
-                        android:id="@+id/voiceSpeed"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="1×" android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:textColor="@android:color/white"
-                        android:background="@drawable/bg_speed_chip"
-                        android:paddingStart="10dp" android:paddingEnd="10dp"
-                        android:paddingTop="4dp" android:paddingBottom="4dp"
-                        android:visibility="gone" />
-                </LinearLayout>
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/voiceShare"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_voice_blue"
+                    android:src="@drawable/ic_up_arrow"
+                    android:tint="#11131A"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:contentDescription="@string/msg_forward_pick" />
             </LinearLayout>
-            <ImageButton
-                android:id="@+id/voicePlay"
-                android:layout_width="46dp" android:layout_height="46dp"
-                android:layout_gravity="start|top"
-                android:layout_marginStart="6dp" android:layout_marginTop="3dp"
-                android:background="@drawable/bg_circle_dark"
-                android:src="@drawable/ic_play"
-                android:tint="@color/hg_on_primary"
-                android:padding="11dp"
-                android:scaleType="centerInside"
-                android:contentDescription="@string/play" />
-        </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/voiceDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:text="0:00 / 0:00" />
+
+                <com.haligali.messenger.ui.SliderView
+                    android:id="@+id/voiceSlider"
+                    android:layout_width="0dp"
+                    android:layout_height="20dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/voiceSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_voice_chip"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="1×"
+                    android:textColor="#E2E5F0"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/voiceStop"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_voice_btn"
+                    android:src="@drawable/ic_stop"
+                    android:tint="#E2E5F0"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
+                    android:contentDescription="@string/voice_stop" />
+            </LinearLayout>
+        </LinearLayout>
         <LinearLayout
             android:id="@+id/fileRow"
             android:layout_width="wrap_content" android:layout_height="wrap_content"

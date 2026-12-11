@@ -175,7 +175,8 @@ public class WaveformView extends View {
                     if (edge > 1f) edge = 1f;
                     if (edge < 0f) edge = 0f;
                     float a = (0.20f + 0.80f * g) * (0.55f + 0.45f * edge);
-                    int base = (fx <= progress) ? playedColor : unplayedColor;
+                    int base = (g >= 0.55f) ? ((fx <= progress) ? 0xFFF3F0E6 : 0xFF9EA4B8)
+                            : (g >= 0.25f ? 0xFF8F95A8 : 0xFF333646);
                     dot.setColor((base & 0x00FFFFFF) | (Math.round(255f * a) << 24));
                     canvas.drawCircle(x, y, dotR, dot);
                 }
@@ -185,7 +186,7 @@ public class WaveformView extends View {
             float thumbY = cy + ampP * 0.40f * dotsH
                     * (float) Math.sin(4.0 * Math.PI * progress - animPhase);
             if (playingAnim || touching) {
-                glow.setColor((playedColor & 0x00FFFFFF) | (90 << 24));
+                glow.setColor((0xFFF3F0E6 & 0x00FFFFFF) | (90 << 24));
                 canvas.drawCircle(px, thumbY, dp(9f), glow);
             }
             glow.setColor(0xFFFFFFFF);
