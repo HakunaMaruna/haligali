@@ -257,7 +257,11 @@ public class XmppManager {
                     String mucBody = msg.getBody();
                     if (mucBody != null && mucBody.startsWith(DEL_PREFIX)) {
                         String targetId = mucBody.substring(DEL_PREFIX.length()).trim();
-                        if (!targetId.isEmpty()) {
+                        String senderBare = msg.getFrom() != null ? msg.getFrom().asBareJid().toString() : "";
+                        boolean mgr = !senderBare.isEmpty() && isRoomManager(roomJid, senderBare);
+                        if (mgr) DiagLog.i("DELETE", "MUC retraction by manager room=" + roomJid + " id=" + targetId);
+                        else DiagLog.w("DELETE", "MUC retraction IGNORED (not manager) room=" + roomJid + " from=" + senderBare + " id=" + targetId);
+                        if (!targetId.isEmpty() && mgr) {
                             ChatStore.deleteMessageForAll(roomJid, targetId);
                             com.haligali.messenger.util.DiagLog.i("DELETE", "MUC retraction received room=" + roomJid + " id=" + targetId);
                         }
@@ -916,6 +920,23 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             String want = normalizeJid(jid).toLowerCase(java.util.Locale.US);
+            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
+                if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Owner/admin AFFILIATION check (no occupant-role fallback): true manager rights. */
+    public boolean isRoomManager(String roomJid, String jid) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            String want = normalizeJid(jid).toLowerCase(java.util.Locale.US);
+            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getOwners()) {
+                if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
+            }
             for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
                 if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
             }
@@ -3069,6 +3090,7 @@ public class XmppManager {
 
         // Message retraction (delete-for-all) from the other participant.
         if (body.startsWith(DEL_PREFIX)) {
+            if (isConferenceJid(peer)) return; // room retraction gated in MUC listener
             String targetId = body.substring(DEL_PREFIX.length()).trim();
             if (!targetId.isEmpty()) {
                 com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);

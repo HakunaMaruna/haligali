@@ -323,9 +323,8 @@
 
     <!-- HG Aurora: extracted layout copy -->
     <string name="login_server_hint">Сервер встроенный. Ничего вводить не нужно — только логин и пароль.</string>
-    <string name="login_username_note">часть логина до @</string>
     <string name="login_footer">Шифрование сообщений end-to-end. HG Aurora.</string>
-    <string name="register_server_hint">Регистрация на встроенном сервере. Ничего вводить не нужно кроме логина (часть до @) и пароля.</string>
+    <string name="register_server_hint">Регистрация на встроенном сервере. Ничего вводить не нужно — только логин и пароль.</string>
     <string name="settings_upload_photo">Загрузить фото профиля</string>
     <string name="settings_diagnostics">Диагностика</string>
     <string name="settings_logs">Логи приложения</string>
@@ -340,7 +339,7 @@
     <string name="err_username_empty">Введите логин</string>
     <string name="err_username_short">Логин слишком короткий (минимум 5 символов, короткие имена из 4 букв запрещены)</string>
     <string name="err_username_long">Логин слишком длинный</string>
-    <string name="err_username_chars">Только латиница, цифры, точка, _ или -</string>
+    <string name="err_username_chars">Буквы, цифры, точка, _, + или -</string>
     <string name="err_username_start">Логин не может начинаться с символа</string>
     <string name="err_username_reserved">Это имя зарезервировано</string>
     <string name="logs_saved">Логи сохранены</string>
@@ -688,4 +687,15 @@
     <string name="room_member_remove_admin">Снять администратора</string>
     <string name="room_member_admin_set">Права администратора обновлены</string>
     <string name="room_member_admin_failed">Не удалось изменить права</string>
+    <string name="msg_delete_no_rights">Удалять сообщения здесь могут только администраторы и владелец</string>
+    <string name="room_members_title">Участники</string>
+    <string name="room_members_search">Поиск участников</string>
+    <string name="room_members_empty">Никого не найдено</string>
+    <string name="room_members_all">Все участники</string>
+    <string name="room_member_kick_confirm">Исключить участника? Он не сможет вернуться в эту комнату.</string>
+    <string name="room_member_kick">Исключить</string>
+    <string name="deeplink_copied">Текст ссылки скопирован</string>
+    <string name="deeplink_join_failed">Не удалось войти в канал</string>
+    <string name="profile_qr">Мой QR-код</string>
+    <string name="profile_qr_share">Поделиться ссылкой</string>
 </resources>

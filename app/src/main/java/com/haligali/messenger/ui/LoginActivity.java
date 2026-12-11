@@ -26,6 +26,7 @@ public class LoginActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
+        ((HydraBrandView) findViewById(R.id.hydraBrand)).setStaticMode(true);
 
         username = findViewById(R.id.username);
         password = findViewById(R.id.password);
@@ -67,7 +68,7 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void doLogin() {
-        String user = stripDomain(username.getText().toString().trim());
+        String user = stripDomain(username.getText().toString().trim()).toLowerCase(java.util.Locale.ROOT);
         String pass = password.getText().toString();
 
         if (user.isEmpty() || pass.isEmpty()) { toast(getString(R.string.err_fields)); return; }

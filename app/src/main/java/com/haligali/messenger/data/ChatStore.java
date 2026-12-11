@@ -512,6 +512,7 @@ public final class ChatStore {
         String clean = emoji == null ? "" : emoji.trim();
         for (Msg m : list) {
             if (!msgId.equals(m.id)) continue;
+            if (m.deletedForAll) return false;
             java.util.LinkedHashMap<String, String> byUser = new java.util.LinkedHashMap<>();
             if (m.reactionUsers != null && !m.reactionUsers.isEmpty()) {
                 for (String entry : m.reactionUsers.split(";")) {
@@ -548,6 +549,7 @@ public final class ChatStore {
         if (list == null) return false;
         for (Msg m : list) {
             if (!msgId.equals(m.id)) continue;
+            if (m.deletedForAll) return false;
             java.util.Set<String> keys = new java.util.LinkedHashSet<>();
             if (m.repostUsers != null && !m.repostUsers.isEmpty()) {
                 for (String k : m.repostUsers.split(";")) if (!k.isEmpty()) keys.add(k);
@@ -733,6 +735,7 @@ public final class ChatStore {
                 m.imageUri = null;
                 m.mediaUrl = null; m.mediaLocalPath = null; m.mediaKind = null;
                 m.deletedForAll = true;
+                m.reactionUsers = null; m.myReaction = null; m.repostUsers = null; m.liked = false;
                 markTombstone(msgId);
                 if (appCtx != null) try { AppDatabase.get(appCtx).messages().deleteForAll(msgId); } catch (Throwable ignored) {}
                 notifyChanged();

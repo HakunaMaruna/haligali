@@ -127,6 +127,14 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
 
         findViewById(R.id.inviteButton).setOnClickListener(v -> openInviteScreen());
+        {
+            android.view.View membersRow = findViewById(R.id.membersOpenRow);
+            if (membersRow != null) membersRow.setOnClickListener(v -> {
+                Intent mi = new Intent(this, RoomMembersActivity.class);
+                mi.putExtra(RoomMembersActivity.EXTRA_ROOM, roomJid);
+                startActivity(mi);
+            });
+        }
 
         roleLabel = findViewById(R.id.channelRoleLabel);
         adminList = findViewById(R.id.adminList);
@@ -848,6 +856,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 }
                 memberCount.setText(getResources().getQuantityString(
                         R.plurals.channel_members_count, accepted, accepted));
+                if (memberList.getVisibility() == android.view.View.VISIBLE) {
                 memberList.removeAllViews();
                 for (String jid : list) {
                     boolean waiting = false;
@@ -872,6 +881,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                         line.addView(mark);
                     }
                     memberList.addView(line);
+                }
                 }
             });
         }, "channel-members").start();

@@ -284,6 +284,16 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             });
         }
         android.view.View del = menu.findViewById(R.id.actionDelete);
+        if (del != null) {
+            final android.view.View delRow = del;
+            delRow.setVisibility(android.view.View.GONE);
+            new Thread(() -> {
+                boolean mgr = false;
+                try { mgr = XmppManager.get(WallActivity.this).isRoomManager(msg.peer, XmppManager.get(WallActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                final boolean isMgr = mgr;
+                WallActivity.this.runOnUiThread(() -> delRow.setVisibility(isMgr ? android.view.View.VISIBLE : android.view.View.GONE));
+            }, "wall-delete-gate").start();
+        }
         if (del != null) del.setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
