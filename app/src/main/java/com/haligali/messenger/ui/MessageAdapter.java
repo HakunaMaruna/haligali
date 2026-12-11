@@ -1576,7 +1576,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else {
             setVoiceTime(h, 0, (int) m.durationMs);
         }
-        if (!playing) { h.voiceWave.setProgress(0f); h.voiceSlider.setProgress(0f); }
+        if (!playing) h.voiceWave.setProgress(0f);
         h.voiceSpeed.setText(speedLabel(vp.speed()));
 
         h.voicePlay.setOnClickListener(v -> {
@@ -1598,25 +1598,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
             vp.seekTo(m.id, fraction);
         });
-        h.voiceSlider.setOnSeekListener(fraction -> {
-            String path = resolvePath(m);
-            if (path == null) return;
-            if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
-            vp.seekTo(m.id, fraction);
-        });
-        h.voiceStop.setOnClickListener(v -> {
-            vp.stop();
-            markPlaying(null);
-            h.voicePlay.setImageResource(R.drawable.ic_play);
-            h.voiceWave.setPlayingAnim(false);
-            h.voiceWave.setProgress(0f);
-            h.voiceSlider.setProgress(0f);
-            setVoiceTime(h, 0, (int) m.durationMs);
-        });
-        h.voiceShare.setOnClickListener(v -> {
-            if (actionListener != null) actionListener.onQuickForward(m);
-        });
-
         h.voiceSpeed.setOnClickListener(v -> {
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
@@ -1881,7 +1862,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
                     h.voiceWave.setPlayingAnim(isPlaying);
                     h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
-                    h.voiceSlider.setProgress(dur > 0 ? (float) ms / dur : 0f);
                     setVoiceTime(h, ms, dur > 0 ? dur : (int) m.durationMs);
                     h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
                 });
@@ -1892,7 +1872,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voicePlay.setImageResource(R.drawable.ic_play);
                     h.voiceWave.setPlayingAnim(false);
                     h.voiceWave.setProgress(0f);
-                    h.voiceSlider.setProgress(0f);
                     setVoiceTime(h, 0, (int) m.durationMs);
                 });
             }
@@ -2050,9 +2029,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.ViewGroup voiceRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final ImageView image;
-        final ImageButton voicePlay, voiceStop, voiceShare;
+        final ImageButton voicePlay;
         final WaveformView voiceWave;
-    final SliderView voiceSlider;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
         final ImageView imageAction, fileAction;
         final ImageView videoBadge;
@@ -2084,9 +2062,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
             voiceWave = v.findViewById(R.id.voiceWave);
-        voiceStop = v.findViewById(R.id.voiceStop);
-        voiceShare = v.findViewById(R.id.voiceShare);
-        voiceSlider = v.findViewById(R.id.voiceSlider);
             voiceDuration = v.findViewById(R.id.voiceDuration);
             voiceSpeed = v.findViewById(R.id.voiceSpeed);
             fileRow = v.findViewById(R.id.fileRow);
