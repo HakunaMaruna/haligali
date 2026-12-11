@@ -2919,8 +2919,12 @@ public class XmppManager {
             return;
         }
 
-        // Synced emoji reaction / repost counters (1-1 path; MUC handled by the room listener).
-        if (!isConferenceJid(peer) && body.startsWith(REACT_PREFIX)) {
+        // Synced emoji reaction / repost counters (1-1 path). Room reactions
+        // arrive here too via the global stanza listener, but only the MUC
+        // listener knows the occupant JID, so just swallow them here instead
+        // of falling through to store+notify as a plain message.
+        if (body.startsWith(REACT_PREFIX)) {
+            if (isConferenceJid(peer)) return;
             String rest = body.substring(REACT_PREFIX.length());
             int sep = rest.indexOf(':');
             if (sep > 0) {
@@ -2935,7 +2939,8 @@ public class XmppManager {
             }
             return;
         }
-        if (!isConferenceJid(peer) && body.startsWith(REPOST_PREFIX)) {
+        if (body.startsWith(REPOST_PREFIX)) {
+            if (isConferenceJid(peer)) return;
             String rest = body.substring(REPOST_PREFIX.length());
             int sep = rest.indexOf(':');
             if (sep > 0) {

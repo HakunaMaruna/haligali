@@ -120,6 +120,16 @@ public final class Notifier {
     }
 
     public static void show(Context ctx, String peer, String text, boolean silentPost) {
+        // Control stanzas (reactions, reposts, retractions, clears, ciphertext)
+        // must never leak into a notification as raw text.
+        if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)
+                || text.startsWith(XmppManager.REPOST_PREFIX)
+                || text.startsWith(XmppManager.DEL_PREFIX)
+                || text.startsWith(XmppManager.CLEAR_PREFIX)
+                || text.startsWith(XmppManager.ENC_PREFIX)
+                || text.startsWith(Crypto.KEY_PREFIX))) {
+            return;
+        }
         try {
             init(ctx);
             if (!canNotify(ctx)) return;
