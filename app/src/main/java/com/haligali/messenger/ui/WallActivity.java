@@ -254,7 +254,16 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         });
         android.view.View open = menu.findViewById(R.id.actionReply);
         if (open != null) {
-            ((android.widget.TextView) open).setText(R.string.profile_open_chat);
+            // actionReply is a LinearLayout row; relabel its TextView child.
+            if (open instanceof android.view.ViewGroup) {
+                android.view.ViewGroup row = (android.view.ViewGroup) open;
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    if (row.getChildAt(i) instanceof android.widget.TextView) {
+                        ((android.widget.TextView) row.getChildAt(i)).setText(R.string.profile_open_chat);
+                        break;
+                    }
+                }
+            }
             open.setOnClickListener(v -> { popup.dismiss(); openPost(msg); });
         }
         android.view.View fwd = menu.findViewById(R.id.actionForward);
