@@ -349,6 +349,12 @@
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
             android:gravity="center_vertical" android:layout_marginTop="2dp">
+            <com.haligali.messenger.ui.HeartView
+                android:id="@+id/articleLikeHeart"
+                android:layout_width="16dp" android:layout_height="15dp"
+                android:layout_marginEnd="6dp"
+                android:visibility="gone"
+                android:importantForAccessibility="no"/>
             <ImageView android:id="@+id/articleLock"
                 android:layout_width="14dp" android:layout_height="14dp"
                 android:layout_marginEnd="4dp"

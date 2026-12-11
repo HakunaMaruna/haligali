@@ -221,14 +221,39 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 });
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
+
+        // Article card children are TextViews: the body swallows touches, so
+        // View long-click never fires there. Route long press through a
+        // gesture detector like photos do, keeping double-tap like.
+        final android.view.GestureDetector articleGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public void onLongPress(android.view.MotionEvent e) {
+                        Msg msg = h.currentMsg;
+                        if (msg == null || actionListener == null) return;
+                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard != null ? h.articleCard : h.bubble);
+                        if (selectionMode) { toggleSelection(msg); return; }
+                        pulseId = msg.id;
+                        int ap = h.getBindingAdapterPosition();
+                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+                        else actionListener.onMessageAction(msg);
+                    }
+                });
+        android.view.View.OnTouchListener articleTouch = (view, event) -> {
+            likeGesture.onTouchEvent(event);
+            articleGesture.onTouchEvent(event);
+            return false;
+        };
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
         if (h.articleCard != null) h.articleCard.setOnTouchListener(likeTouch);
-        if (h.articleBody != null) h.articleBody.setOnTouchListener(likeTouch);
-        if (h.articleTitle != null) h.articleTitle.setOnTouchListener(likeTouch);
-        if (h.articleSource != null) h.articleSource.setOnTouchListener(likeTouch);
-        if (h.articleMeta != null) h.articleMeta.setOnTouchListener(likeTouch);
-        if (h.articleImage != null) h.articleImage.setOnTouchListener(likeTouch);
+        if (h.articleBody != null) h.articleBody.setOnTouchListener(articleTouch);
+        if (h.articleTitle != null) h.articleTitle.setOnTouchListener(articleTouch);
+        if (h.articleSource != null) h.articleSource.setOnTouchListener(articleTouch);
+        if (h.articleMeta != null) h.articleMeta.setOnTouchListener(articleTouch);
+        if (h.articleImage != null) h.articleImage.setOnTouchListener(articleTouch);
+        if (h.articleMore != null) h.articleMore.setOnTouchListener(articleTouch);
+        if (h.articleLock != null) h.articleLock.setOnTouchListener(articleTouch);
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
@@ -727,13 +752,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
-            if (h.articleBody != null) h.articleBody.setOnLongClickListener(actions);
-            if (h.articleTitle != null) h.articleTitle.setOnLongClickListener(actions);
-            if (h.articleSource != null) h.articleSource.setOnLongClickListener(actions);
-            if (h.articleMeta != null) h.articleMeta.setOnLongClickListener(actions);
-            if (h.articleImage != null) h.articleImage.setOnLongClickListener(actions);
-            if (h.articleMore != null) h.articleMore.setOnLongClickListener(actions);
-            if (h.articleLock != null) h.articleLock.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
@@ -751,13 +769,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(null);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
-            if (h.articleBody != null) h.articleBody.setOnLongClickListener(null);
-            if (h.articleTitle != null) h.articleTitle.setOnLongClickListener(null);
-            if (h.articleSource != null) h.articleSource.setOnLongClickListener(null);
-            if (h.articleMeta != null) h.articleMeta.setOnLongClickListener(null);
-            if (h.articleImage != null) h.articleImage.setOnLongClickListener(null);
-            if (h.articleMore != null) h.articleMore.setOnLongClickListener(null);
-            if (h.articleLock != null) h.articleLock.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
         applyLock(h, m);
@@ -811,6 +822,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
         }
         if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
+        if (h.articleLikeHeart != null) {
+            h.articleLikeHeart.animate().cancel();
+            h.articleLikeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
+            if (m.liked) {
+                h.articleLikeHeart.setScaleX(0.5f);
+                h.articleLikeHeart.setScaleY(0.5f);
+                h.articleLikeHeart.setAlpha(0f);
+                h.articleLikeHeart.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+            }
+        }
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
         if (h.articleLock != null) {
             h.articleLock.setVisibility(View.GONE);
@@ -1965,6 +1987,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView imageAction, fileAction;
         final ImageView videoBadge;
         final View likeHeart;
+        final View articleLikeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
         final android.widget.LinearLayout articleCard;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
@@ -2004,6 +2027,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             replyAuthor = v.findViewById(R.id.replyAuthor);
             replyLine = v.findViewById(R.id.replyLine);
             likeHeart = v.findViewById(R.id.likeHeart);
+            articleLikeHeart = v.findViewById(R.id.articleLikeHeart);
             linkPreview = v.findViewById(R.id.linkPreview);
             albumContainer = v.findViewById(R.id.albumContainer);
             pollContainer = v.findViewById(R.id.pollContainer);
