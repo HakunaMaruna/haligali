@@ -69,4 +69,15 @@
             android:layout_marginStart="14dp" android:text="@string/channel_catalog"
             android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
     </LinearLayout>
+    <LinearLayout android:id="@+id/actionScanQr"
+        android:layout_width="match_parent" android:layout_height="52dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:clickable="true" android:focusable="true"
+        android:paddingStart="12dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="24dp" android:layout_height="24dp"
+            android:src="@drawable/ic_qr" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/qr_scan_menu"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+    </LinearLayout>
 </LinearLayout>

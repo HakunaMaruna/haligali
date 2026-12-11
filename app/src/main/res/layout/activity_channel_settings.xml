@@ -16,44 +16,56 @@
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:gravity="center_horizontal" android:padding="20dp">
+            android:orientation="vertical" android:padding="16dp">
 
-            <FrameLayout android:layout_width="104dp" android:layout_height="104dp" android:layout_marginTop="8dp"
-                android:background="@drawable/bg_avatar_ring_accent">
-                <TextView android:id="@+id/avatar" android:layout_width="94dp" android:layout_height="94dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/avatar_bg" android:gravity="center"
-                    android:textColor="@color/hg_on_primary" android:textSize="34sp" android:textStyle="bold"
-                    android:importantForAccessibility="no"/>
-                <ImageView android:id="@+id/avatarPhoto" android:layout_width="94dp" android:layout_height="94dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/avatar_bg" android:clipToOutline="true"
-                    android:scaleType="centerCrop" android:visibility="gone"
-                    android:importantForAccessibility="no"/>
-                <TextView android:id="@+id/changePhoto" android:layout_width="94dp" android:layout_height="94dp"
-                    android:layout_gravity="center" android:gravity="center" android:text="@string/channel_photo_change"
-                    android:textColor="@color/hg_on_primary" android:textSize="12sp"
-                    android:background="#66000000"/>
-            </FrameLayout>
-
-            <EditText android:id="@+id/channelName" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="14dp" android:background="@drawable/bg_input" android:padding="10dp"
-                android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold"
-                android:hint="@string/channel_name_hint" android:textColorHint="@color/text_secondary"
-                android:inputType="text" android:maxLines="1"/>
-            <TextView android:id="@+id/channelJid" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="13sp"/>
-            <TextView android:id="@+id/channelRoleLabel" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:layout_marginTop="6dp"
-                android:textColor="@color/hg_primary_text" android:textSize="13sp"
-                android:textStyle="bold" android:visibility="gone"/>
-
+            <!-- Group: Main -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/room_group_main" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="20dp" android:orientation="vertical"
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp" android:padding="16dp">
+                <FrameLayout android:layout_width="104dp" android:layout_height="104dp"
+                    android:layout_gravity="center_horizontal"
+                    android:background="@drawable/bg_avatar_ring_accent">
+                    <TextView android:id="@+id/avatar" android:layout_width="94dp" android:layout_height="94dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/avatar_bg" android:gravity="center"
+                        android:textColor="@color/hg_on_primary" android:textSize="34sp" android:textStyle="bold"
+                        android:importantForAccessibility="no"/>
+                    <ImageView android:id="@+id/avatarPhoto" android:layout_width="94dp" android:layout_height="94dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/avatar_bg" android:clipToOutline="true"
+                        android:scaleType="centerCrop" android:visibility="gone"
+                        android:importantForAccessibility="no"/>
+                    <TextView android:id="@+id/changePhoto" android:layout_width="94dp" android:layout_height="94dp"
+                        android:layout_gravity="center" android:gravity="center" android:text="@string/channel_photo_change"
+                        android:textColor="@color/hg_on_primary" android:textSize="12sp"
+                        android:background="#66000000"/>
+                </FrameLayout>
+                <EditText android:id="@+id/channelName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp" android:background="@drawable/bg_input" android:padding="10dp"
+                    android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold"
+                    android:hint="@string/channel_name_hint" android:textColorHint="@color/text_secondary"
+                    android:inputType="text" android:maxLines="1"/>
+                <TextView android:id="@+id/channelJid" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                <TextView android:id="@+id/channelRoleLabel" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                    android:textStyle="bold" android:visibility="gone"/>
+            </LinearLayout>
+
+            <!-- Group: Description -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/channel_description" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:orientation="vertical"
                 android:background="@drawable/bg_card" android:padding="16dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/channel_description" android:textColor="@color/text_primary"
-                    android:textSize="14sp" android:textStyle="bold"/>
                 <include layout="@layout/composer_format_panel"/>
                 <com.haligali.messenger.ui.RichEditText android:id="@+id/channelDescription" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="4dp"
@@ -69,11 +81,20 @@
                     android:textStyle="bold" android:background="@drawable/bg_btn_secondary"/>
             </LinearLayout>
 
+            <!-- Group: Access -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/room_group_access" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:orientation="horizontal" android:gravity="center_vertical"
-                android:background="@drawable/bg_card" android:padding="16dp">
+                android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical"
+                android:minHeight="56dp" android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_shield" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_marginStart="14dp" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/channel_encryption_omemo" android:textColor="@color/text_primary"
                         android:textSize="15sp"/>
@@ -87,11 +108,14 @@
 
             <!-- Owner only: switch between a public and a members-only channel. -->
             <LinearLayout android:id="@+id/privacyCard" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:background="@drawable/bg_card" android:padding="16dp" android:visibility="gone">
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_lock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:orientation="vertical">
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/channel_private" android:textColor="@color/text_primary"
                         android:textSize="15sp"/>
@@ -104,11 +128,14 @@
             </LinearLayout>
 
             <LinearLayout android:id="@+id/publishedCard" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:background="@drawable/bg_card" android:padding="16dp" android:visibility="gone">
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_eye" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:orientation="vertical">
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/room_published_title" android:textColor="@color/text_primary"
                         android:textSize="15sp"/>
@@ -121,11 +148,14 @@
             </LinearLayout>
 
             <LinearLayout android:id="@+id/adminsOnlyCard" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:background="@drawable/bg_card" android:padding="16dp" android:visibility="gone">
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_megaphone" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:orientation="vertical">
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/group_admins_only_title" android:textColor="@color/text_primary"
                         android:textSize="15sp"/>
@@ -139,11 +169,14 @@
 
             <!-- Owner/admin: author signature under posts. -->
             <LinearLayout android:id="@+id/signatureCard" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:background="@drawable/bg_card" android:padding="16dp" android:visibility="gone">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:orientation="vertical">
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_pen" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/channel_signature" android:textColor="@color/text_primary"
                         android:textSize="15sp"/>
@@ -157,11 +190,14 @@
 
             <!-- Owner/admin: protected channel (no forward/save). -->
             <LinearLayout android:id="@+id/protectedCard" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:background="@drawable/bg_card" android:padding="16dp" android:visibility="gone">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:orientation="vertical">
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_lock_off" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/channel_protected" android:textColor="@color/text_primary"
                         android:textSize="15sp"/>
@@ -175,23 +211,30 @@
 
             <!-- Owner/admin: auto-delete timer. -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:orientation="vertical"
-                android:background="@drawable/bg_card" android:padding="16dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/channel_autodelete" android:textColor="@color/text_primary"
-                    android:textSize="15sp" android:textStyle="bold"/>
-                <TextView android:id="@+id/autoDeleteLabel" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:layout_marginTop="6dp"
-                    android:textColor="@color/hg_primary_text" android:textSize="14sp"/>
+                android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical"
+                android:minHeight="56dp" android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_clock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="14dp" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/channel_autodelete" android:textColor="@color/text_primary"
+                        android:textSize="15sp" android:textStyle="bold"/>
+                    <TextView android:id="@+id/autoDeleteLabel" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                        android:textColor="@color/hg_primary_text" android:textSize="14sp"/>
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- Owner and admins of the channel; owner can appoint and revoke. -->
+            <!-- Group: Admins -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/channel_admin_section" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:orientation="vertical"
+                android:layout_marginTop="8dp" android:orientation="vertical"
                 android:background="@drawable/bg_card" android:padding="16dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/channel_admin_section" android:textColor="@color/text_primary"
-                    android:textSize="15sp" android:textStyle="bold"/>
                 <LinearLayout android:id="@+id/adminList" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="6dp"
                     android:orientation="vertical"/>
@@ -202,59 +245,84 @@
                     android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
 
-            <!-- Public address: @username is the room localpart from the MUC JID. -->
+            <!-- Group: Address. Public @username is the room localpart from the MUC JID. -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/channel_address_section" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:orientation="vertical"
-                android:background="@drawable/bg_card" android:padding="16dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/channel_address_section" android:textColor="@color/text_primary"
-                    android:textSize="15sp" android:textStyle="bold"/>
+                android:layout_marginTop="8dp" android:orientation="vertical"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="12dp">
                 <TextView android:id="@+id/channelUsername" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                    android:layout_height="wrap_content"
                     android:textColor="@color/text_primary" android:textSize="15sp"/>
                 <TextView android:id="@+id/channelPublicLink" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="2dp"
                     android:textColor="@color/hg_primary_text" android:textSize="13sp"/>
-                <TextView android:id="@+id/copyPublicLink" android:layout_width="match_parent"
-                    android:layout_height="40dp" android:layout_marginTop="8dp" android:gravity="center"
-                    android:text="@string/channel_address_copy" android:textColor="@color/hg_primary_text"
-                    android:textSize="14sp" android:textStyle="bold"
-                    android:background="@drawable/bg_btn_secondary"/>
-                <TextView android:id="@+id/channelQrRow" android:layout_width="match_parent"
-                    android:layout_height="40dp" android:layout_marginTop="8dp" android:gravity="center"
-                    android:text="@string/profile_qr" android:textColor="@color/hg_primary_text"
-                    android:textSize="14sp" android:textStyle="bold"
-                    android:background="@drawable/bg_btn_secondary"/>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:background="@color/divider" android:layout_marginTop="12dp"/>
+                <LinearLayout android:id="@+id/copyPublicLink" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:minHeight="52dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:clickable="true" android:focusable="true">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                        android:src="@drawable/ic_copy" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:text="@string/channel_address_copy" android:textColor="@color/hg_primary_text"
+                        android:textSize="15sp" android:textStyle="bold"/>
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:background="@color/divider"/>
+                <LinearLayout android:id="@+id/channelQrRow" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:minHeight="52dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:clickable="true" android:focusable="true">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                        android:src="@drawable/ic_qr" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:text="@string/profile_qr" android:textColor="@color/hg_primary_text"
+                        android:textSize="15sp" android:textStyle="bold"/>
+                </LinearLayout>
             </LinearLayout>
 
+            <!-- Group: Members -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/room_group_members" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:orientation="vertical"
-                android:background="@drawable/bg_card" android:padding="16dp">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:id="@+id/membersTitle" android:text="@string/channel_invite_subscribers" android:textColor="@color/text_primary"
-                        android:textSize="15sp" android:textStyle="bold"/>
+                android:layout_marginTop="8dp" android:orientation="vertical"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="12dp">
+                <LinearLayout android:id="@+id/membersOpenRow" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="horizontal"
+                    android:gravity="center_vertical" android:minHeight="52dp"
+                    android:clickable="true" android:focusable="true">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                        android:src="@drawable/ic_users" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:layout_marginStart="14dp" android:orientation="vertical">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:id="@+id/membersTitle" android:text="@string/channel_invite_subscribers" android:textColor="@color/text_primary"
+                            android:textSize="15sp" android:textStyle="bold"/>
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp" android:text="@string/channel_invite_screen_hint"
+                            android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    </LinearLayout>
                     <TextView android:id="@+id/memberCount" android:layout_width="wrap_content"
                         android:layout_height="wrap_content" android:textColor="@color/text_secondary"
                         android:textSize="12sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
                 </LinearLayout>
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp" android:text="@string/channel_invite_screen_hint"
-                    android:textColor="@color/text_secondary" android:textSize="12sp"/>
                 <TextView android:id="@+id/inviteButton" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="10dp" android:gravity="center"
                     android:text="@string/channel_invite_subscribers" android:textColor="@color/hg_on_primary"
                     android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary"/>
-                <LinearLayout android:id="@+id/membersOpenRow" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal"
-                    android:gravity="center_vertical" android:minHeight="48dp">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/room_members_all" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-                </LinearLayout>
                 <LinearLayout android:id="@+id/memberList" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="8dp"
                     android:orientation="vertical" android:visibility="gone"/>
@@ -262,7 +330,7 @@
 
             <!-- Owner/admin: invite links with expiry, usage limit and revocation. -->
             <LinearLayout android:id="@+id/inviteLinksCard" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:layout_height="wrap_content" android:layout_marginTop="20dp"
                 android:orientation="vertical" android:background="@drawable/bg_card"
                 android:padding="16dp" android:visibility="gone">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
