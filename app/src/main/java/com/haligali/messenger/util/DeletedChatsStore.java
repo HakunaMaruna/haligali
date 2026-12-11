@@ -43,7 +43,7 @@ public final class DeletedChatsStore {
         try {
             Set<String> cur = new HashSet<>(sp(ctx).getStringSet(KEY, Collections.emptySet()));
             cur.add(norm(peer));
-            sp(ctx).edit().putStringSet(KEY, cur).apply();
+            sp(ctx).edit().putStringSet(KEY, cur).commit();
         } catch (Throwable ignored) {}
     }
 
@@ -52,7 +52,7 @@ public final class DeletedChatsStore {
         try {
             Set<String> cur = new HashSet<>(sp(ctx).getStringSet(KEY, Collections.emptySet()));
             cur.remove(norm(peer));
-            sp(ctx).edit().putStringSet(KEY, cur).apply();
+            sp(ctx).edit().putStringSet(KEY, cur).commit();
         } catch (Throwable ignored) {}
     }
 }

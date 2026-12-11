@@ -298,6 +298,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.chat_delete);
         menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
             popup.dismiss();
+            if (com.haligali.messenger.XmppManager.isConferenceJid(c.peer)) {
+                final String roomJid = c.peer;
+                new Thread(() -> {
+                    try { com.haligali.messenger.XmppManager.get(ChatsActivity.this).leaveChannel(roomJid); } catch (Throwable ignored) {}
+                }, "channel-leave-list").start();
+            }
             ChatStore.deleteConversation(c.peer);
             com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, false);
             com.haligali.messenger.util.ChatFolders.assign(this, c.peer, null);
