@@ -84,11 +84,27 @@ public final class FriendsStore {
         removeFrom(ctx, KEY_FRIENDS, jid);
     }
 
+    /** Match stored vs query tolerating legacy localpart-only entries:
+     *  'bob' (stored pre-702) must match query 'bob@localhost'. */
+    private static boolean matches(String stored, String query) {
+        if (stored == null || query == null) return false;
+        if (stored.equals(query)) return true;
+        if (stored.indexOf('@') < 0 || query.indexOf('@') < 0) {
+            return localpart(stored).equals(localpart(query));
+        }
+        return false;
+    }
+
+    private static String localpart(String jid) {
+        int at = jid.indexOf('@');
+        return at >= 0 ? jid.substring(0, at) : jid;
+    }
+
     private static boolean contains(Context ctx, String key, String jid) {
         if (jid == null) return false;
         String n = normalize(jid);
         if (n.isEmpty()) return false;
-        for (String s : read(ctx, key)) if (s.equals(n)) return true;
+        for (String s : read(ctx, key)) if (matches(s, n)) return true;
         return false;
     }
 
@@ -108,7 +124,11 @@ public final class FriendsStore {
         String n = normalize(jid);
         if (n.isEmpty()) return;
         List<String> cur = read(ctx, key);
-        for (String s : cur) if (s.equals(n)) return;
+        for (int i = 0; i < cur.size(); i++) {
+            String s = cur.get(i);
+            if (s.equals(n)) return;
+            if (matches(s, n)) { cur.set(i, n); write(ctx, key, cur); return; }
+        }
         cur.add(n);
         write(ctx, key, cur);
     }
@@ -119,7 +139,7 @@ public final class FriendsStore {
         List<String> cur = read(ctx, key);
         boolean changed = false;
         for (int i = cur.size() - 1; i >= 0; i--) {
-            if (cur.get(i).equals(n)) { cur.remove(i); changed = true; }
+            if (matches(cur.get(i), n)) { cur.remove(i); changed = true; }
         }
         if (changed) write(ctx, key, cur);
     }
