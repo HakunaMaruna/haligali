@@ -711,4 +711,6 @@
     <string name="forward_search_hint">Поиск</string>
     <string name="forward_empty">Ничего не найдено</string>
     <string name="voice_stop">Остановить</string>
+    <string name="settings_font_size">Размер шрифта</string>
+    <string name="settings_font_size_hint">Размер текста сообщений</string>
 </resources>

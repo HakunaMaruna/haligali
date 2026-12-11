@@ -523,6 +523,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Text and controls follow the bubble role instead of being hard-coded.
         int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
         h.body.setTextColor(bubbleText);
+        h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
+                15f * com.haligali.messenger.util.ThemePrefs.getFontScale(ctx));
         h.fileName.setTextColor(bubbleText);
         h.voiceDuration.setTextColor(bubbleText);
         h.voiceSpeed.setTextColor(Color.WHITE);
@@ -1392,6 +1394,30 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      * Video bubble: a full-width frame (or the compact file row when the clip is
      * not on the device yet) with the caption plate and time below, as one bubble.
      */
+    private static final java.util.Set<String> VIDEO_DL =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    private void maybeDownloadVideo(H h, Msg m) {
+        if (m.mediaUrl == null || m.mediaKey == null || m.id == null) return;
+        if (!VIDEO_DL.add(m.id)) return;
+        final Context ctx = h.itemView.getContext();
+        new Thread(() -> {
+            try {
+                java.io.File dir = new java.io.File(ctx.getCacheDir(), "video");
+                String name = m.fileName != null && !m.fileName.isEmpty()
+                        ? m.fileName : "video_" + m.id + ".mp4";
+                java.io.File out = com.haligali.messenger.util.MediaStore.downloadDecryptedTo(
+                        ctx, m.mediaUrl, m.mediaKey, name, dir, null);
+                m.mediaLocalPath = out.getAbsolutePath();
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(m.id, m.mediaLocalPath, m.imageUri);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("VIDEO", "auto download failed: " + t);
+            } finally {
+                VIDEO_DL.remove(m.id);
+            }
+        }, "video-dl").start();
+    }
+
     private void bindVideo(H h, Msg m) {
         Context ctx = h.itemView.getContext();
         String path = resolvePath(m);
@@ -1428,7 +1454,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
             h.imageAction.setVisibility(View.GONE);
         } else {
-            // No local copy yet: keep the existing file row with the play action.
+            // No local copy yet: keep the existing file row with the play action,
+            // and fetch the file in the background so the frame replaces it.
+            maybeDownloadVideo(h, m);
             h.imageWrap.setVisibility(View.GONE);
             h.fileRow.setVisibility(View.VISIBLE);
             String name = m.fileName != null && !m.fileName.isEmpty()

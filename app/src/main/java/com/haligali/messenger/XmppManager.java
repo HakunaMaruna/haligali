@@ -307,6 +307,11 @@ public class XmppManager {
                     m.peer = roomJid;
                     m.outgoing = false;
                     m.text = msg.getBody();
+                    boolean mucMedia = com.haligali.messenger.util.MediaStore.isMediaBody(mucBody);
+                    if (mucMedia) {
+                        com.haligali.messenger.util.MediaStore.applyMediaBody(m, mucBody);
+                        if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
+                    }
                     m.timestamp = System.currentTimeMillis();
                     m.id = sid;
                     m.archived = false;
@@ -326,6 +331,23 @@ public class XmppManager {
                     int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
                     if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
                     ChatStore.addMessage(m);
+                    if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
+                        final com.haligali.messenger.model.Msg mediaMsg = m;
+                        new Thread(() -> {
+                            try {
+                                java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                        ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                        mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                                mediaMsg.mediaLocalPath = f.getAbsolutePath();
+                                if ("image".equals(mediaMsg.mediaKind)) {
+                                    mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
+                                }
+                                com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                            } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("MEDIA", "muc media download failed: " + t);
+                            }
+                        }, "media-dl-muc-plain").start();
+                    }
                     emitMessage(m);
                     scheduleAutoDelete(roomJid, m.id, m.expiresAt);
                 } catch (Throwable ignored) {}
@@ -1713,8 +1735,30 @@ public class XmppManager {
             } catch (Throwable ignored) {}
             int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, room);
             if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+            boolean mucMedia = com.haligali.messenger.util.MediaStore.isMediaBody(body);
+            if (mucMedia) {
+                com.haligali.messenger.util.MediaStore.applyMediaBody(m, body);
+                if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
+            }
             boolean added = ChatStore.addMessage(m);
             if (added) {
+                if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
+                    final Msg mediaMsg = m;
+                    new Thread(() -> {
+                        try {
+                            java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                    ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                    mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                            mediaMsg.mediaLocalPath = f.getAbsolutePath();
+                            if ("image".equals(mediaMsg.mediaKind)) {
+                                mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
+                            }
+                            com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MEDIA", "muc media download failed: " + t);
+                        }
+                    }, "media-dl-muc").start();
+                }
                 emitMessage(m);
                 if (m.silent) com.haligali.messenger.util.Notifier.show(ctx, room, body, true);
                 else com.haligali.messenger.util.Notifier.show(ctx, room, body);

@@ -149,7 +149,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final ActivityResultLauncher<String> pickAudio =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_AUDIO); });
     private final ActivityResultLauncher<String[]> pickFile =
-            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_FILE); });
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null) return;
+                String detected = MediaStore.KIND_FILE;
+                try { detected = kindForMime(getContentResolver().getType(uri)); } catch (Throwable ignored) {}
+                onMediaPicked(uri, detected);
+            });
     private final ActivityResultLauncher<Uri> takePhoto =
             registerForActivityResult(new ActivityResultContracts.TakePicture(), ok -> {
                 if (ok && pendingCameraUri != null) onMediaPicked(pendingCameraUri, MediaStore.KIND_IMAGE);
@@ -481,7 +486,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 String streamCaption = first ? caption : "";
                 first = false;
                 try {
-                    sendPickedMedia(uri, kind, streamCaption, false);
+                    String sendKind = kind;
+                    if (MediaStore.KIND_FILE.equals(kind)) {
+                        try { sendKind = kindForMime(getContentResolver().getType(uri)); } catch (Throwable ignored) {}
+                    }
+                    sendPickedMedia(uri, sendKind, streamCaption, false);
                     sent++;
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.e("SHARE", "shared stream failed: " + t);
