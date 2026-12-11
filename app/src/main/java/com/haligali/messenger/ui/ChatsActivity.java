@@ -535,25 +535,48 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
         final EditText input = menu.findViewById(R.id.inputJid);
-        input.setHint(R.string.channel_name_hint);
+        input.setHint(R.string.group_name_hint);
         TextView titleTv = menu.findViewById(R.id.dialogTitle);
-        if (titleTv != null) titleTv.setText(R.string.new_channel);
+        if (titleTv != null) titleTv.setText(R.string.new_group);
+        final boolean[] groupSel = {true};
+        final TextView typeGroup = menu.findViewById(R.id.typeGroup);
+        final TextView typeChannel = menu.findViewById(R.id.typeChannel);
+        final Runnable refreshType = () -> {
+            boolean g = groupSel[0];
+            if (typeGroup != null) {
+                typeGroup.setSelected(g);
+                typeGroup.setTextColor(getColor(g ? R.color.hg_on_primary : R.color.text_primary));
+            }
+            if (typeChannel != null) {
+                typeChannel.setSelected(!g);
+                typeChannel.setTextColor(getColor(!g ? R.color.hg_on_primary : R.color.text_primary));
+            }
+            if (titleTv != null) titleTv.setText(g ? R.string.new_group : R.string.new_channel);
+            input.setHint(g ? R.string.group_name_hint : R.string.channel_name_hint);
+        };
+        refreshType.run();
+        if (typeGroup != null) typeGroup.setOnClickListener(v -> { groupSel[0] = true; refreshType.run(); });
+        if (typeChannel != null) typeChannel.setOnClickListener(v -> { groupSel[0] = false; refreshType.run(); });
         menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
         menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
             String name = input.getText().toString().trim();
             if (name.isEmpty()) return;
             new Thread(() -> {
-                String roomJid = XmppManager.get(this).createChannel(name);
+                String roomJid = groupSel[0] ? XmppManager.get(this).createGroup(name)
+                        : XmppManager.get(this).createChannel(name);
                 ui.post(() -> {
                     if (roomJid == null || roomJid.isEmpty()) {
-                        Toast.makeText(this, "Не удалось создать канал", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, groupSel[0] ? "Не удалось создать группу" : "Не удалось создать канал", Toast.LENGTH_SHORT).show();
                         return;
                     }
+                    com.haligali.messenger.model.ChatType createdType = groupSel[0]
+                            ? com.haligali.messenger.model.ChatType.GROUP
+                            : com.haligali.messenger.model.ChatType.CHANNEL;
                     com.haligali.messenger.util.DeletedChatsStore.forget(this, roomJid);
-                    ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
-                    ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+                    ChatStore.ensureThread(roomJid, name, createdType);
+                    ChatStore.setType(roomJid, createdType);
                     popup.dismiss();
-                    Toast.makeText(this, R.string.channel_created, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, groupSel[0] ? R.string.group_created : R.string.channel_created, Toast.LENGTH_SHORT).show();
                     Intent i = new Intent(this, chatActivityClass());
                     i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
                     i.putExtra(ChatActivity.EXTRA_TITLE, name);

@@ -345,41 +345,60 @@ public class XmppManager {
         }
     }
 
-    public String createChannel(String name) {
+    public String createChannel(String name) { return createRoom(name, false); }
+
+    /** Group chat: same MUC room without moderation, so every member can post. */
+    public String createGroup(String name) { return createRoom(name, true); }
+
+    private String createRoom(String name, boolean group) {
         if (conn == null || name == null || name.trim().isEmpty()) return null;
         ChatStore.init(ctx);
         try {
             String slug = name.toLowerCase().replaceAll("[^a-z0-9]", "");
             if (slug.isEmpty()) slug = "ch" + System.currentTimeMillis();
             String roomJid = slug + "@conference." + domain;
+            // Avoid colliding with an existing room (channel vs group slug clash).
+            try {
+                for (String existing : listChannels()) {
+                    if (roomJid.equalsIgnoreCase(existing)) {
+                        slug = slug + (System.currentTimeMillis() % 100000);
+                        roomJid = slug + "@conference." + domain;
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {}
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return null;
             if (!muc.isJoined()) muc.create(org.jxmpp.jid.parts.Resourcepart.from(username));
-            // Stage 1 read-only channel: XEP-0045 moderated room, voice only
-            // owner/admins; public/private + membership are selected per channel.
+            // Channels are moderated (owner/admins publish); group chats are
+            // open (every participant posts). Both start published in the
+            // catalog; an admin can unpublish or make the room private later.
             try {
-                boolean isPrivate = false;
-                boolean isPublic = !isPrivate;
                 org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
-                form.setModerated(true);
-                form.setPublic(isPublic);
-                form.setMembersOnly(isPrivate);
+                form.setModerated(!group);
+                form.setPublic(true);
+                form.setMembersOnly(false);
                 form.setRoomName(name.trim());
                 form.submitConfigurationForm();
             } catch (Throwable t) {
-                // Keep server-default room if this ejabberd build exposes fewer
-                // room-config fields; server must still enforce permissions.
-                com.haligali.messenger.util.DiagLog.w("MUC", "configure read-only failed: " + t);
+                com.haligali.messenger.util.DiagLog.w("MUC", "configure room failed: " + t);
             }
             mucRooms.put(roomJid, muc);
             if (ctx != null) com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid);
             joinChannel(roomJid);
             com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid);
-            ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
-            ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+            com.haligali.messenger.model.ChatType type = group
+                    ? com.haligali.messenger.model.ChatType.GROUP
+                    : com.haligali.messenger.model.ChatType.CHANNEL;
+            ChatStore.ensureThread(roomJid, name, type);
+            ChatStore.setType(roomJid, type);
+            if (ctx != null) {
+                com.haligali.messenger.util.ChannelSettings.setPublished(ctx, roomJid, true);
+                com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, false);
+            }
             return roomJid;
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "create failed: " + t);
+            com.haligali.messenger.util.DiagLog.w("MUC", "create room failed: " + t);
             return null;
         }
     }
@@ -675,9 +694,9 @@ public class XmppManager {
         } catch (Throwable ignored) {}
         if (!joined) return false;
         com.haligali.messenger.util.DeletedChatsStore.forget(ctx, room);
-        ChatStore.ensureThread(room, XmppManager.displayName(room),
-                com.haligali.messenger.model.ChatType.CHANNEL);
-        ChatStore.setType(room, com.haligali.messenger.model.ChatType.CHANNEL);
+        com.haligali.messenger.model.ChatType detected = detectRoomType(room);
+        ChatStore.ensureThread(room, XmppManager.displayName(room), detected);
+        ChatStore.setType(room, detected);
         com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
         emitSocialChanged();
         return true;
@@ -713,6 +732,12 @@ public class XmppManager {
      * "no" would lock a real owner out when an affiliation lookup fails.
      */
     public boolean canPublishInChannel(String roomJid) {
+        try {
+            if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP
+                    && !com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
+                return true;
+            }
+        } catch (Throwable ignored) {}
         return !"SUBSCRIBER".equals(channelRole(roomJid));
     }
 
@@ -796,6 +821,95 @@ public class XmppManager {
                     "admin change failed " + jid + ": " + t);
             return false;
         }
+    }
+
+    /** Publish/unpublish a room in the catalog (owner/admins). Maps to the
+     *  server-side muc#roomconfig_publicroom flag, so other clients stop
+     *  seeing the room in the catalog when it is unpublished. */
+    public boolean setRoomPublished(String roomJid, boolean published) {
+        if (roomJid == null) return false;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jivesoftware.smackx.xdata.form.FillableForm form =
+                    muc.getConfigurationForm().getFillableForm();
+            form.setAnswer("muc#roomconfig_publicroom", Boolean.valueOf(published));
+            muc.sendConfigurationForm(form);
+            com.haligali.messenger.util.ChannelSettings.setPublished(ctx, roomJid, published);
+            com.haligali.messenger.util.DiagLog.i("MUC",
+                    "room " + roomJid + (published ? " published in catalog" : " unpublished from catalog"));
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "publish toggle failed " + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /** "Admins only post" mode for group chats: toggles room moderation. */
+    public boolean setAdminsOnly(String roomJid, boolean onlyAdmins) {
+        if (roomJid == null) return false;
+        ChatStore.init(ctx);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jivesoftware.smackx.xdata.form.FillableForm form =
+                    muc.getConfigurationForm().getFillableForm();
+            form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(onlyAdmins));
+            muc.sendConfigurationForm(form);
+            com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, onlyAdmins);
+            com.haligali.messenger.util.DiagLog.i("MUC",
+                    "room " + roomJid + (onlyAdmins ? " admins-only on" : " admins-only off"));
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "admins-only toggle failed " + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Remove a member's affiliation (owner/admins). For members-only rooms
+     *  this also locks the user out; in a public room they may rejoin later. */
+    public boolean removeRoomMember(String roomJid, String jid) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
+                    .entityBareFrom(normalizeJid(jid));
+            try { muc.revokeMembership(bare); } catch (Throwable ignored) {}
+            try { muc.revokeAdmin(bare); } catch (Throwable ignored) {}
+            com.haligali.messenger.util.DiagLog.i("MUC", "removed member " + bare + " from " + roomJid);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "remove member failed " + jid + ": " + t);
+            return false;
+        }
+    }
+
+    /**
+     * Best-effort room kind for a room this account just joined: an open room
+     * (own occupant role participant) is a group chat; a moderated one
+     * (visitor/moderator) is a channel. Defaults to CHANNEL when unknown,
+     * which matches every room created before group chats existed.
+     */
+    public com.haligali.messenger.model.ChatType detectRoomType(String roomJid) {
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return com.haligali.messenger.model.ChatType.CHANNEL;
+            String own = ownBareJid();
+            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
+                if (!own.equalsIgnoreCase(full.asBareJid().toString())) continue;
+                org.jivesoftware.smackx.muc.Occupant me = muc.getOccupant(full);
+                if (me == null) continue;
+                if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
+                    return com.haligali.messenger.model.ChatType.GROUP;
+                }
+                return com.haligali.messenger.model.ChatType.CHANNEL;
+            }
+        } catch (Throwable ignored) {}
+        return com.haligali.messenger.model.ChatType.CHANNEL;
     }
 
     /** Leave a MUC room and forget its cached chat object. */

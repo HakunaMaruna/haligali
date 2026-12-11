@@ -664,4 +664,23 @@
     <string name="contacts_add">Добавить</string>
     <string name="contacts_requested">Заявка отправлена</string>
     <string name="contacts_find">Найти</string>
+    <string name="group_name_hint">Название группы</string>
+    <string name="new_group">Новая группа</string>
+    <string name="group_created">Группа создана</string>
+    <string name="group_settings_title">Настройки группы</string>
+    <string name="group_members_title">Участники</string>
+    <string name="group_invite_members">Пригласить участников</string>
+    <string name="group_admins_only_title">Только администраторы пишут</string>
+    <string name="group_admins_only_hint">Обычные участники смогут только читать. Выключено — пишут все участники.</string>
+    <string name="group_admins_only_on">Включён режим «только администраторы»</string>
+    <string name="group_admins_only_off">Теперь писать могут все участники</string>
+    <string name="group_admins_only_failed">Не удалось изменить режим</string>
+    <string name="room_published_title">Публикация в каталоге</string>
+    <string name="room_published_hint">Комната видна в каталоге каналов и групп. Скрытая комната в каталоге не отображается.</string>
+    <string name="room_published_on">Комната опубликована в каталоге</string>
+    <string name="room_published_off">Комната скрыта из каталога</string>
+    <string name="room_published_failed">Не удалось изменить публикацию</string>
+    <string name="room_member_kick">Исключить участника</string>
+    <string name="room_member_kicked">Участник исключён</string>
+    <string name="room_member_kick_failed">Не удалось исключить участника</string>
 </resources>

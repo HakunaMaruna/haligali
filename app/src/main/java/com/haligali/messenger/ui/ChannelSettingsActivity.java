@@ -63,6 +63,16 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private TextView addAdminButton;
     private View privacyCard;
     private SwitchCompat privateSwitch;
+    private View publishedCard;
+    private View adminsOnlyCard;
+    private SwitchCompat publishedSwitch;
+    private SwitchCompat adminsOnlySwitch;
+    private TextView settingsTitle;
+    private TextView membersTitle;
+    private boolean isGroupRoom;
+    private boolean managerRole;
+    private boolean bindingPublished;
+    private boolean bindingAdminsOnly;
     private boolean bindingPrivate;
 
     // Public address (@username) and invite links with expiry / usage limit.
@@ -123,6 +133,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         addAdminButton = findViewById(R.id.addAdminButton);
         privacyCard = findViewById(R.id.privacyCard);
         privateSwitch = findViewById(R.id.privateSwitch);
+        publishedCard = findViewById(R.id.publishedCard);
+        adminsOnlyCard = findViewById(R.id.adminsOnlyCard);
+        publishedSwitch = findViewById(R.id.publishedSwitch);
+        adminsOnlySwitch = findViewById(R.id.adminsOnlySwitch);
+        settingsTitle = findViewById(R.id.settingsTitle);
+        membersTitle = findViewById(R.id.membersTitle);
         // Show owner/admin cards by default until role is known, so a failed
         // affiliation lookup does not hide channel settings from the real owner.
         if (privacyCard != null) privacyCard.setVisibility(View.VISIBLE);
@@ -130,12 +146,73 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         if (signatureCard != null) signatureCard.setVisibility(View.VISIBLE);
         if (protectedCard != null) protectedCard.setVisibility(View.VISIBLE);
         if (addAdminButton != null) addAdminButton.setVisibility(View.VISIBLE);
+        if (publishedCard != null) publishedCard.setVisibility(View.VISIBLE);
         privateSwitch.setChecked(ChannelSettings.inviteOnly(this, roomJid));
         privateSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (bindingPrivate) return;
             applyPrivacy(checked);
         });
         addAdminButton.setOnClickListener(v -> showAddAdminDialog());
+        // Group chats share this screen; relabel and show the extra toggles.
+        isGroupRoom = com.haligali.messenger.data.ChatStore.typeOf(roomJid)
+                == com.haligali.messenger.model.ChatType.GROUP;
+        if (isGroupRoom) {
+            if (settingsTitle != null) settingsTitle.setText(R.string.group_settings_title);
+            if (membersTitle != null) membersTitle.setText(R.string.group_members_title);
+            TextView inviteBtn = findViewById(R.id.inviteButton);
+            if (inviteBtn != null) inviteBtn.setText(R.string.group_invite_members);
+            if (adminsOnlyCard != null) adminsOnlyCard.setVisibility(View.VISIBLE);
+        }
+        styleSwitch(privateSwitch);
+        styleSwitch(omemoSwitch);
+        if (publishedSwitch != null) {
+            styleSwitch(publishedSwitch);
+            publishedSwitch.setChecked(ChannelSettings.published(this, roomJid));
+            publishedSwitch.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingPublished) return;
+                publishedSwitch.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.setRoomPublished(roomJid, checked); } catch (Throwable t) { DiagLog.w("CHANNEL", "published: " + t); }
+                    final boolean done = ok;
+                    runOnUiThread(() -> {
+                        publishedSwitch.setEnabled(true);
+                        if (done) {
+                            Toast.makeText(this, checked ? R.string.room_published_on : R.string.room_published_off, Toast.LENGTH_SHORT).show();
+                        } else {
+                            bindingPublished = true;
+                            publishedSwitch.setChecked(!checked);
+                            bindingPublished = false;
+                            Toast.makeText(this, R.string.room_published_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "room-published").start();
+            });
+        }
+        if (adminsOnlySwitch != null) {
+            styleSwitch(adminsOnlySwitch);
+            adminsOnlySwitch.setChecked(ChannelSettings.adminsOnly(this, roomJid));
+            adminsOnlySwitch.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingAdminsOnly) return;
+                adminsOnlySwitch.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.setAdminsOnly(roomJid, checked); } catch (Throwable t) { DiagLog.w("CHANNEL", "adminsOnly: " + t); }
+                    final boolean done = ok;
+                    runOnUiThread(() -> {
+                        adminsOnlySwitch.setEnabled(true);
+                        if (done) {
+                            Toast.makeText(this, checked ? R.string.group_admins_only_on : R.string.group_admins_only_off, Toast.LENGTH_SHORT).show();
+                        } else {
+                            bindingAdminsOnly = true;
+                            adminsOnlySwitch.setChecked(!checked);
+                            bindingAdminsOnly = false;
+                            Toast.makeText(this, R.string.group_admins_only_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "room-admins-only").start();
+            });
+        }
 
         channelUsername = findViewById(R.id.channelUsername);
         channelPublicLink = findViewById(R.id.channelPublicLink);
@@ -416,6 +493,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (privacyCard != null) {
                     privacyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
+                managerRole = admin;
+                if (publishedCard != null) {
+                    publishedCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                if (adminsOnlyCard != null && isGroupRoom) {
+                    adminsOnlyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
                 if (addAdminButton != null) {
                     addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
@@ -504,6 +588,36 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }, "channel-admin").start();
     }
 
+    private static void styleSwitch(SwitchCompat sw) {
+        if (sw == null) return;
+        android.content.res.ColorStateList track = new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{sw.getContext().getColor(R.color.hg_primary),
+                        sw.getContext().getColor(R.color.hg_outline)});
+        sw.setTrackTintList(track);
+        sw.setThumbTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+    }
+
+    private void showMemberActions(String jid) {
+        if (!managerRole) return;
+        new AlertDialog.Builder(this)
+                .setTitle(XmppManager.displayName(jid))
+                .setItems(new String[]{getString(R.string.room_member_kick)}, (d, which) -> {
+                    new Thread(() -> {
+                        boolean ok = false;
+                        try { ok = xmpp.removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
+                        final boolean done = ok;
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, done ? R.string.room_member_kicked
+                                    : R.string.room_member_kick_failed, Toast.LENGTH_SHORT).show();
+                            if (done) loadMembers();
+                        });
+                    }, "room-kick").start();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void applyPrivacy(boolean isPrivate) {
         privateSwitch.setEnabled(false);
         new Thread(() -> {
@@ -520,6 +634,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                         omemoSwitch.setChecked(false);
                         Toast.makeText(this, R.string.channel_encryption_off_public,
                                 Toast.LENGTH_LONG).show();
+                    }
+                    if (isPrivate && publishedSwitch != null && publishedSwitch.isChecked()) {
+                        publishedSwitch.setChecked(false);
+                        new Thread(() -> {
+                            try { xmpp.setRoomPublished(roomJid, false); } catch (Throwable ignored) {}
+                        }, "room-unpublish").start();
                     }
                     Toast.makeText(this,
                             isPrivate ? R.string.channel_private_on : R.string.channel_private_off,
@@ -723,6 +843,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     name.setTextColor(getColor(R.color.text_secondary));
                     name.setTextSize(13);
                     line.addView(name);
+                    final String memberJid = jid;
+                    line.setOnClickListener(v -> showMemberActions(memberJid));
                     if (waiting) {
                         TextView mark = new TextView(this);
                         mark.setText(" · " + getString(R.string.channel_invited));

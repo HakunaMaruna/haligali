@@ -108,8 +108,10 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             int at = name.indexOf('@');
             if (at > 0) name = name.substring(0, at);
             final String finalName = name;
-            ChatStore.ensureThread(roomJid, finalName, com.haligali.messenger.model.ChatType.CHANNEL);
-            ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+            com.haligali.messenger.model.ChatType detectedType =
+                    XmppManager.get(this).detectRoomType(roomJid);
+            ChatStore.ensureThread(roomJid, finalName, detectedType);
+            ChatStore.setType(roomJid, detectedType);
             ui.post(() -> {
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
@@ -175,9 +177,11 @@ public class ChannelCatalogActivity extends AppCompatActivity {
         new Thread(() -> {
             try { XmppManager.get(this).joinChannel(roomJid); } catch (Throwable ignored) {}
             DeletedChatsStore.forget(this, roomJid);
+            com.haligali.messenger.model.ChatType detectedType =
+                    XmppManager.get(this).detectRoomType(roomJid);
             ChatStore.ensureThread(roomJid, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name,
-                    com.haligali.messenger.model.ChatType.CHANNEL);
-            ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+                    detectedType);
+            ChatStore.setType(roomJid, detectedType);
             ui.post(() -> {
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
@@ -239,7 +243,7 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             }
             name.setText(title);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge,
-                    ChannelCatalogActivity.this, ch.jid, com.haligali.messenger.model.ChatType.CHANNEL);
+                    ChannelCatalogActivity.this, ch.jid, ChatStore.typeOf(ch.jid));
             String d = ch.description == null ? "" : ch.description.trim();
             if (d.isEmpty()) {
                 desc.setText(getString(R.string.channel_description_hint));
