@@ -45,6 +45,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onLike(Msg msg, View anchor);
         default void onQuickReply(Msg msg) { onMessageAction(msg); }
         default void onQuickForward(Msg msg) { onMessageAction(msg); }
+        default void onBotButton(Msg msg, String data) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
@@ -302,6 +303,47 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     @Override public int getItemCount() { return items.size(); }
 
 
+    private void renderBotButtons(H h, Msg m, org.json.JSONArray rows) {
+        if (h.btnRow == null || rows == null) return;
+        h.btnRow.removeAllViews();
+        boolean any = false;
+        try {
+            float density = h.body.getContext().getResources().getDisplayMetrics().density;
+            for (int r = 0; r < rows.length(); r++) {
+                org.json.JSONArray rowArr = rows.optJSONArray(r);
+                if (rowArr == null || rowArr.length() == 0) continue;
+                android.widget.LinearLayout rowView = new android.widget.LinearLayout(h.body.getContext());
+                rowView.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                android.widget.LinearLayout.LayoutParams rowLp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                rowLp.topMargin = (int) (6 * density);
+                rowView.setLayoutParams(rowLp);
+                for (int c = 0; c < rowArr.length(); c++) {
+                    org.json.JSONObject b = rowArr.optJSONObject(c);
+                    if (b == null) continue;
+                    final String data = b.optString("data", "");
+                    android.widget.TextView tv = new android.widget.TextView(h.body.getContext());
+                    tv.setText(b.optString("text", data));
+                    tv.setTextColor(android.graphics.Color.WHITE);
+                    tv.setTextSize(13f);
+                    tv.setGravity(android.view.Gravity.CENTER);
+                    tv.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
+                    tv.setBackgroundResource(R.drawable.bg_voice_chip);
+                    android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                            0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    lp.setMarginStart((int) (3 * density));
+                    lp.setMarginEnd((int) (3 * density));
+                    tv.setLayoutParams(lp);
+                    tv.setOnClickListener(v -> { if (actionListener != null) actionListener.onBotButton(m, data); });
+                    rowView.addView(tv);
+                    any = true;
+                }
+                if (rowView.getChildCount() > 0) h.btnRow.addView(rowView);
+            }
+        } catch (Throwable ignored) {}
+        h.btnRow.setVisibility(any ? View.VISIBLE : View.GONE);
+    }
+
     private CharSequence formatBody(String text) {
         if (text == null || text.isEmpty()) return "";
         final CharSequence rendered;
@@ -550,6 +592,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.image.setAdjustViewBounds(true);
         h.image.setPadding(0, 0, 0, 0);
         h.voiceRow.setVisibility(View.GONE);
+        if (h.btnRow != null) { h.btnRow.setVisibility(View.GONE); h.btnRow.removeAllViews(); }
         h.voiceSpeed.setVisibility(View.GONE);
         h.fileRow.setVisibility(View.GONE);
         h.imageAction.setVisibility(View.GONE);
@@ -672,6 +715,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             } else {
                 h.body.setVisibility(View.VISIBLE);
                 h.body.setText(formatBody(m.text));
+                if (m.text != null && m.text.trim().startsWith("HGBTN1:")) {
+                    try {
+                        org.json.JSONObject __bj = new org.json.JSONObject(m.text.trim().substring(7));
+                        h.body.setText(formatBody(__bj.optString("text", "")));
+                        renderBotButtons(h, m, __bj.optJSONArray("buttons"));
+                    } catch (Throwable ignored) {}
+                }
                 String __sp = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
                 if (__sp != null && stickerPackListener != null) {
                     CharSequence __cur = h.body.getText();
@@ -2072,7 +2122,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView videoBadge;
         final View likeHeart;
         final View articleLikeHeart;
-        final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
+        final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer, btnRow;
         final android.widget.LinearLayout articleCard;
         final android.widget.LinearLayout reactionsRow, articleReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
@@ -2096,6 +2146,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             image = v.findViewById(R.id.image);
             videoBadge = v.findViewById(R.id.videoBadge);
             voiceRow = v.findViewById(R.id.voiceRow);
+            btnRow = (android.widget.LinearLayout) v.findViewById(R.id.btnRow);
             voicePlay = v.findViewById(R.id.voicePlay);
             voiceWave = v.findViewById(R.id.voiceWave);
         voiceShare = v.findViewById(R.id.voiceShare);

@@ -270,6 +270,16 @@
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
             android:paddingTop="@dimen/hg_bubble_padding_v" />
+        <LinearLayout
+            android:id="@+id/btnRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/hg_bubble_padding_h"
+            android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingBottom="2dp"
+            android:visibility="gone" />
 
         <LinearLayout android:id="@+id/pollContainer"
             android:layout_width="match_parent" android:layout_height="wrap_content"
