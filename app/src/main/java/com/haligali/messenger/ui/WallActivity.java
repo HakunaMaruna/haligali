@@ -68,6 +68,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             @Override public void onMessageAction(com.haligali.messenger.model.Msg msg) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) {}
             @Override public void onLike(com.haligali.messenger.model.Msg msg, android.view.View anchor) { onQuickLike(msg, anchor); }
+            @Override public void onQuickForward(com.haligali.messenger.model.Msg msg) { showForwardPicker(msg); }
         });
         list.setAdapter(adapter);
 

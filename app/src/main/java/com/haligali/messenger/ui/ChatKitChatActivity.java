@@ -229,6 +229,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onMessageAction(Msg msg) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
+            @Override public void onQuickReply(Msg msg) { setReply(msg); }
+            @Override public void onQuickForward(Msg msg) { showForwardPicker(msg); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         adapter.setStickerPackListener(link -> showStickerPackPreview(link));

@@ -1998,6 +1998,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout articleCard;
         final android.widget.LinearLayout reactionsRow, articleReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
+        final ImageButton metaReply, metaForward, imageMetaReply, imageMetaForward, articleMetaReply, articleMetaForward;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
@@ -2123,5 +2124,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);
+        ImageButton qbReply = null, qbForward = null;
+        int tid = tv.getId();
+        if (tid == R.id.meta) { qbReply = h.metaReply; qbForward = h.metaForward; }
+        else if (tid == R.id.articleMeta) { qbReply = h.articleMetaReply; qbForward = h.articleMetaForward; }
+        else if (tid == R.id.imageMeta) { qbReply = h.imageMetaReply; qbForward = h.imageMetaForward; }
+        if (qbReply != null && qbForward != null) {
+            final Msg qm = m;
+            qbReply.setOnClickListener(v -> { if (listener != null) listener.onQuickReply(qm); });
+            qbForward.setOnClickListener(v -> { if (listener != null) listener.onQuickForward(qm); });
+        }
     }
 }
