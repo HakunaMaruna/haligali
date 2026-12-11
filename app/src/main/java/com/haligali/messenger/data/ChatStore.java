@@ -1255,6 +1255,15 @@ public final class ChatStore {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
                     continue;
                 }
+                // Never restore raw control stanzas accidentally stored as messages
+                // by older builds (reaction/repost leak of 2026-12-11, build 685).
+                if (m.text != null && (m.text.startsWith("HGREACT1:")
+                        || m.text.startsWith("HGREPOST1:")
+                        || m.text.startsWith("HGDEL1:")
+                        || m.text.startsWith("HGCLEAR1:"))) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
+                    continue;
+                }
                 // Never restore messages at/before a persistent per-chat clearing marker.
                 if (m.peer != null && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
