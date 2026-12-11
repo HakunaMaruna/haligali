@@ -1,5 +1,6 @@
 package com.haligali.messenger.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -26,6 +27,10 @@ public class WaveformView extends View {
     private int playedColor = 0xFFFFFFFF;
     private int unplayedColor = 0x80FFFFFF;
     private OnSeekListener seekListener;
+    private boolean playingAnim = false;
+    private float animPhase = 0f;
+    private ValueAnimator waveAnimator;
+
 
     public WaveformView(Context c) { super(c); init(); }
     public WaveformView(Context c, AttributeSet a) { super(c, a); init(); }
@@ -73,6 +78,35 @@ public class WaveformView extends View {
         if (p > 1f) p = 1f;
         progress = p;
         invalidate();
+    }
+
+    /** Traveling-wave animation of the bars while a voice message plays.
+     *  Static again as soon as playback stops/pauses (user requirement). */
+    public void setPlayingAnim(boolean on) {
+        if (on == playingAnim) return;
+        playingAnim = on;
+        if (on) {
+            if (waveAnimator == null) {
+                waveAnimator = ValueAnimator.ofFloat(0f, 1f);
+                waveAnimator.setDuration(1400L);
+                waveAnimator.setRepeatCount(ValueAnimator.INFINITE);
+                waveAnimator.setRepeatMode(ValueAnimator.RESTART);
+                waveAnimator.addUpdateListener(a -> {
+                    animPhase = (float) a.getAnimatedValue() * (float) (2.0 * Math.PI);
+                    invalidate();
+                });
+            }
+            if (!waveAnimator.isStarted()) waveAnimator.start();
+        } else {
+            if (waveAnimator != null) waveAnimator.cancel();
+            invalidate();
+        }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        playingAnim = false;
+        if (waveAnimator != null) waveAnimator.cancel();
+        super.onDetachedFromWindow();
     }
 
     public void setOnSeekListener(OnSeekListener l) { seekListener = l; }
@@ -126,6 +160,10 @@ public class WaveformView extends View {
         for (int i = 0; i < n; i++) {
             float amp = Math.max(0.12f, s[i]);
             float barH = Math.max(dp(4), amp * maxBarH);
+            if (playingAnim) {
+                float wave = 0.5f + 0.5f * (float) Math.sin(animPhase - i * 0.5f);
+                barH = Math.max(dp(4), barH * (0.72f + 0.28f * wave));
+            }
             float top = (h - barH) / 2f;
             float bottom = top + barH;
             Paint p;
