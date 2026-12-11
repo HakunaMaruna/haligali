@@ -522,7 +522,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
             xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
-            if (ok) com.haligali.messenger.pet.PetBus.outgoing(); // silent wave, no chat content
             if (!ok) ui.post(() -> {
                 if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
                 Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();

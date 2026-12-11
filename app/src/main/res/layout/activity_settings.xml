@@ -21,182 +21,236 @@
                 android:text="@string/settings_group_account" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:gravity="center_horizontal" android:layout_marginTop="14dp">
-                <FrameLayout android:layout_width="88dp" android:layout_height="88dp"
-                    android:background="@drawable/bg_avatar_ring_accent">
-                    <ImageView android:id="@+id/myPhoto"
-                        android:layout_width="80dp" android:layout_height="80dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/avatar_bg" android:scaleType="centerCrop"
-                        android:background="@drawable/avatar_bg" android:clipToOutline="true"/>
-                </FrameLayout>
-                <TextView android:id="@+id/pickPhoto" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp" android:padding="8dp"
-                    android:text="@string/settings_change_photo" android:textColor="@color/hg_primary_text"
-                    android:textStyle="bold" android:textSize="14sp"
-                    android:background="?attr/selectableItemBackgroundBorderless"/>
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp" android:padding="16dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:gravity="center_horizontal">
+                    <FrameLayout android:layout_width="88dp" android:layout_height="88dp"
+                        android:background="@drawable/bg_avatar_ring_accent">
+                        <ImageView android:id="@+id/myPhoto"
+                            android:layout_width="80dp" android:layout_height="80dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/avatar_bg" android:scaleType="centerCrop"
+                            android:background="@drawable/avatar_bg" android:clipToOutline="true"/>
+                    </FrameLayout>
+                    <TextView android:id="@+id/pickPhoto" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" android:padding="8dp"
+                        android:text="@string/settings_change_photo" android:textColor="@color/hg_primary_text"
+                        android:textStyle="bold" android:textSize="14sp"
+                        android:background="?attr/selectableItemBackgroundBorderless"/>
+                </LinearLayout>
             </LinearLayout>
 
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
-
-            <!-- Group: Design -->
+            <!-- Group: Appearance -->
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:text="@string/settings_group_design" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp">
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_moon" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/noir_theme_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/noirSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/noirSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
+
+                <LinearLayout android:id="@+id/wallpaperRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_image" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Обои чатов" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:id="@+id/wallpaperInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="12sp" android:text="По умолчанию"/>
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/wallpaperRow" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp" android:paddingBottom="4dp"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="Обои чатов" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:id="@+id/wallpaperInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-                        android:text="По умолчанию"/>
-                </LinearLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-            </LinearLayout>
+            <!-- Group: Messages and media -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/settings_group_media" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp">
 
-            <!-- Group: Media playback -->
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_autoplay" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_autoplay_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_play" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_autoplay" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_autoplay_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/autoplaySwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/autoplaySwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-            </LinearLayout>
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_sound" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_sound_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_volume_on" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_sound" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_sound_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/soundSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/soundSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             </LinearLayout>
-
-            <!-- Optional island companion — visible only in builds with the feature flag on. -->
-            <LinearLayout android:id="@+id/petRow" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="12dp"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground"
-                android:visibility="gone">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/pet_settings_title" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/pet_settings_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
-                </LinearLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-            </LinearLayout>
-
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
 
             <!-- Group: Folders -->
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:text="@string/folders_title" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp">
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/folders_enable" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Показывать папки над списком чатов" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_folder_move" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/folders_enable" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Показывать папки над списком чатов" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/foldersSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/foldersSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
+
+                <LinearLayout android:id="@+id/manageFoldersRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_folder_plus" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/folders_manage" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:id="@+id/foldersInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="12sp" android:text=""/>
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/manageFoldersRow" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp" android:paddingBottom="4dp"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <!-- Group: Storage and cache -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/settings_storage" android:textColor="@color/hg_primary_text"
+                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp" android:paddingStart="14dp" android:paddingEnd="14dp"
+                android:paddingTop="14dp" android:paddingBottom="6dp">
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_storage" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/folders_manage" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:id="@+id/foldersInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-                        android:text=""/>
+                        android:text="@string/settings_cache_size" android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-            </LinearLayout>
 
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
+                <com.haligali.messenger.ui.CacheDonutView android:id="@+id/cacheDonut"
+                    android:layout_width="match_parent" android:layout_height="180dp" android:layout_marginTop="10dp"/>
+
+                <TextView android:id="@+id/cacheInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="12sp"
+                    android:gravity="center" android:text=""/>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:layout_marginTop="14dp">
+                    <TextView android:id="@+id/cacheChip5" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginEnd="8dp"
+                        android:gravity="center" android:text="5 ГБ" android:textSize="13sp" android:textStyle="bold"
+                        android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
+                    <TextView android:id="@+id/cacheChip10" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginEnd="8dp"
+                        android:gravity="center" android:text="10 ГБ" android:textSize="13sp" android:textStyle="bold"
+                        android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
+                    <TextView android:id="@+id/cacheChip20" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginEnd="8dp"
+                        android:gravity="center" android:text="20 ГБ" android:textSize="13sp" android:textStyle="bold"
+                        android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
+                    <TextView android:id="@+id/cacheChip50" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+                        android:gravity="center" android:text="50 ГБ" android:textSize="13sp" android:textStyle="bold"
+                        android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
+                </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:text="@string/settings_cache_hint"
+                    android:textColor="@color/text_tertiary" android:textSize="11sp"/>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"
+                    android:layout_marginTop="12dp" android:layout_marginBottom="2dp"/>
+
+                <LinearLayout android:id="@+id/clearMediaCache" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_trash" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="Очистить кэш медиа" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/clearLocalCache" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_trash" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="Очистить локальный кэш" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                </LinearLayout>
+            </LinearLayout>
 
             <!-- Group: Diagnostics -->
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:text="@string/settings_diagnostics" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
-
-            <LinearLayout android:id="@+id/logsRow" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp" android:paddingBottom="12dp"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/settings_logs" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                    <TextView android:id="@+id/logsInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-                        android:text="@string/settings_logs_hint"/>
-                </LinearLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-            </LinearLayout>
-
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
-
-            <!-- Group: Cache -->
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="Хранилище и кэш" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
-
-            <com.haligali.messenger.ui.CacheDonutView android:id="@+id/cacheDonut"
-                android:layout_width="match_parent" android:layout_height="180dp" android:layout_marginTop="10dp"/>
-
-            <TextView android:id="@+id/cacheInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-                android:gravity="center" android:text=""/>
-
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="10dp">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="Размер кэша" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                <android.widget.SeekBar android:id="@+id/cacheSizeGb" android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:min="5" android:max="500"/>
-                <TextView android:id="@+id/cacheSizeValue" android:layout_width="48dp" android:layout_height="wrap_content"
-                    android:gravity="end" android:textColor="@color/text_secondary" android:textSize="12sp" android:text="5 ГБ"/>
-            </LinearLayout>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="Минимум 5 ГБ. Старые медиа вытесняются; hg_download и сообщения не удаляются."
-                android:textColor="@color/text_tertiary" android:textSize="11sp"/>
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp">
 
-            <LinearLayout android:id="@+id/clearMediaCache" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="Очистить кэш медиа" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                <LinearLayout android:id="@+id/logsRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_history" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_logs" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:id="@+id/logsInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="12sp"
+                            android:text="@string/settings_logs_hint"/>
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                </LinearLayout>
             </LinearLayout>
-
-            <LinearLayout android:id="@+id/clearLocalCache" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="12dp" android:paddingBottom="8dp"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="Очистить локальный кэш" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-            </LinearLayout>
-
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp"/>
 
             <!-- Group: About -->
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:text="@string/settings_group_about" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
