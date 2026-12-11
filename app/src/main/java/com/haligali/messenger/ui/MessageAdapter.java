@@ -1560,6 +1560,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         vp.setMuted(!com.haligali.messenger.util.MediaPrefs.isSoundOn(ctx));
         boolean playing = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        h.voiceWave.setPlayingAnim(playing);
         if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
             h.voiceDuration.setText(m.uploadProgress + "%");
         } else {
@@ -1849,6 +1850,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (!id.equals(m.id)) return;
                 h.voicePlay.post(() -> {
                     h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                    h.voiceWave.setPlayingAnim(isPlaying);
                     h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
                     h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
                     h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
@@ -1858,6 +1860,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (!id.equals(m.id)) return;
                 h.voicePlay.post(() -> {
                     h.voicePlay.setImageResource(R.drawable.ic_play);
+                    h.voiceWave.setPlayingAnim(false);
                     h.voiceWave.setProgress(0f);
                     h.voiceDuration.setText(formatMs(m.durationMs));
                 });
@@ -1865,6 +1868,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
         boolean now = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
+        h.voiceWave.setPlayingAnim(now);
         markPlaying(now ? m.id : null);
     }
 
