@@ -30,6 +30,8 @@ public class WaveformView extends View {
     private boolean playingAnim = false;
     private float animPhase = 0f;
     private ValueAnimator waveAnimator;
+    private boolean touching = false;
+    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
 
 
     public WaveformView(Context c) { super(c); init(); }
@@ -43,6 +45,7 @@ public class WaveformView extends View {
         unplayed.setStrokeCap(Paint.Cap.ROUND);
         track.setStyle(Paint.Style.FILL);
         glow.setStyle(Paint.Style.FILL);
+        dot.setStyle(Paint.Style.FILL);
     }
 
     public void setColors(int playedColor, int unplayedColor) {
@@ -88,7 +91,7 @@ public class WaveformView extends View {
         if (on) {
             if (waveAnimator == null) {
                 waveAnimator = ValueAnimator.ofFloat(0f, 1f);
-                waveAnimator.setDuration(1400L);
+                waveAnimator.setDuration(2800L);
                 waveAnimator.setRepeatCount(ValueAnimator.INFINITE);
                 waveAnimator.setRepeatMode(ValueAnimator.RESTART);
                 waveAnimator.addUpdateListener(a -> {
@@ -128,7 +131,7 @@ public class WaveformView extends View {
         int n = s.length;
 
         // Soft track pill behind the capsules.
-        float pillH = Math.min(h, dp(22));
+        float pillH = Math.min(h, dp(40));
         float pillTop = (h - pillH) / 2f;
         float pillBottom = pillTop + pillH;
         track.setColor((unplayedColor & 0x00FFFFFF) | (46 << 24));
@@ -181,25 +184,65 @@ public class WaveformView extends View {
         played.setAlpha(255);
         played.setShader(null);
 
-        // Glowing playhead.
         float px = inset + progress * usableW;
-        glow.setColor((c2 & 0x00FFFFFF) | (70 << 24));
-        canvas.drawCircle(px, h / 2f, dp(7), glow);
+
+        // Dot-matrix traveling sine (video-style) while playing: the bright
+        // dots ride a two-period sine whose crest travels to the right;
+        // the rest of the grid stays dim and the edges fade out.
+        if (playingAnim) {
+            float spacing = dp(4.5f);
+            float dotR = Math.max(dp(0.8f), spacing * 0.30f);
+            float sigma = dp(6f);
+            float twoSigmaSq = 2f * sigma * sigma;
+            for (float y = spacing * 0.5f; y < h; y += spacing) {
+                for (float x = inset + spacing * 0.5f; x < w - inset; x += spacing) {
+                    float fx = (x - inset) / usableW;
+                    float curveY = h / 2f + 0.30f * h
+                            * (float) Math.sin(4.0 * Math.PI * fx - animPhase);
+                    float d = y - curveY;
+                    float g = (float) Math.exp(-(d * d) / twoSigmaSq);
+                    float edge = Math.min(fx, 1f - fx) / 0.15f;
+                    if (edge > 1f) edge = 1f;
+                    if (edge < 0f) edge = 0f;
+                    float a = (0.16f + 0.84f * g) * (0.25f + 0.75f * edge);
+                    int base = (fx <= progress) ? playedColor : unplayedColor;
+                    dot.setColor((base & 0x00FFFFFF) | (Math.round(255f * a) << 24));
+                    canvas.drawCircle(x, y, dotR, dot);
+                }
+            }
+        }
+
+        // Playhead thumb rides the sine curve while the wave runs and
+        // grows under the finger while scrubbing.
+        float playY = h / 2f;
+        if (playingAnim) {
+            playY += 0.30f * h * (float) Math.sin(4.0 * Math.PI * progress - animPhase);
+        }
+        float coreR = touching ? dp(5f) : (playingAnim ? dp(4f) : dp(2.8f));
+        float glowR = touching ? dp(11f) : (playingAnim ? dp(9f) : dp(7f));
+        glow.setColor((c2 & 0x00FFFFFF) | ((playingAnim ? 90 : 70) << 24));
+        canvas.drawCircle(px, playY, glowR, glow);
         glow.setColor(0xFFFFFFFF);
-        canvas.drawCircle(px, h / 2f, dp(2.8f), glow);
+        canvas.drawCircle(px, playY, coreR, glow);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (seekListener == null) return super.onTouchEvent(e);
-        if (e.getAction() == MotionEvent.ACTION_DOWN
-                || e.getAction() == MotionEvent.ACTION_MOVE
-                || e.getAction() == MotionEvent.ACTION_UP) {
-            float inset = dp(6);
-            float usableW = Math.max(1f, getWidth() - 2 * inset);
-            float f = (e.getX() - inset) / usableW;
-            if (f < 0f) f = 0f;
-            if (f > 1f) f = 1f;
-            if (e.getAction() == MotionEvent.ACTION_UP) seekListener.onSeek(f);
+        int act = e.getAction();
+        if (act == MotionEvent.ACTION_DOWN
+                || act == MotionEvent.ACTION_MOVE
+                || act == MotionEvent.ACTION_UP
+                || act == MotionEvent.ACTION_CANCEL) {
+            touching = act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE;
+            invalidate();
+            if (act != MotionEvent.ACTION_CANCEL) {
+                float inset = dp(6);
+                float usableW = Math.max(1f, getWidth() - 2 * inset);
+                float f = (e.getX() - inset) / usableW;
+                if (f < 0f) f = 0f;
+                if (f > 1f) f = 1f;
+                if (act == MotionEvent.ACTION_UP) seekListener.onSeek(f);
+            }
             return true;
         }
         return super.onTouchEvent(e);
