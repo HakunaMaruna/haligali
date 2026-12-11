@@ -180,26 +180,7 @@ public class ProfileActivity extends AppCompatActivity {
     private void showQrDialog(String forJid) {
         String local = forJid == null ? "" : forJid.split("@")[0];
         if (local.isEmpty()) return;
-        String link = "https://hydra.h2onetwork.pro/chat/" + local;
-        android.graphics.Bitmap bmp = com.haligali.messenger.util.QrUtil.encode(link, 720);
-        if (bmp == null) {
-            android.widget.Toast.makeText(this, R.string.deeplink_join_failed, android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
-        android.widget.ImageView iv = new android.widget.ImageView(this);
-        iv.setImageBitmap(bmp);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density + 0.5f);
-        iv.setPadding(pad, pad, pad, pad);
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("@" + local)
-                .setView(iv)
-                .setPositiveButton(R.string.profile_qr_share, (d, w) -> {
-                    Intent send = new Intent(Intent.ACTION_SEND);
-                    send.setType("text/plain");
-                    send.putExtra(Intent.EXTRA_TEXT, link);
-                    startActivity(Intent.createChooser(send, getString(R.string.profile_qr_share)));
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        com.haligali.messenger.util.QrUtil.show(this, "@" + local,
+                "https://hydra.h2onetwork.pro/chat/" + local);
     }
 }
