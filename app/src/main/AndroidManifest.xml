@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -147,6 +149,7 @@
         <activity android:name=".ui.WallpaperSettingsActivity" android:exported="false" android:label="Обои чатов" />
         <activity android:name=".ui.ChannelSettingsActivity" android:exported="false" android:label="@string/channel_settings_title" />
         <activity android:name=".ui.RoomMembersActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.QrScanActivity" android:exported="false" android:screenOrientation="portrait"/>
         <activity android:name=".ui.ChannelInviteActivity" android:exported="false"
             android:label="@string/channel_invite"
             android:windowSoftInputMode="adjustResize" />

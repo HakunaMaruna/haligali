@@ -453,6 +453,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 popup.dismiss();
                 showNewChannelDialog(false);
             });
+            View scanQr = menu.findViewById(R.id.actionScanQr);
+            if (scanQr != null) scanQr.setOnClickListener(v -> {
+                popup.dismiss();
+                startActivity(new Intent(this, QrScanActivity.class));
+            });
             View browse = menu.findViewById(R.id.actionBrowseChannels);
             if (browse != null) browse.setOnClickListener(v -> {
                 popup.dismiss();
