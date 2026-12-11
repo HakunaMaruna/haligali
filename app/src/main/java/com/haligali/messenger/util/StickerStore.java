@@ -28,9 +28,24 @@ public final class StickerStore {
     private static final String PREFS = "sticker_packs";
     private StickerStore() {}
 
-    /** Built-in image stickers (bundled drawables). */
+    /** Built-in image stickers (bundled drawables).
+     *  sticker_07..sticker_82 by PTKDev (Patryk Rzucidlo), CC BY-NC 4.0,
+     *  https://github.com/ptkdev/ptkdev-stickers */
     public static final String[] BUILTIN_IMAGE_STICKERS = new String[]{
-            "sticker_01", "sticker_02", "sticker_03", "sticker_04", "sticker_05", "sticker_06"
+            "sticker_01", "sticker_02", "sticker_03", "sticker_04", "sticker_05", "sticker_06",
+            "sticker_07", "sticker_08", "sticker_09", "sticker_10", "sticker_11", "sticker_12",
+            "sticker_13", "sticker_14", "sticker_15", "sticker_16", "sticker_17", "sticker_18",
+            "sticker_19", "sticker_20", "sticker_21", "sticker_22", "sticker_23", "sticker_24",
+            "sticker_25", "sticker_26", "sticker_27", "sticker_28", "sticker_29", "sticker_30",
+            "sticker_31", "sticker_32", "sticker_33", "sticker_34", "sticker_35", "sticker_36",
+            "sticker_37", "sticker_38", "sticker_39", "sticker_40", "sticker_41", "sticker_42",
+            "sticker_43", "sticker_44", "sticker_45", "sticker_46", "sticker_47", "sticker_48",
+            "sticker_49", "sticker_50", "sticker_51", "sticker_52", "sticker_53", "sticker_54",
+            "sticker_55", "sticker_56", "sticker_57", "sticker_58", "sticker_59", "sticker_60",
+            "sticker_61", "sticker_62", "sticker_63", "sticker_64", "sticker_65", "sticker_66",
+            "sticker_67", "sticker_68", "sticker_69", "sticker_70", "sticker_71", "sticker_72",
+            "sticker_73", "sticker_74", "sticker_75", "sticker_76", "sticker_77", "sticker_78",
+            "sticker_79", "sticker_80", "sticker_81", "sticker_82"
     };
 
     public static final class Sticker {
