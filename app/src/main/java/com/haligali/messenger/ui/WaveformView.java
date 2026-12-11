@@ -137,6 +137,12 @@ public class WaveformView extends View {
         track.setColor((unplayedColor & 0x00FFFFFF) | (46 << 24));
         canvas.drawRoundRect(inset, pillTop, w - inset, pillBottom, pillH / 2f, pillH / 2f, track);
 
+        int c1 = ContextCompat.getColor(getContext(), R.color.hg_primary);
+        int c2 = ContextCompat.getColor(getContext(), R.color.hg_accent);
+
+        // Capsule bars only while paused/idle; during playback the
+        // dot-matrix sine below replaces them (video look).
+        if (!playingAnim) {
         // Thick capsules fitted into the usable width.
         float barW = dp(3.5f);
         float gap = dp(2);
@@ -150,9 +156,6 @@ public class WaveformView extends View {
         float radius = barW / 2f;
         played.setStrokeWidth(barW);
         unplayed.setStrokeWidth(barW);
-
-        int c1 = ContextCompat.getColor(getContext(), R.color.hg_primary);
-        int c2 = ContextCompat.getColor(getContext(), R.color.hg_accent);
         played.setShader(new LinearGradient(inset, 0, inset + usableW, 0, c1, c2, Shader.TileMode.CLAMP));
 
         float frac = progress * n;
@@ -163,10 +166,6 @@ public class WaveformView extends View {
         for (int i = 0; i < n; i++) {
             float amp = Math.max(0.12f, s[i]);
             float barH = Math.max(dp(4), amp * maxBarH);
-            if (playingAnim) {
-                float wave = 0.5f + 0.5f * (float) Math.sin(animPhase - i * 0.5f);
-                barH = Math.max(dp(4), barH * (0.72f + 0.28f * wave));
-            }
             float top = (h - barH) / 2f;
             float bottom = top + barH;
             Paint p;
@@ -183,6 +182,7 @@ public class WaveformView extends View {
         }
         played.setAlpha(255);
         played.setShader(null);
+        }
 
         float px = inset + progress * usableW;
 
