@@ -148,6 +148,8 @@ public class ArticleEditorActivity extends AppCompatActivity {
         if (sendButton != null) sendButton.setOnClickListener(v -> send());
         View sample = findViewById(R.id.articleSample);
         if (sample != null) sample.setOnClickListener(v -> applySample());
+        View clear = findViewById(R.id.articleClear);
+        if (clear != null) clear.setOnClickListener(v -> clearEditor());
 
         titleInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -253,6 +255,29 @@ public class ArticleEditorActivity extends AppCompatActivity {
         setBodyHtml(SAMPLE_BODY);
     }
 
+    /** Wipe title/body/draft so the editor opens empty next time. */
+    private void clearEditor() {
+        pendingDraft = null;
+        titleInput.setText("");
+        bodyHtml = "";
+        bodyWords = 0;
+        bodyChars = 0;
+        setBodyHtml("");
+        DraftStore.clear(this, draftKey());
+        updateCounter();
+        Toast.makeText(this, R.string.article_cleared, Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean isSampleContent() {
+        try {
+            return SAMPLE_TITLE.equals(titleInput.getText().toString().trim())
+                    && RichText.toPlain(bodyHtml).trim()
+                            .equals(RichText.toPlain(SAMPLE_BODY).trim());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void setBodyHtml(String html) {
         if (bodyView == null) return;
         String safe = html == null ? "" : html;
@@ -306,7 +331,8 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     private void saveDraft() {
         if (sent) return;
-        if (!hasContent()) {
+        // The built-in sample is not a user draft: don't restore it on reopen.
+        if (!hasContent() || isSampleContent()) {
             DraftStore.clear(this, draftKey());
             return;
         }

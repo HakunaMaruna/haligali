@@ -635,6 +635,8 @@
     <string name="article_insert_file">Вставить файл</string>
     <string name="article_insert_failed">Не удалось загрузить файл</string>
     <string name="article_sample">Пример</string>
+    <string name="article_clear">Очистить</string>
+    <string name="article_cleared">Статья очищена</string>
     <string name="msg_encrypted_on">Сообщение зашифровано</string>
     <string name="msg_encrypted_off">Сообщение не зашифровано</string>
 
