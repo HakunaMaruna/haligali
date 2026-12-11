@@ -388,8 +388,13 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     private void jsCall(String js) {
         if (bodyView == null) return;
-        if (pageReady) bodyView.evaluateJavascript(js, null);
-        else pendingInsertJs = js;
+        // WebView methods must run on the UI thread; media inserts call this
+        // from the upload background thread.
+        runOnUiThread(() -> {
+            if (bodyView == null) return;
+            if (pageReady) bodyView.evaluateJavascript(js, null);
+            else pendingInsertJs = js;
+        });
     }
 
     /** Zen toggle hides title + formatting bar + counter; an open keyboard
@@ -472,7 +477,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
             } catch (Throwable t) {
                 final String raw = t.getMessage() == null ? "" : t.getMessage();
                 final String reason = raw.length() > 160 ? raw.substring(0, 160) : raw;
-                try { DiagLog.e("ARTICLE", "insert failed: " + t); } catch (Throwable ignored) {}
+                try { DiagLog.e("ARTICLE", "insert failed: " + android.util.Log.getStackTraceString(t)); } catch (Throwable ignored) {}
                 runOnUiThread(() -> Toast.makeText(
                         ArticleEditorActivity.this,
                         getString(R.string.article_insert_failed) + (reason.isEmpty() ? "" : ": " + reason),
@@ -499,7 +504,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
             } catch (Throwable t) {
                 final String raw = t.getMessage() == null ? "" : t.getMessage();
                 final String reason = raw.length() > 160 ? raw.substring(0, 160) : raw;
-                try { DiagLog.e("ARTICLE", "insert failed: " + t); } catch (Throwable ignored) {}
+                try { DiagLog.e("ARTICLE", "insert failed: " + android.util.Log.getStackTraceString(t)); } catch (Throwable ignored) {}
                 runOnUiThread(() -> Toast.makeText(
                         ArticleEditorActivity.this,
                         getString(R.string.article_insert_failed) + (reason.isEmpty() ? "" : ": " + reason),
