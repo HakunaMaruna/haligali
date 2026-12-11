@@ -709,8 +709,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (selected || voicePlaying) startPulse(h);
         if (h.likeHeart != null) {
             h.likeHeart.animate().cancel();
-            h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
-            if (m.liked) {
+            // Heart reaction chip (685) replaces the legacy like heart:
+            // show it only for legacy likes that carry no reaction data.
+            boolean showHeart = m.liked && (m.reactionUsers == null || m.reactionUsers.isEmpty());
+            h.likeHeart.setVisibility(showHeart ? View.VISIBLE : View.GONE);
+            if (showHeart) {
                 h.likeHeart.setScaleX(0.5f);
                 h.likeHeart.setScaleY(0.5f);
                 h.likeHeart.setAlpha(0f);
@@ -825,8 +828,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
         if (h.articleLikeHeart != null) {
             h.articleLikeHeart.animate().cancel();
-            h.articleLikeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
-            if (m.liked) {
+            boolean showArticleHeart = m.liked && (m.reactionUsers == null || m.reactionUsers.isEmpty());
+            h.articleLikeHeart.setVisibility(showArticleHeart ? View.VISIBLE : View.GONE);
+            if (showArticleHeart) {
                 h.articleLikeHeart.setScaleX(0.5f);
                 h.articleLikeHeart.setScaleY(0.5f);
                 h.articleLikeHeart.setAlpha(0f);
