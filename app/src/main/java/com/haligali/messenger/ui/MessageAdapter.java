@@ -224,6 +224,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
         if (h.articleCard != null) h.articleCard.setOnTouchListener(likeTouch);
+        if (h.articleBody != null) h.articleBody.setOnTouchListener(likeTouch);
+        if (h.articleTitle != null) h.articleTitle.setOnTouchListener(likeTouch);
+        if (h.articleSource != null) h.articleSource.setOnTouchListener(likeTouch);
+        if (h.articleMeta != null) h.articleMeta.setOnTouchListener(likeTouch);
+        if (h.articleImage != null) h.articleImage.setOnTouchListener(likeTouch);
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
@@ -722,6 +727,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
+            if (h.articleBody != null) h.articleBody.setOnLongClickListener(actions);
+            if (h.articleTitle != null) h.articleTitle.setOnLongClickListener(actions);
+            if (h.articleSource != null) h.articleSource.setOnLongClickListener(actions);
+            if (h.articleMeta != null) h.articleMeta.setOnLongClickListener(actions);
+            if (h.articleImage != null) h.articleImage.setOnLongClickListener(actions);
+            if (h.articleMore != null) h.articleMore.setOnLongClickListener(actions);
+            if (h.articleLock != null) h.articleLock.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
@@ -739,6 +751,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(null);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
+            if (h.articleBody != null) h.articleBody.setOnLongClickListener(null);
+            if (h.articleTitle != null) h.articleTitle.setOnLongClickListener(null);
+            if (h.articleSource != null) h.articleSource.setOnLongClickListener(null);
+            if (h.articleMeta != null) h.articleMeta.setOnLongClickListener(null);
+            if (h.articleImage != null) h.articleImage.setOnLongClickListener(null);
+            if (h.articleMore != null) h.articleMore.setOnLongClickListener(null);
+            if (h.articleLock != null) h.articleLock.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
         applyLock(h, m);

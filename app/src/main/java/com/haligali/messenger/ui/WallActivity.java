@@ -237,7 +237,13 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         if (copy != null) copy.setOnClickListener(v -> {
             popup.dismiss();
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
+            String clip = msg.text == null ? "" : msg.text;
+            if (com.haligali.messenger.util.Article.isArticle(clip)) {
+                clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
+                        + com.haligali.messenger.util.RichText.toPlain(
+                                com.haligali.messenger.util.Article.body(clip));
+            }
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
             android.widget.Toast.makeText(this, R.string.copied, android.widget.Toast.LENGTH_SHORT).show();
         });
         android.view.View favBtn = menu.findViewById(R.id.actionFavorite);
