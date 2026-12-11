@@ -107,6 +107,7 @@ dependencies {
     implementation 'com.google.android.flexbox:flexbox:3.0.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.google.android.material:material:1.11.0'
 
     // ---- XEP-0384 OMEMO end-to-end encryption (Signal protocol) ----

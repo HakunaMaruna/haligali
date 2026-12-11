@@ -62,6 +62,7 @@ public class HydraBrandView extends View {
 
     private Bitmap brand;
     private SweepGradient shader;
+    private boolean staticMode;
     private ValueAnimator animator;
     private float phase;
     private float emblemCx;
@@ -129,9 +130,15 @@ public class HydraBrandView extends View {
         emblemCy = h * EMBLEM_CY;
         emblemR = h * EMBLEM_R;
 
-        shader = new SweepGradient(emblemCx, emblemCy, ringColors, ringPositions);
-        ringPaint.setShader(shader);
-        glowPaint.setShader(shader);
+        if (staticMode) {
+            int c = ContextCompat.getColor(getContext(), R.color.hg_primary);
+            ringPaint.setShader(null); ringPaint.setColor(c);
+            glowPaint.setShader(null); glowPaint.setColor(c); glowPaint.setAlpha(36);
+        } else {
+            shader = new SweepGradient(emblemCx, emblemCy, ringColors, ringPositions);
+            ringPaint.setShader(shader);
+            glowPaint.setShader(shader);
+        }
     }
 
     @Override
@@ -194,8 +201,21 @@ public class HydraBrandView extends View {
         else stopRotation();
     }
 
+    /** Single-color static ring: no rotation, no glow gradient (login/register screens). */
+    public void setStaticMode(boolean on) {
+        staticMode = on;
+        if (on) {
+            stopRotation();
+            phase = 0f;
+            int c = ContextCompat.getColor(getContext(), R.color.hg_primary);
+            ringPaint.setShader(null); ringPaint.setColor(c);
+            glowPaint.setShader(null); glowPaint.setColor(c); glowPaint.setAlpha(36);
+        }
+        invalidate();
+    }
+
     private void startRotation() {
-        if (isInEditMode() || animator != null) return;
+        if (staticMode || isInEditMode() || animator != null) return;
         animator = ValueAnimator.ofFloat(0f, 360f);
         animator.setDuration(ROTATION_MS);
         animator.setRepeatCount(ValueAnimator.INFINITE);

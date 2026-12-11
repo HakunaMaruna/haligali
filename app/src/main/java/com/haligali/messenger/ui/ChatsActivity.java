@@ -69,6 +69,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         // Android 13+ needs an explicit runtime permission before any
         // notification (including the launcher badge) can be shown.
         com.haligali.messenger.util.Notifier.ensurePermission(this);
+        handleDeepLink(getIntent());
         list.setOnItemClickListener((parent, view, position, id) -> {
             Conversation c = adapter.getItem(position);
             if (c == null) return;
@@ -1079,5 +1080,63 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private Class<? extends AppCompatActivity> chatActivityClass() {
         // We use ChatKit for the conversation screen.
         return ChatKitChatActivity.class;
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleDeepLink(intent);
+    }
+
+    /** hydra:// and https://hydra.h2onetwork.pro deep links: /c/, /join/, /chat/, /u/, /share. */
+    private void handleDeepLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        try {
+            android.net.Uri uri = intent.getData();
+            String host = uri.getHost();
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            if ("download".equalsIgnoreCase(host) || "/download".equals(path)) {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://hydra.h2onetwork.pro/")));
+                return;
+            }
+            String[] seg = path.split("/");
+            String section = seg.length > 1 ? seg[1] : "";
+            String arg = seg.length > 2 ? seg[2] : "";
+            if (section.isEmpty()) return;
+            if ("c".equals(section) && !arg.isEmpty()) {
+                String room = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "") + "@conference.localhost";
+                new Thread(() -> { try { XmppManager.get(this).acceptChannelInvite(room); } catch (Throwable ignored) {} }, "deeplink-join").start();
+                Intent i = new Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, room);
+                i.putExtra(ChatActivity.EXTRA_TITLE, arg);
+                startActivity(i);
+            } else if ("join".equals(section) && !arg.isEmpty()) {
+                String room = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "") + "@conference.localhost";
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = XmppManager.get(this).acceptChannelInvite(room); } catch (Throwable ignored) {}
+                    final boolean joined = ok;
+                    runOnUiThread(() -> Toast.makeText(this,
+                            joined ? R.string.channel_joined : R.string.deeplink_join_failed,
+                            Toast.LENGTH_SHORT).show());
+                }, "deeplink-join").start();
+            } else if (("chat".equals(section) || "u".equals(section)) && !arg.isEmpty()) {
+                String user = arg.split("@")[0].toLowerCase(java.util.Locale.ROOT);
+                Intent i = new Intent(this, chatActivityClass());
+                i.putExtra(ChatActivity.EXTRA_PEER, user + "@localhost");
+                i.putExtra(ChatActivity.EXTRA_TITLE, XmppManager.displayName(user + "@localhost"));
+                startActivity(i);
+            } else if ("share".equals(section)) {
+                String text = uri.getQueryParameter("text");
+                if (text != null && !text.isEmpty()) {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                            getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("hydra", text));
+                    Toast.makeText(this, R.string.deeplink_copied, Toast.LENGTH_SHORT).show();
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("DEEPLINK", "handle failed: " + t);
+        }
     }
 }

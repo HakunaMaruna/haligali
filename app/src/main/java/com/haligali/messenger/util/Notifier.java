@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.ui.RichText;
 import com.haligali.messenger.ui.ChatKitChatActivity;
 import com.haligali.messenger.ui.ChatsActivity;
 
@@ -142,7 +143,7 @@ public final class Notifier {
             // A channel article shows its title in the notification, not the header.
             String articleTitle = Article.title(text);
             String body = articleTitle != null ? articleTitle
-                    : (text == null ? "" : text.trim());
+                    : stripMarkdownMarkers(RichText.toPlain(text == null ? "" : text.trim()));
             if (body.isEmpty()) body = ctx.getString(R.string.notify_new_message);
             if (body.length() > 300) body = body.substring(0, 300) + "…";
 
@@ -314,5 +315,16 @@ public final class Notifier {
     private static int pendingFlags() {
         return PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+    }
+
+    /** Strip paired markdown markers (**bold**, ~~strike~~, `code`) for one-line previews. */
+    private static String stripMarkdownMarkers(String t) {
+        if (t == null || t.isEmpty()) return t == null ? "" : t;
+        String out = t;
+        out = out.replaceAll("\\*\\*(.+?)\\*\\*", "$1");
+        out = out.replaceAll("__([^_]+)__", "$1");
+        out = out.replaceAll("~~(.+?)~~", "$1");
+        out = out.replaceAll("`([^`]+)`", "$1");
+        return out.trim();
     }
 }

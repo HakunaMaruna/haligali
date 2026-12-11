@@ -49,8 +49,25 @@
 
         <activity
             android:name=".ui.ChatsActivity"
-            android:exported="false"
-            android:label="@string/chats_title" />
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/chats_title">
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="hydra" android:pathPrefix="/c/"/>
+                <data android:scheme="hydra" android:pathPrefix="/join/"/>
+                <data android:scheme="hydra" android:pathPrefix="/chat/"/>
+                <data android:scheme="hydra" android:pathPrefix="/u/"/>
+                <data android:scheme="hydra" android:host="download"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/c/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/join/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/chat/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/u/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/share"/>
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.NewChatActivity"
@@ -129,6 +146,7 @@
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:label="@string/tab_settings" />
         <activity android:name=".ui.WallpaperSettingsActivity" android:exported="false" android:label="Обои чатов" />
         <activity android:name=".ui.ChannelSettingsActivity" android:exported="false" android:label="@string/channel_settings_title" />
+        <activity android:name=".ui.RoomMembersActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.ChannelInviteActivity" android:exported="false"
             android:label="@string/channel_invite"
             android:windowSoftInputMode="adjustResize" />

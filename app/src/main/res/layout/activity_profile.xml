@@ -86,6 +86,12 @@
                 android:visibility="gone"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
+            <TextView android:id="@+id/qrButton" android:layout_width="match_parent" android:layout_height="48dp"
+                android:layout_marginTop="16dp" android:gravity="center"
+                android:background="@drawable/bg_input" android:text="@string/profile_qr"
+                android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"
+                android:paddingStart="16dp" android:paddingEnd="16dp"/>
+
             <TextView android:id="@+id/logout" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:gravity="center"
                 android:background="@drawable/bg_input" android:text="@string/profile_logout"

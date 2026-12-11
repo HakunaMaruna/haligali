@@ -1037,6 +1037,29 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         PopupKit.close(menu, popup::dismiss);
         View delAll = menu.findViewById(R.id.actionDeleteAll);
         if (delAll != null) delAll.setVisibility(msg.outgoing ? View.VISIBLE : View.GONE);
+        // Room rules: channels — only managers delete; groups — managers any, members own (local only).
+        if (ChatStore.isChannel(peer) || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP) {
+            final boolean isGroup = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            final View delLocalRow = menu.findViewById(R.id.actionDeleteLocal);
+            if (delLocalRow != null) delLocalRow.setVisibility(View.GONE);
+            if (delAll != null) delAll.setVisibility(View.GONE);
+            new Thread(() -> {
+                boolean mgr = false;
+                try { mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                final boolean isMgr = mgr;
+                ui.post(() -> {
+                    if (!popup.isShowing()) return;
+                    boolean allow = isMgr || (isGroup && msg.outgoing);
+                    if (!allow) {
+                        popup.dismiss();
+                        Toast.makeText(ChatKitChatActivity.this, R.string.msg_delete_no_rights, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (delLocalRow != null) delLocalRow.setVisibility(View.VISIBLE);
+                    if (delAll != null) delAll.setVisibility(isMgr ? View.VISIBLE : View.GONE);
+                });
+            }, "delete-gate").start();
+        }
         menu.findViewById(R.id.actionDeleteLocal).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
@@ -1760,6 +1783,30 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private void deleteSelectedMessages() {
         java.util.List<Msg> selected = adapter.getSelected();
         if (selected.isEmpty()) return;
+        boolean roomSel = ChatStore.isChannel(peer) || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+        if (roomSel) {
+            final boolean isGroupSel = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            final java.util.List<Msg> selCopy = selected;
+            new Thread(() -> {
+                boolean mgr = false;
+                try { mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                final boolean isMgrSel = mgr;
+                ui.post(() -> {
+                    java.util.List<Msg> allowed = new java.util.ArrayList<>();
+                    for (Msg m : selCopy) if (isMgrSel || (isGroupSel && m.outgoing)) allowed.add(m);
+                    if (allowed.isEmpty()) {
+                        Toast.makeText(ChatKitChatActivity.this, R.string.msg_delete_no_rights, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    confirmDeleteSelected(allowed);
+                });
+            }, "sel-delete-gate").start();
+            return;
+        }
+        confirmDeleteSelected(selected);
+    }
+
+    private void confirmDeleteSelected(java.util.List<Msg> selected) {
         View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
