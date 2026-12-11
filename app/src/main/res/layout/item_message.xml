@@ -139,7 +139,7 @@
             android:id="@+id/voiceRow"
             android:layout_width="240dp" android:layout_height="64dp"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="8dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:paddingStart="8dp" android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="8dp"
             android:visibility="gone">
             <ImageButton
                 android:id="@+id/voicePlay"
