@@ -35,7 +35,7 @@ public final class MediaStore {
     public static final String KIND_FILE = "file";
 
     // Demo media endpoint (tiny Python store on the HaliGali VPS).
-    public static final String UPLOAD_URL = "http://194.226.187.109:8081/upload";
+    public static final String UPLOAD_URL = "http://201.8.90.241:8081/upload";
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;
@@ -401,8 +401,14 @@ public final class MediaStore {
         } catch (Throwable ignored) {}
     }
 
+    public static boolean isSticker(com.haligali.messenger.model.Msg m) {
+        return m != null && KIND_IMAGE.equals(m.mediaKind)
+                && m.fileName != null && m.fileName.startsWith("hgstk_");
+    }
+
     public static String displayLabel(com.haligali.messenger.model.Msg m) {
         if (m == null || m.mediaKind == null) return m == null ? "" : m.text;
+        if (isSticker(m)) return "Стикер";
         switch (m.mediaKind) {
             case KIND_VOICE: return "🎤 Голосовое сообщение";
             case KIND_IMAGE: return "📷 Фото";

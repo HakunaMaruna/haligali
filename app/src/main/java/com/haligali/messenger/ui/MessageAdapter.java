@@ -1180,10 +1180,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
                 && !m.text.trim().startsWith("📷")
                 && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
-        int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        final boolean sticker = com.haligali.messenger.util.MediaStore.isSticker(m);
+        int imgMax = sticker ? dp(h, 140)
+                : (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
-        h.image.setMaxHeight((int) (h.itemView.getResources().getDisplayMetrics().heightPixels * 0.5f));
+        h.image.setMaxHeight(sticker ? dp(h, 140)
+                : (int) (h.itemView.getResources().getDisplayMetrics().heightPixels * 0.5f));
+        if (sticker) hasCaption = false;
         h.image.setBackgroundResource(0);
         h.image.setPadding(0, 0, 0, 0);
         if (hasCaption) {
@@ -1238,8 +1242,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(false);
             h.body.setVisibility(View.GONE);
             h.meta.setVisibility(View.GONE);
-            h.imageMeta.setVisibility(View.VISIBLE);
-            setMeta(h, h.imageMeta, time, m);
+            if (sticker) {
+                h.bubble.setPadding(0, 0, 0, 0);
+                h.imageMeta.setVisibility(View.GONE);
+            } else {
+                h.imageMeta.setVisibility(View.VISIBLE);
+                setMeta(h, h.imageMeta, time, m);
+            }
         }
         h.image.setOnClickListener(v -> open(h, m));
     }
@@ -2000,7 +2009,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout articleCard;
         final android.widget.LinearLayout reactionsRow, articleReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
-        final ImageButton metaReply, metaForward, imageMetaReply, imageMetaForward, articleMetaReply, articleMetaForward;
+        final ImageButton metaForward, imageMetaForward, articleMetaForward;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
@@ -2058,11 +2067,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleMeta = v.findViewById(R.id.articleMeta);
             reactionsRow = v.findViewById(R.id.reactionsRow);
             articleReactionsRow = v.findViewById(R.id.articleReactionsRow);
-            metaReply = v.findViewById(R.id.metaReply);
             metaForward = v.findViewById(R.id.metaForward);
-            imageMetaReply = v.findViewById(R.id.imageMetaReply);
             imageMetaForward = v.findViewById(R.id.imageMetaForward);
-            articleMetaReply = v.findViewById(R.id.articleMetaReply);
             articleMetaForward = v.findViewById(R.id.articleMetaForward);
         }
     }
@@ -2132,14 +2138,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);
-        ImageButton qbReply = null, qbForward = null;
+        ImageButton qbForward = null;
         int tid = tv.getId();
-        if (tid == R.id.meta) { qbReply = h.metaReply; qbForward = h.metaForward; }
-        else if (tid == R.id.articleMeta) { qbReply = h.articleMetaReply; qbForward = h.articleMetaForward; }
-        else if (tid == R.id.imageMeta) { qbReply = h.imageMetaReply; qbForward = h.imageMetaForward; }
-        if (qbReply != null && qbForward != null) {
+        if (tid == R.id.meta) { qbForward = h.metaForward; }
+        else if (tid == R.id.articleMeta) { qbForward = h.articleMetaForward; }
+        else if (tid == R.id.imageMeta) { qbForward = h.imageMetaForward; }
+        if (qbForward != null) {
             final Msg qm = m;
-            qbReply.setOnClickListener(v -> { if (actionListener != null) actionListener.onQuickReply(qm); });
             qbForward.setOnClickListener(v -> { if (actionListener != null) actionListener.onQuickForward(qm); });
         }
     }

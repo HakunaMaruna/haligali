@@ -79,8 +79,9 @@
             <LinearLayout
                 android:id="@+id/imageMetaBar"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_gravity="bottom|end"
-                android:layout_margin="6dp"
+                android:layout_gravity="bottom|start"
+                android:layout_marginStart="10dp"
+                android:layout_marginBottom="10dp"
                 android:orientation="horizontal" android:gravity="center_vertical">
                 <ImageView
                     android:id="@+id/imageAction"
@@ -93,7 +94,6 @@
                     android:scaleType="centerInside"
                     android:visibility="gone"
                     android:contentDescription="@string/media_save"/>
-            <ImageButton android:id="@+id/imageMetaReply" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_reply" android:tint="@color/hg_on_primary" android:contentDescription="@string/msg_reply"/>
             <ImageButton android:id="@+id/imageMetaForward" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/hg_on_primary" android:contentDescription="@string/msg_forward"/>
                 <TextView
                     android:id="@+id/imageMeta"
@@ -282,9 +282,11 @@
 
         <!-- Time, ticks and the encryption lock: green locked, red open. -->
         <LinearLayout android:id="@+id/metaRow"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
             android:gravity="center_vertical">
+        <ImageButton android:id="@+id/metaForward" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginStart="8dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
             <ImageView
                 android:id="@+id/lockIcon"
                 android:layout_width="14dp" android:layout_height="14dp"
@@ -294,8 +296,6 @@
                 android:adjustViewBounds="false"
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
-        <ImageButton android:id="@+id/metaReply" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_reply" android:tint="@color/text_secondary" android:contentDescription="@string/msg_reply"/>
-        <ImageButton android:id="@+id/metaForward" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
             <TextView
                 android:id="@+id/meta"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -364,9 +364,11 @@
             android:layout_gravity="end" android:orientation="horizontal"
             android:layout_marginTop="6dp" android:visibility="gone"/>
 
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
             android:gravity="center_vertical" android:layout_marginTop="2dp">
+            <ImageButton android:id="@+id/articleMetaForward" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginStart="4dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
+            <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
             <com.haligali.messenger.ui.HeartView
                 android:id="@+id/articleLikeHeart"
                 android:layout_width="16dp" android:layout_height="15dp"
@@ -383,8 +385,6 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/text_secondary" android:textSize="11sp"/>
-            <ImageButton android:id="@+id/articleMetaReply" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_reply" android:tint="@color/text_secondary" android:contentDescription="@string/msg_reply"/>
-            <ImageButton android:id="@+id/articleMetaForward" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
         </LinearLayout>
     </LinearLayout>
     </FrameLayout>
