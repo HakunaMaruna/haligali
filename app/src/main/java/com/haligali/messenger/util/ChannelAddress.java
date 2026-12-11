@@ -1,6 +1,5 @@
 package com.haligali.messenger.util;
 
-import com.haligali.messenger.XmppDefaults;
 
 /**
  * Public address of a channel. A channel is a MUC room, so its address is the
@@ -9,8 +8,8 @@ import com.haligali.messenger.XmppDefaults;
  * at a host this build does not know about.
  */
 public final class ChannelAddress {
-    /** Base for public links (the build's XMPP host). */
-    private static final String BASE = "https://" + XmppDefaults.XMPP_HOST;
+    /** Base for public links — the landing domain (valid TLS + App Links). */
+    private static final String BASE = "https://hydra.h2onetwork.pro";
 
     private ChannelAddress() {}
 
@@ -35,6 +34,19 @@ public final class ChannelAddress {
         String u = username(roomJid);
         if (u.isEmpty() || token == null || token.isEmpty()) return "";
         return BASE + "/join/" + u + "?t=" + token;
+    }
+
+    /** In-app deeplink to the room (second variant for shares). */
+    public static String deeplink(String roomJid) {
+        String u = username(roomJid);
+        return u.isEmpty() ? "" : "hydra://c/" + u;
+    }
+
+    /** In-app invite deeplink with token (second variant for shares). */
+    public static String inviteDeeplink(String roomJid, String token) {
+        String u = username(roomJid);
+        if (u.isEmpty() || token == null || token.isEmpty()) return "";
+        return "hydra://join/" + u + "?t=" + token;
     }
 
     /** Same rules as the account login: 5-32 chars, a-z 0-9 . _ - */
