@@ -665,7 +665,6 @@
     <string name="contacts_requested">Заявка отправлена</string>
     <string name="contacts_find">Найти</string>
     <string name="group_name_hint">Название группы</string>
-    <string name="new_group">Новая группа</string>
     <string name="group_created">Группа создана</string>
     <string name="group_settings_title">Настройки группы</string>
     <string name="group_members_title">Участники</string>
