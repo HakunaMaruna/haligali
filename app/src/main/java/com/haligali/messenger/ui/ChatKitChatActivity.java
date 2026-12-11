@@ -388,6 +388,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Visual formatting panel above the composer. Markup is never shown:
         // styles live as spans and become safe HTML only on send.
         richPanel = RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) input);
+        // Move the small "Aa" toggle from its own floating row into the composer
+        // island itself, so the panel only takes space while it is expanded.
+        try {
+            android.view.View fmtToggle = findViewById(R.id.formatToggle);
+            android.view.View attachBtn = findViewById(R.id.attach);
+            if (fmtToggle != null && attachBtn != null && attachBtn.getParent() instanceof android.view.ViewGroup) {
+                android.view.ViewGroup island = (android.view.ViewGroup) attachBtn.getParent();
+                android.view.ViewGroup oldParent = (android.view.ViewGroup) fmtToggle.getParent();
+                if (oldParent != null) { oldParent.setVisibility(android.view.View.GONE); oldParent.removeView(fmtToggle); }
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(2);
+                island.addView(fmtToggle, island.indexOfChild(attachBtn), lp);
+            }
+        } catch (Throwable ignored) {}
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
