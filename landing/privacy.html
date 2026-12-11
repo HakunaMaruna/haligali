@@ -1,1 +1,49 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HaliGali — Конфиденциальность</title><link rel="stylesheet" href="styles.css"></head><body><header class="nav"><a class="brand" href="/"><span class="logo">HG</span>HaliGali</a></header><main class="section"><h1>Конфиденциальность</h1><p class="muted">HaliGali использует E2EE/OMEMO. Тела сообщений не публикуются на лендинге и не читаются админкой. Полный текст политики будет добавлен отдельным документом перед публичным запуском.</p></main></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Конфиденциальность — Hydra</title>
+  <meta name="theme-color" content="#0b1020">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .doc{max-width:860px;margin:0 auto;padding:56px 24px 88px}
+    .doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 14px;letter-spacing:-.03em}
+    .doc .lead{margin:0 0 28px;text-align:left;max-width:none}
+    .doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px}
+    .doc-card p{margin:0 0 14px;color:var(--muted);line-height:1.8}
+    .doc-card p:last-child{margin-bottom:0}
+    .doc-card strong{color:var(--text)}
+  </style>
+</head>
+<body>
+  <div class="bg-glow bg-glow-a"></div>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="Hydra">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+      <span class="brand-name">Hydra</span>
+    </a>
+    <nav class="nav-links"><a href="/">На главную</a><a href="/support.html">Поддержка</a></nav>
+  </header>
+  <main class="doc">
+    <p class="eyebrow"><span class="dot"></span>Документ</p>
+    <h1>Конфиденциальность</h1>
+    <p class="lead">Hydra создаётся с приоритетом приватности: содержимое личных переписок защищается сквозным шифрованием.</p>
+    <div class="doc-card">
+      <p><strong>Сообщения.</strong> Личные сообщения шифруются end-to-end (OMEMO). Ключи шифрования хранятся на устройствах пользователей.</p>
+      <p><strong>Сервер.</strong> Сервер Hydra используется для доставки сообщений и работы сервисов аккаунта. Он не предназначен для чтения содержимого зашифрованной переписки.</p>
+      <p><strong>Администрирование.</strong> Административная панель предназначена для управления сервером и аккаунтами и не отображает тела личных сообщений.</p>
+      <p><strong>Минимизация данных.</strong> Мы стремимся хранить только те данные, которые нужны для работы сервиса и его безопасности.</p>
+      <p><strong>Контакты.</strong> По вопросам приватности и работы сервиса: <a href="mailto:support@h2onetwork.pro">support@h2onetwork.pro</a>.</p>
+    </div>
+  </main>
+  <footer class="footer">
+    <div class="footer-brand"><span class="brand-mark small" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="16" height="16" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span><span>Hydra</span></div>
+    <div class="footer-links"><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a></div>
+    <div class="footer-copy">© 2026 Hydra</div>
+  </footer>
+</body>
+</html>

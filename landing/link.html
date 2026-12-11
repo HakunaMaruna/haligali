@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Hydra — открыть ссылку</title>
+  <meta name="theme-color" content="#090c14">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#090c14;color:#edf1f7;font-family:Manrope,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+    .bg{position:fixed;inset:auto auto 10% -10%;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(110,231,216,.16),transparent 68%);filter:blur(40px);pointer-events:none}
+    .card{position:relative;width:100%;max-width:440px;padding:30px 24px;border-radius:22px;border:1px solid #20283a;background:linear-gradient(180deg,#141b2a,#101623);text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.35)}
+    .mark{width:56px;height:56px;margin:0 auto 16px;border-radius:16px;background:linear-gradient(135deg,rgba(110,231,216,.22),rgba(122,167,255,.22));border:1px solid rgba(110,231,216,.28);display:grid;place-items:center;color:#6ee7d8}
+    h1{margin:0 0 8px;font-size:22px;letter-spacing:-.01em}
+    p{margin:0 0 20px;color:#98a3b8;font-size:14px;line-height:1.65;word-break:break-word}
+    .btn{display:block;width:100%;padding:14px 16px;border-radius:12px;margin:0 0 10px;font-size:15px;font-weight:700;text-decoration:none;transition:transform .12s,box-shadow .15s}
+    .btn:hover{transform:translateY(-1px)}
+    .primary{background:linear-gradient(135deg,#5fdccb,#6ea0ff);color:#07111a;box-shadow:0 8px 28px rgba(110,231,216,.18)}
+    .secondary{background:#171f31;color:#edf1f7;border:1px solid #20283a}
+    .hint{margin-top:14px;font-size:12px;color:#748099;line-height:1.6}
+    .foot{margin-top:18px;font-size:12px;color:#748099}
+    .foot a{color:#9ec7ff;text-decoration:none}
+  </style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="card">
+  <div class="mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/><path d="M18.5 14L19.4 16.6L22 17.5L19.4 18.4L18.5 21L17.6 18.4L15 17.5L17.6 16.6L18.5 14Z" fill="currentColor" opacity=".7"/></svg>
+  </div>
+  <h1 id="title">Hydra</h1>
+  <p id="desc">Откройте ссылку в приложении Hydra.</p>
+  <a id="openApp" class="btn primary" href="#">Открыть в приложении</a>
+  <a id="joinBtn" class="btn primary" href="#" style="display:none">Войти в канал</a>
+  <a class="btn secondary" href="https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-alice-debug.apk">Скачать Hydra (alice)</a>
+  <a class="btn secondary" href="https://github.com/HakunaMaruna/haligali/releases/download/apk-latest/app-bob-debug.apk">Скачать Hydra (bob)</a>
+  <div class="hint">Если приложение не открылось автоматически — установите его и нажмите кнопку ещё раз.</div>
+  <div class="foot"><a href="https://hydra.h2onetwork.pro/">hydra.h2onetwork.pro</a></div>
+</div>
+<script>
+(function(){
+  var parts = location.pathname.split('/').filter(Boolean);
+  var kind = parts[0] || '';
+  var name = parts[1] || '';
+  var params = new URLSearchParams(location.search);
+  var title = document.getElementById('title');
+  var desc = document.getElementById('desc');
+  var openApp = document.getElementById('openApp');
+  var joinBtn = document.getElementById('joinBtn');
+  function deeplink(path){ return 'hydra://' + path; }
+  if (kind === 'c' && name) {
+    title.textContent = 'Канал @' + name;
+    desc.textContent = 'Откройте канал в приложении Hydra.';
+    openApp.href = deeplink('c/' + encodeURIComponent(name));
+  } else if (kind === 'join' && name) {
+    var t = params.get('t');
+    var dl = deeplink('join/' + encodeURIComponent(name) + (t ? '?t=' + encodeURIComponent(t) : ''));
+    title.textContent = 'Приглашение в канал';
+    desc.textContent = 'Канал @' + name + '. Нажмите, чтобы присоединиться в приложении Hydra.';
+    openApp.href = dl;
+    joinBtn.href = dl;
+    joinBtn.style.display = 'block';
+    joinBtn.textContent = 'Войти в канал @' + name;
+  } else if ((kind === 'chat' || kind === 'u') && name) {
+    title.textContent = 'Чат с @' + name;
+    desc.textContent = 'Откройте диалог в приложении Hydra.';
+    openApp.href = deeplink(kind + '/' + encodeURIComponent(name));
+  } else if (kind === 'share') {
+    var text = params.get('text') || '';
+    title.textContent = 'Поделиться';
+    desc.textContent = text || 'Откройте приложение Hydra.';
+    openApp.href = deeplink('share' + (text ? '?text=' + encodeURIComponent(text) : ''));
+  } else {
+    title.textContent = 'Hydra';
+    desc.textContent = 'Откройте ссылку в приложении Hydra.';
+    openApp.href = 'hydra://';
+  }
+})();
+</script>
+</body>
+</html>
