@@ -43,6 +43,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onMessageAction(Msg msg);
         void onReplyJump(String replyToId);
         void onLike(Msg msg, View anchor);
+        default void onQuickReply(Msg msg) { onMessageAction(msg); }
+        default void onQuickForward(Msg msg) { onMessageAction(msg); }
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
