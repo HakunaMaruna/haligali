@@ -259,7 +259,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             });
         }
         findViewById(R.id.copyPublicLink).setOnClickListener(
-                v -> copyText(ChannelAddress.publicLink(roomJid)));
+                v -> copyText(ChannelAddress.publicLink(roomJid) + "\n" + ChannelAddress.deeplink(roomJid)));
         findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
         renderInviteLinks();
 
@@ -814,7 +814,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 row.addView(revoke);
             }
 
-            row.setOnClickListener(v -> copyText(link.url(roomJid)));
+            row.setOnClickListener(v -> copyText(link.url(roomJid) + "\n" + ChannelAddress.inviteDeeplink(roomJid, link.token)));
             row.setContentDescription(getString(R.string.channel_link_copy_hint));
             inviteLinkList.addView(row);
         }

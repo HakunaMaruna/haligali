@@ -63,6 +63,11 @@
                 <data android:scheme="hydra" android:pathPrefix="/chat/"/>
                 <data android:scheme="hydra" android:pathPrefix="/u/"/>
                 <data android:scheme="hydra" android:host="download"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/c/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/join/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/chat/"/>
