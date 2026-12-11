@@ -151,21 +151,22 @@ public class WaveformView extends View {
         int n = s.length;
 
         if (playerMode) {
-            // Player look (mockup): dot-matrix envelope wave over a thin
-            // progress slider, no capsule bars. Brightness follows the
+            // Player look (mockup): dot-matrix envelope wave filling
+            // the whole block height, no capsule bars, no slider line.
+            // Brightness follows the
             // sample amplitude along a traveling sine; while paused
             // animPhase is frozen so the wave stands still.
             float px = inset + progress * usableW;
-            float sliderY = h - dp(6);
-            float dotsH = Math.max(dp(10), h - dp(14));
-            float cy = dotsH / 2f;
+            float topPad = dp(4);
+            float dotsH = Math.max(dp(10), h - 2f * topPad);
+            float cy = topPad + dotsH / 2f;
             float spacing = dp(4.2f);
             float dotR = Math.max(dp(0.9f), spacing * 0.32f);
-            for (float y = spacing * 0.5f; y < dotsH; y += spacing) {
+            for (float y = topPad + spacing * 0.5f; y < topPad + dotsH; y += spacing) {
                 for (float x = inset + spacing * 0.5f; x < w - inset; x += spacing) {
                     float fx = (x - inset) / usableW;
                     float amp = Math.max(0.12f, ampAt(s, fx));
-                    float curveY = cy + amp * 0.36f * dotsH
+                    float curveY = cy + amp * 0.40f * dotsH
                             * (float) Math.sin(4.0 * Math.PI * fx - animPhase);
                     float sigma = dp(2.5f) + amp * dp(5f);
                     float d = y - curveY;
@@ -181,7 +182,7 @@ public class WaveformView extends View {
             }
             // Thumb rides the wave at the play position.
             float ampP = Math.max(0.12f, ampAt(s, progress));
-            float thumbY = cy + ampP * 0.36f * dotsH
+            float thumbY = cy + ampP * 0.40f * dotsH
                     * (float) Math.sin(4.0 * Math.PI * progress - animPhase);
             if (playingAnim || touching) {
                 glow.setColor((playedColor & 0x00FFFFFF) | (90 << 24));
@@ -189,18 +190,6 @@ public class WaveformView extends View {
             }
             glow.setColor(0xFFFFFFFF);
             canvas.drawCircle(px, thumbY, touching ? dp(5f) : dp(3.4f), glow);
-            // Thin progress slider underneath the wave.
-            float trackH = dp(2.5f);
-            track.setColor((unplayedColor & 0x00FFFFFF) | (110 << 24));
-            canvas.drawRoundRect(inset, sliderY - trackH / 2f, w - inset,
-                    sliderY + trackH / 2f, trackH / 2f, trackH / 2f, track);
-            track.setColor(playedColor);
-            if (px > inset + trackH) {
-                canvas.drawRoundRect(inset, sliderY - trackH / 2f, px,
-                        sliderY + trackH / 2f, trackH / 2f, trackH / 2f, track);
-            }
-            glow.setColor(0xFFFFFFFF);
-            canvas.drawCircle(px, sliderY, touching ? dp(4.5f) : dp(3.5f), glow);
             return;
         }
 

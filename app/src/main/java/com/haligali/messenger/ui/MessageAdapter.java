@@ -1594,14 +1594,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
         });
-        h.voiceStop.setOnClickListener(v -> {
-            vp.stop();
-            markPlaying(null);
-            h.voicePlay.setImageResource(R.drawable.ic_play);
-            h.voiceWave.setPlayingAnim(false);
-            h.voiceWave.setProgress(0f);
-            h.voiceDuration.setText("0:00 / " + formatMs(m.durationMs));
-        });
     }
 
     /**
@@ -2028,7 +2020,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final LinearLayout bubble, voiceRow, fileRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final ImageView image;
-        final ImageButton voicePlay, voiceStop;
+        final ImageButton voicePlay;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
         final ImageView imageAction, fileAction;
@@ -2060,7 +2052,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             videoBadge = v.findViewById(R.id.videoBadge);
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
-            voiceStop = v.findViewById(R.id.voiceStop);
             voiceWave = v.findViewById(R.id.voiceWave);
             voiceDuration = v.findViewById(R.id.voiceDuration);
             voiceSpeed = v.findViewById(R.id.voiceSpeed);
