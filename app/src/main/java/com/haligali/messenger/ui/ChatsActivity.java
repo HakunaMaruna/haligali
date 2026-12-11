@@ -446,11 +446,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             });
             menu.findViewById(R.id.actionNewGroup).setOnClickListener(v -> {
                 popup.dismiss();
-                Toast.makeText(this, R.string.new_group_soon, Toast.LENGTH_SHORT).show();
+                showNewChannelDialog(true);
             });
             menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
                 popup.dismiss();
-                showNewChannelDialog();
+                showNewChannelDialog(false);
             });
             View browse = menu.findViewById(R.id.actionBrowseChannels);
             if (browse != null) browse.setOnClickListener(v -> {
@@ -522,7 +522,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
       }
     }
 
-    private void showNewChannelDialog() {
+    private void showNewChannelDialog() { showNewChannelDialog(true); }
+
+    private void showNewChannelDialog(boolean startAsGroup) {
       try {
         View menu = getLayoutInflater().inflate(R.layout.dialog_new_chat, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
@@ -538,7 +540,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         input.setHint(R.string.group_name_hint);
         TextView titleTv = menu.findViewById(R.id.dialogTitle);
         if (titleTv != null) titleTv.setText(R.string.new_group);
-        final boolean[] groupSel = {true};
+        final boolean[] groupSel = {startAsGroup};
         final TextView typeGroup = menu.findViewById(R.id.typeGroup);
         final TextView typeChannel = menu.findViewById(R.id.typeChannel);
         final Runnable refreshType = () -> {
