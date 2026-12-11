@@ -303,37 +303,8 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     }
 
     private void showForwardPicker(com.haligali.messenger.model.Msg msg) {
-        java.util.List<com.haligali.messenger.model.Conversation> convs = com.haligali.messenger.data.ChatStore.conversations();
-        java.util.ArrayList<com.haligali.messenger.model.Conversation> targets = new java.util.ArrayList<>();
-        for (com.haligali.messenger.model.Conversation c : convs) {
-            if (c.peer != null && !c.peer.equalsIgnoreCase(msg.peer)) targets.add(c);
-        }
-        if (targets.isEmpty()) {
-            android.widget.Toast.makeText(this, R.string.no_chats, android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
-        android.view.View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        ((android.widget.TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.msg_forward_pick);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        for (com.haligali.messenger.model.Conversation c : targets) {
-            final com.haligali.messenger.model.Conversation target = c;
-            android.widget.TextView row = new android.widget.TextView(this);
-            row.setText(c.title != null && !c.title.trim().isEmpty() ? c.title : com.haligali.messenger.XmppManager.displayName(c.peer));
-            row.setTextSize(15f);
-            row.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
-            row.setPadding(dp(12), dp(10), dp(12), dp(10));
-            row.setOnClickListener(v -> { popup.dismiss(); forwardMessageTo(msg, target.peer); });
-            items.addView(row);
-        }
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        startActivity(ForwardPickerActivity.intent(this, msg, msg.peer));
     }
-
     private void forwardMessageTo(com.haligali.messenger.model.Msg msg, String toPeer) {
         new Thread(() -> {
             try {
