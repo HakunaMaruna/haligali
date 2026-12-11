@@ -58,6 +58,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private boolean wallMode;
     public void setWallMode(boolean on) { this.wallMode = on; }
     private final List<Msg> items = new ArrayList<>();
+    // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
+    private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
     private ActionListener actionListener;
@@ -141,6 +143,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         });
         diff.dispatchUpdatesTo(this);
+        // Upload progress mutates the stored Msg in place, and DiffUtil compares
+        // the very same instances (a == b), so a progress change alone never
+        // rebinds the row: the overlay froze at its last bound value (99%) and
+        // stayed after completion. Force-rebind rows whose state changed.
+        java.util.HashMap<String, Integer> nowState = new java.util.HashMap<>();
+        for (int i = 0; i < next.size(); i++) {
+            Msg nm = next.get(i);
+            if (nm == null || !isStableId(nm.id)) continue;
+            int st = (nm.uploading ? 100000 : 0) + Math.max(0, nm.uploadProgress);
+            nowState.put(nm.id, st);
+            Integer was = progressState.get(nm.id);
+            if (was != null && was.intValue() != st) notifyItemChanged(i);
+        }
+        progressState.clear();
+        progressState.putAll(nowState);
     }
 
     private static boolean isStableId(String id) { return id != null && !id.isEmpty(); }
@@ -543,6 +560,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.articleCard != null) h.articleCard.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
+        if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
+        if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
         h.body.setMaxWidth(wallMode ? maxBubbleW : dp(h, 300));
         android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
@@ -1151,8 +1170,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.image.setVisibility(View.VISIBLE);
-        View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
-        if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
         String src = mediaSource(m);
         h.image.setTag(src);
@@ -1235,6 +1252,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.meta.setVisibility(View.VISIBLE);
             h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
             setMeta(h, h.meta, time, m);
+            if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
+            if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
             h.imageMeta.setVisibility(View.GONE);
         } else {
             // Photo-only: no bubble behind image, time overlaid on photo.
@@ -1242,11 +1261,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(false);
             h.body.setVisibility(View.GONE);
             h.meta.setVisibility(View.GONE);
+            if (h.metaRow != null) h.metaRow.setVisibility(View.GONE);
             if (sticker) {
                 h.bubble.setPadding(0, 0, 0, 0);
                 h.imageMeta.setVisibility(View.GONE);
+                if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
             } else {
                 h.imageMeta.setVisibility(View.VISIBLE);
+                if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.VISIBLE);
                 setMeta(h, h.imageMeta, time, m);
             }
         }
@@ -1516,8 +1538,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // so only the large percentage is shown while uploading.
                 h.imageWrap.setVisibility(View.VISIBLE);
                 h.image.setVisibility(View.GONE);
-                View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
-                if (imageMetaBar != null) imageMetaBar.setVisibility(View.GONE);
+                if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
                 h.imageAction.setVisibility(View.GONE);
                 if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
             }
@@ -2014,6 +2035,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final View replyLine;
+        final View metaRow, imageMetaBar;
         final ImageView selectCheck;
         final ImageView lockIcon;
         final ImageView articleLock;
@@ -2068,6 +2090,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             reactionsRow = v.findViewById(R.id.reactionsRow);
             articleReactionsRow = v.findViewById(R.id.articleReactionsRow);
             metaForward = v.findViewById(R.id.metaForward);
+            metaRow = v.findViewById(R.id.metaRow);
+            imageMetaBar = v.findViewById(R.id.imageMetaBar);
             imageMetaForward = v.findViewById(R.id.imageMetaForward);
             articleMetaForward = v.findViewById(R.id.articleMetaForward);
         }
