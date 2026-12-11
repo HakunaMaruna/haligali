@@ -1030,7 +1030,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             title.setText(titleText);
             preview.setText(previewText);
             time.setText(timeText);
-            applyTag(tag, c.type);
+            applyTag(tag, c.type, c.peer);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             if (statusDot != null) {
                 String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
@@ -1062,8 +1062,18 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             return convertView;
         }
 
-        private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type) {
+        private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type, String peer) {
             if (tag == null) return;
+        String lp = peer == null ? "" : peer.toLowerCase(Locale.getDefault());
+        int at = lp.indexOf('@');
+        if (at > 0) lp = lp.substring(0, at);
+        if (lp.equals("botfather") || lp.endsWith("bot")) {
+            tag.setText(getString(R.string.tag_bot));
+            tag.setTextColor(getResources().getColor(R.color.white, null));
+            tag.setBackgroundResource(R.drawable.tag_bot);
+            tag.setVisibility(View.VISIBLE);
+            return;
+        }
             com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
             String label;
             int bg;
