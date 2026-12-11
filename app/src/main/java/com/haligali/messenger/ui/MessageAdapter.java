@@ -1555,6 +1555,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindVoice(H h, Msg m) {
+        // Dark capsule stays; the outer bubble plate under the player is removed.
+        h.bubble.setBackground(null);
+        h.bubble.setElevation(0f);
+        h.bubble.setPadding(0, 0, 0, 0);
+        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
