@@ -120,7 +120,6 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
         final String msgText = text;
         new Thread(() -> {
             xmpp.sendMessage(peer, msgText);
-            com.haligali.messenger.pet.PetBus.outgoing(); // silent wave, no chat content
         }).start();
     }
 

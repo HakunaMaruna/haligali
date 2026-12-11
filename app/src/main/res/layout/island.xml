@@ -77,13 +77,4 @@
         </LinearLayout>
     </LinearLayout>
 
-    <com.haligali.messenger.ui.PetView
-        android:id="@+id/islandPet"
-        android:layout_width="32dp"
-        android:layout_height="30dp"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="4dp"
-        android:layout_marginTop="-14dp"
-        android:elevation="14dp"
-        android:visibility="gone"/>
 </FrameLayout>

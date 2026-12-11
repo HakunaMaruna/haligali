@@ -17,7 +17,6 @@ android {
         versionCode ((project.findProperty('vc') ?: 2) as Integer)
         versionName "1.0-demo"
         // Optional island companion: available in all builds (can be toggled in settings).
-        buildConfigField "boolean", "FEATURE_ISLAND_PET", "true"
         // multidex not needed at minSdk 26
     }
 
