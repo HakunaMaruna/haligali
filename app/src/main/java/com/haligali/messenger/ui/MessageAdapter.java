@@ -701,6 +701,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindAlbum(h, m);
         bindPoll(h, m);
         bindButtons(h, m);
+        bindReactions(h, m, h.reactionsRow);
         // The playing voice bubble and every selected row breathe instead of
         // carrying a blue outline or a blue tint.
         boolean voicePlaying = m.id != null && m.id.equals(playingId)
@@ -833,6 +834,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
             }
         }
+        bindReactions(h, m, h.articleReactionsRow);
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
         if (h.articleLock != null) {
             h.articleLock.setVisibility(View.GONE);
@@ -1990,6 +1992,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final View articleLikeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
         final android.widget.LinearLayout articleCard;
+        final android.widget.LinearLayout reactionsRow, articleReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
@@ -2046,10 +2049,47 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleBody = v.findViewById(R.id.articleBody);
             articleMore = v.findViewById(R.id.articleMore);
             articleMeta = v.findViewById(R.id.articleMeta);
+            reactionsRow = v.findViewById(R.id.reactionsRow);
+            articleReactionsRow = v.findViewById(R.id.articleReactionsRow);
         }
     }
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
+
+    /** Emoji reaction chips under a message: "emoji xN", own reaction highlighted. */
+    private void bindReactions(H h, Msg m, android.widget.LinearLayout row) {
+        if (row == null) return;
+        row.removeAllViews();
+        java.util.LinkedHashMap<String, Integer> counts =
+                com.haligali.messenger.data.ChatStore.reactionCountsOf(m);
+        if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
+        row.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        String mine = m.myReaction == null ? "" : m.myReaction;
+        for (java.util.Map.Entry<String, Integer> e : counts.entrySet()) {
+            final String emoji = e.getKey();
+            TextView chip = new TextView(ctx);
+            chip.setText(emoji + " " + e.getValue());
+            chip.setTextSize(13f);
+            chip.setPadding(dp(h, 8), dp(h, 3), dp(h, 8), dp(h, 3));
+            boolean own = emoji.equals(mine);
+            chip.setBackgroundResource(own ? R.drawable.bg_reaction_chip_on : R.drawable.bg_reaction_chip);
+            chip.setTextColor(own ? android.graphics.Color.WHITE
+                    : ContextCompat.getColor(ctx, R.color.hg_text));
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(h, 6));
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                String cur = m.myReaction == null ? "" : m.myReaction;
+                com.haligali.messenger.XmppManager.get(ctx).setMyReaction(
+                        m.peer, m.id, emoji.equals(cur) ? "" : emoji);
+                refreshLike(m);
+            });
+            row.addView(chip);
+        }
+    }
 
     private void setMeta(H h, TextView tv, String time, Msg m) {
         Context ctx = h.itemView.getContext();
@@ -2073,7 +2113,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             color = ContextCompat.getColor(ctx,
                     (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         }
-        SpannableString ss = new SpannableString(time + marks);
+        String shown = time + marks;
+        int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);
+        if (reposts > 0) shown += "  \u2197 " + reposts;
+        SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);
     }

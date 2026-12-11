@@ -187,9 +187,11 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
 
     private void onQuickLike(com.haligali.messenger.model.Msg msg, android.view.View anchor) {
         if (msg == null || msg.id == null) return;
-        boolean liked;
-        try { liked = com.haligali.messenger.data.ChatStore.toggleLike(msg.peer, msg.id); }
-        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; }
+        String cur = msg.myReaction == null ? "" : msg.myReaction;
+        String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
+        boolean liked = !neu.isEmpty();
+        try { com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, neu); }
+        catch (Throwable t) { msg.liked = liked; }
         if (adapter != null) adapter.refreshLike(msg);
         if (liked) {
             try { new HeartBurstView(this, 0, 0); } catch (Throwable ignored) {}
@@ -227,6 +229,8 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
+        ReactionPanel.attach(menu, popup, msg, emoji ->
+                com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
         android.widget.TextView favText = menu.findViewById(R.id.textFavorite);
@@ -323,6 +327,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         new Thread(() -> {
             try {
                 com.haligali.messenger.XmppManager.get(this).sendChannelMessage(toPeer, msg.text == null ? "" : msg.text);
+                com.haligali.messenger.XmppManager.get(this).recordRepost(msg.peer, msg.id, toPeer);
             } catch (Throwable ignored) {}
             runOnUiThread(() -> android.widget.Toast.makeText(this, R.string.msg_forwarded, android.widget.Toast.LENGTH_SHORT).show());
         }, "forward-msg").start();

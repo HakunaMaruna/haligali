@@ -848,6 +848,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
+        ReactionPanel.attach(menu, popup, msg, emoji -> xmpp.setMyReaction(msg.peer, msg.id, emoji));
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
         View save = menu.findViewById(R.id.actionSave);
@@ -1106,6 +1107,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     String text = msg.text == null ? "" : msg.text;
                     if (!text.isEmpty()) xmpp.sendMessage(toPeer, text);
                 }
+                xmpp.recordRepost(msg.peer, msg.id, toPeer);
                 ui.post(() -> Toast.makeText(this, R.string.msg_forwarded, Toast.LENGTH_SHORT).show());
             } catch (Throwable t) {
                 ui.post(() -> Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show());
@@ -2227,9 +2229,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     private void onQuickLike(Msg msg, View anchor) {
         if (msg == null || msg.id == null) return;
-        boolean liked;
-        try { liked = com.haligali.messenger.data.ChatStore.toggleLike(peer, msg.id); }
-        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; }
+        String cur = msg.myReaction == null ? "" : msg.myReaction;
+        String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
+        boolean liked = !neu.isEmpty();
+        try { xmpp.setMyReaction(msg.peer, msg.id, neu); }
+        catch (Throwable t) { msg.liked = liked; }
         // The store shares Msg instances with the adapter, so DiffUtil alone would
         // never notice the change and the heart appeared only after a later redraw.
         if (adapter != null) adapter.refreshLike(msg);
