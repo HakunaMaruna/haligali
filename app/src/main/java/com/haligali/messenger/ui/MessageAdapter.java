@@ -2017,7 +2017,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     static class H extends RecyclerView.ViewHolder {
         Msg currentMsg;
-        final LinearLayout bubble, voiceRow, fileRow;
+        final LinearLayout bubble, fileRow;
+        final android.view.ViewGroup voiceRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final ImageView image;
         final ImageButton voicePlay;
