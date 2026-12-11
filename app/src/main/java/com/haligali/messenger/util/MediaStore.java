@@ -73,11 +73,43 @@ public final class MediaStore {
      * Streams the source so multi-gigabyte files never load into memory.
      */
     public static String uploadPlain(Context ctx, Uri source, ProgressListener progress) throws Exception {
+        // Fast path: a real file on disk — stream it with its exact length.
+        if ("file".equals(source.getScheme())) {
+            File f = new File(source.getPath());
+            if (f.isFile()) {
+                try (InputStream in = new FileInputStream(f)) {
+                    return httpPutStream(in, f.length(), progress);
+                }
+            }
+        }
         long length = querySize(ctx, source);
-        try (InputStream in = ctx.getContentResolver().openInputStream(source)) {
-            if (in == null) throw new IllegalArgumentException("cannot open " + source);
-            if (length >= 0) return httpPutStream(in, length, progress);
-            return httpPut(readStream(in), progress);
+        // Spool to a temp file first: provider-reported sizes are not always
+        // exact, and a fixed-length POST must match the real byte count
+        // precisely (the media server rejects short or chunked bodies).
+        // The streaming copy keeps memory flat for multi-gigabyte files.
+        File tmp = new File(ctx.getCacheDir(), "upload_plain_" + System.currentTimeMillis() + ".bin");
+        try {
+            try (InputStream in = ctx.getContentResolver().openInputStream(source);
+                 OutputStream os = new FileOutputStream(tmp)) {
+                if (in == null) throw new IllegalArgumentException("cannot open " + source);
+                byte[] buf = new byte[65536];
+                long done = 0;
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    os.write(buf, 0, n);
+                    done += n;
+                    if (progress != null && length > 0) {
+                        progress.onProgress(Math.min(49, (int) (50L * done / length)));
+                    }
+                }
+                os.flush();
+            }
+            try (InputStream in = new FileInputStream(tmp)) {
+                return httpPutStream(in, tmp.length(), progress);
+            }
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
         }
     }
 
