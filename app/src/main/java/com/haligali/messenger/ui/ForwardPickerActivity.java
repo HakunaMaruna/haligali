@@ -128,15 +128,32 @@ public class ForwardPickerActivity extends AppCompatActivity {
             String fav = ChatStore.favoritesPeer();
             if (fav != null && !fav.isEmpty()) out.add(new Item(fav, getString(R.string.favorites_title)));
         } else if (tab == 1) {
+            XmppManager xm = null;
             String self = null;
-            try { self = XmppManager.get(this).ownBareJid(); } catch (Throwable ignored) {}
+            try { xm = XmppManager.get(this); self = xm.ownBareJid(); } catch (Throwable ignored) {}
+            String favPeer = ChatStore.favoritesPeer();
+            java.util.LinkedHashMap<String, Item> byJid = new java.util.LinkedHashMap<>();
             for (String jid : FriendsStore.list(this)) {
                 if (jid == null || jid.isEmpty()) continue;
-                if (self != null && jid.equalsIgnoreCase(self)) continue;
-                if (sourcePeer != null && jid.equalsIgnoreCase(sourcePeer)) continue;
-                out.add(new Item(jid, XmppManager.displayName(jid)));
+                String full = xm != null ? xm.normalizeJid(jid) : jid;
+                if (full == null || full.isEmpty()) continue;
+                if (self != null && full.equalsIgnoreCase(self)) continue;
+                if (favPeer != null && full.equalsIgnoreCase(favPeer)) continue;
+                byJid.put(full, new Item(full, XmppManager.displayName(full)));
             }
-        } else {
+            for (Conversation c : ChatStore.conversations()) {
+                if (c == null || c.peer == null) continue;
+                if (ChatStore.typeOf(c.peer) != ChatType.DIRECT) continue;
+                String full = xm != null ? xm.normalizeJid(c.peer) : c.peer;
+                if (full == null || full.isEmpty()) continue;
+                if (self != null && full.equalsIgnoreCase(self)) continue;
+                if (favPeer != null && full.equalsIgnoreCase(favPeer)) continue;
+                String title = (c.title != null && !c.title.trim().isEmpty())
+                        ? c.title : XmppManager.displayName(full);
+                byJid.put(full, new Item(full, title));
+            }
+            out.addAll(byJid.values());
+                } else {
             for (Conversation c : ChatStore.conversations()) {
                 if (c == null || c.peer == null) continue;
                 if (sourcePeer != null && c.peer.equalsIgnoreCase(sourcePeer)) continue;
