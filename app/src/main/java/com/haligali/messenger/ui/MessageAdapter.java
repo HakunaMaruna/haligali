@@ -1607,6 +1607,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
         });
+        h.voiceShare.setOnClickListener(v -> {
+            if (actionListener != null) actionListener.onQuickForward(m);
+        });
     }
 
     /**
@@ -2034,7 +2037,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.ViewGroup voiceRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final ImageView image;
-        final ImageButton voicePlay;
+        final ImageButton voicePlay, voiceShare;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
         final ImageView imageAction, fileAction;
@@ -2067,6 +2070,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
             voiceWave = v.findViewById(R.id.voiceWave);
+        voiceShare = v.findViewById(R.id.voiceShare);
             voiceDuration = v.findViewById(R.id.voiceDuration);
             voiceSpeed = v.findViewById(R.id.voiceSpeed);
             fileRow = v.findViewById(R.id.fileRow);
