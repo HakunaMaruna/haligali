@@ -1539,7 +1539,7 @@ public class XmppManager {
         try { startWatchdog(); } catch (Throwable ignored) {}
         // Sync server roster into local FriendsStore so contacts appear in search.
         new Thread(() -> {
-            for (int attempt = 0; attempt < 6; attempt++) {
+            for (int attempt = 0; attempt < 40; attempt++) {
                 try {
                     Thread.sleep(1500);
                     org.jivesoftware.smack.roster.Roster roster =

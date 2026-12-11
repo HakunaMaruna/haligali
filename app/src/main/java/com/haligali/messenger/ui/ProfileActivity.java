@@ -92,8 +92,12 @@ public class ProfileActivity extends AppCompatActivity {
         if (addFriend != null) {
             boolean friend = !self && com.haligali.messenger.util.FriendsStore.isFriend(this, jid);
             boolean requested = !self && com.haligali.messenger.util.FriendsStore.hasOutgoing(this, jid);
-            if (self || friend) {
+            if (self) {
                 addFriend.setVisibility(View.GONE);
+            } else if (friend) {
+                addFriend.setVisibility(View.VISIBLE);
+                addFriend.setEnabled(false);
+                ((TextView) addFriend).setText(R.string.friend_already);
             } else if (requested) {
                 // Already asked: keep the state visible instead of offering a duplicate.
                 addFriend.setVisibility(View.VISIBLE);
