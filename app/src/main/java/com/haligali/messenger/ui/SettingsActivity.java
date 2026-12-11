@@ -74,6 +74,22 @@ public class SettingsActivity extends AppCompatActivity {
             });
         }
 
+        TextView fontScaleValue = findViewById(R.id.fontScaleValue);
+        if (fontScaleValue != null) {
+            final float[] scales = {0.9f, 1.0f, 1.15f, 1.3f};
+            fontScaleValue.setText(Math.round(ThemePrefs.getFontScale(this) * 100) + "%");
+            Runnable cycleFont = () -> {
+                float cur = ThemePrefs.getFontScale(this);
+                float next = scales[0];
+                for (float sc : scales) { if (sc > cur + 0.001f) { next = sc; break; } }
+                ThemePrefs.setFontScale(this, next);
+                fontScaleValue.setText(Math.round(next * 100) + "%");
+            };
+            fontScaleValue.setOnClickListener(v -> cycleFont.run());
+            View fontRow = findViewById(R.id.fontScaleRow);
+            if (fontRow != null) fontRow.setOnClickListener(v -> cycleFont.run());
+        }
+
         TextView appVersion = findViewById(R.id.appVersion);
         if (appVersion != null) {
             try {

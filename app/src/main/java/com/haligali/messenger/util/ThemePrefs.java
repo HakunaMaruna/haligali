@@ -24,6 +24,18 @@ public final class ThemePrefs {
     }
 
 
+    private static final String KEY_FONT_SCALE = "font_scale";
+
+    public static float getFontScale(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY_FONT_SCALE, 1.15f);
+    }
+
+    public static void setFontScale(Context ctx, float scale) {
+        SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        e.putFloat(KEY_FONT_SCALE, scale);
+        e.apply();
+    }
+
     public static void apply(Context ctx) {
         AppCompatDelegate.setDefaultNightMode(isNoir(ctx)
                 ? AppCompatDelegate.MODE_NIGHT_YES
