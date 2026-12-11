@@ -31,6 +31,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.Article;
 import com.haligali.messenger.util.DraftStore;
+import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.MediaStore;
 
 import org.json.JSONObject;
@@ -469,8 +470,13 @@ public class ArticleEditorActivity extends AppCompatActivity {
                 }));
                 jsCall("window.__insertImage(" + JSONObject.quote(url) + ")");
             } catch (Throwable t) {
+                final String raw = t.getMessage() == null ? "" : t.getMessage();
+                final String reason = raw.length() > 160 ? raw.substring(0, 160) : raw;
+                try { DiagLog.e("ARTICLE", "insert failed: " + t); } catch (Throwable ignored) {}
                 runOnUiThread(() -> Toast.makeText(
-                        ArticleEditorActivity.this, R.string.article_insert_failed, Toast.LENGTH_LONG).show());
+                        ArticleEditorActivity.this,
+                        getString(R.string.article_insert_failed) + (reason.isEmpty() ? "" : ": " + reason),
+                        Toast.LENGTH_LONG).show());
             } finally {
                 uploading = false;
                 runOnUiThread(ArticleEditorActivity.this::updateCounter);
@@ -491,8 +497,13 @@ public class ArticleEditorActivity extends AppCompatActivity {
                 jsCall("window.__insertFile(" + JSONObject.quote(url) + ","
                         + JSONObject.quote(name) + ")");
             } catch (Throwable t) {
+                final String raw = t.getMessage() == null ? "" : t.getMessage();
+                final String reason = raw.length() > 160 ? raw.substring(0, 160) : raw;
+                try { DiagLog.e("ARTICLE", "insert failed: " + t); } catch (Throwable ignored) {}
                 runOnUiThread(() -> Toast.makeText(
-                        ArticleEditorActivity.this, R.string.article_insert_failed, Toast.LENGTH_LONG).show());
+                        ArticleEditorActivity.this,
+                        getString(R.string.article_insert_failed) + (reason.isEmpty() ? "" : ": " + reason),
+                        Toast.LENGTH_LONG).show());
             } finally {
                 uploading = false;
                 runOnUiThread(ArticleEditorActivity.this::updateCounter);
