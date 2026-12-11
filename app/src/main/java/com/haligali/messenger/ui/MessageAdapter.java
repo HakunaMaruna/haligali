@@ -2133,8 +2133,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         else if (tid == R.id.imageMeta) { qbReply = h.imageMetaReply; qbForward = h.imageMetaForward; }
         if (qbReply != null && qbForward != null) {
             final Msg qm = m;
-            qbReply.setOnClickListener(v -> { if (listener != null) listener.onQuickReply(qm); });
-            qbForward.setOnClickListener(v -> { if (listener != null) listener.onQuickForward(qm); });
+            qbReply.setOnClickListener(v -> { if (actionListener != null) actionListener.onQuickReply(qm); });
+            qbForward.setOnClickListener(v -> { if (actionListener != null) actionListener.onQuickForward(qm); });
         }
     }
 }
