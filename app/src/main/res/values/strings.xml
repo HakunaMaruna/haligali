@@ -693,7 +693,6 @@
     <string name="room_members_empty">Никого не найдено</string>
     <string name="room_members_all">Все участники</string>
     <string name="room_member_kick_confirm">Исключить участника? Он не сможет вернуться в эту комнату.</string>
-    <string name="room_member_kick">Исключить</string>
     <string name="deeplink_copied">Текст ссылки скопирован</string>
     <string name="deeplink_join_failed">Не удалось войти в канал</string>
     <string name="profile_qr">Мой QR-код</string>
