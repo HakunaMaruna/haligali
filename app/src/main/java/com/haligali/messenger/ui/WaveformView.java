@@ -116,6 +116,26 @@ public class WaveformView extends View {
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
 
+    private boolean playerMode = false;
+
+    /** Message-player look (drawn mockup): dot-matrix envelope wave +
+     *  progress slider, no capsule bars. Only message bubbles set this;
+     *  the recording preview keeps the bar look. */
+    public void setPlayerMode(boolean on) {
+        playerMode = on;
+        invalidate();
+    }
+
+    private static float ampAt(float[] s, float fx) {
+        if (s == null || s.length == 0) return 0.15f;
+        if (s.length == 1) return s[0];
+        float pos = Math.max(0f, Math.min(1f, fx)) * (s.length - 1);
+        int i = (int) Math.floor(pos);
+        if (i >= s.length - 1) return s[s.length - 1];
+        float t = pos - i;
+        return s[i] * (1f - t) + s[i + 1] * t;
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         float w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
@@ -129,6 +149,60 @@ public class WaveformView extends View {
             for (int i = 0; i < s.length; i++) s[i] = 0.2f + (i % 5) * 0.08f;
         }
         int n = s.length;
+
+        if (playerMode) {
+            // Player look (mockup): dot-matrix envelope wave over a thin
+            // progress slider, no capsule bars. Brightness follows the
+            // sample amplitude along a traveling sine; while paused
+            // animPhase is frozen so the wave stands still.
+            float px = inset + progress * usableW;
+            float sliderY = h - dp(6);
+            float dotsH = Math.max(dp(10), h - dp(14));
+            float cy = dotsH / 2f;
+            float spacing = dp(4.2f);
+            float dotR = Math.max(dp(0.9f), spacing * 0.32f);
+            for (float y = spacing * 0.5f; y < dotsH; y += spacing) {
+                for (float x = inset + spacing * 0.5f; x < w - inset; x += spacing) {
+                    float fx = (x - inset) / usableW;
+                    float amp = Math.max(0.12f, ampAt(s, fx));
+                    float curveY = cy + amp * 0.36f * dotsH
+                            * (float) Math.sin(4.0 * Math.PI * fx - animPhase);
+                    float sigma = dp(2.5f) + amp * dp(5f);
+                    float d = y - curveY;
+                    float g = (float) Math.exp(-(d * d) / (2f * sigma * sigma));
+                    float edge = Math.min(fx, 1f - fx) / 0.15f;
+                    if (edge > 1f) edge = 1f;
+                    if (edge < 0f) edge = 0f;
+                    float a = (0.20f + 0.80f * g) * (0.55f + 0.45f * edge);
+                    int base = (fx <= progress) ? playedColor : unplayedColor;
+                    dot.setColor((base & 0x00FFFFFF) | (Math.round(255f * a) << 24));
+                    canvas.drawCircle(x, y, dotR, dot);
+                }
+            }
+            // Thumb rides the wave at the play position.
+            float ampP = Math.max(0.12f, ampAt(s, progress));
+            float thumbY = cy + ampP * 0.36f * dotsH
+                    * (float) Math.sin(4.0 * Math.PI * progress - animPhase);
+            if (playingAnim || touching) {
+                glow.setColor((playedColor & 0x00FFFFFF) | (90 << 24));
+                canvas.drawCircle(px, thumbY, dp(9f), glow);
+            }
+            glow.setColor(0xFFFFFFFF);
+            canvas.drawCircle(px, thumbY, touching ? dp(5f) : dp(3.4f), glow);
+            // Thin progress slider underneath the wave.
+            float trackH = dp(2.5f);
+            track.setColor((unplayedColor & 0x00FFFFFF) | (110 << 24));
+            canvas.drawRoundRect(inset, sliderY - trackH / 2f, w - inset,
+                    sliderY + trackH / 2f, trackH / 2f, trackH / 2f, track);
+            track.setColor(playedColor);
+            if (px > inset + trackH) {
+                canvas.drawRoundRect(inset, sliderY - trackH / 2f, px,
+                        sliderY + trackH / 2f, trackH / 2f, trackH / 2f, track);
+            }
+            glow.setColor(0xFFFFFFFF);
+            canvas.drawCircle(px, sliderY, touching ? dp(4.5f) : dp(3.5f), glow);
+            return;
+        }
 
         // Soft track pill behind the capsules.
         float pillH = Math.min(h, dp(40));

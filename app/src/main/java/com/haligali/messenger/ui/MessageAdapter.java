@@ -525,10 +525,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.body.setTextColor(bubbleText);
         h.fileName.setTextColor(bubbleText);
         h.voiceDuration.setTextColor(bubbleText);
-        h.voiceSpeed.setTextColor(bubbleText);
+        h.voiceSpeed.setTextColor(Color.WHITE);
         h.meta.setTextColor(ContextCompat.getColor(ctx,
                 out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
-        h.voicePlay.setBackgroundResource(out ? R.drawable.bg_circle_voice_out : R.drawable.bg_circle_blue);
+        h.voicePlay.setBackgroundResource(R.drawable.bg_circle_dark);
 
         // reset
         h.imageWrap.setVisibility(View.GONE);
@@ -1554,6 +1554,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int played = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_played : R.color.hg_wave_in_played);
         int unplayed = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_unplayed : R.color.hg_wave_in_unplayed);
         h.voiceWave.setColors(played, unplayed);
+        h.voiceWave.setPlayerMode(true);
         h.voicePlay.setColorFilter(Color.WHITE);
 
         VoicePlayer vp = VoicePlayer.get();
@@ -1564,8 +1565,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
             h.voiceDuration.setText(m.uploadProgress + "%");
         } else {
-            h.voiceDuration.setText(formatMs(m.durationMs));
+            h.voiceDuration.setText("0:00 / " + formatMs(m.durationMs));
         }
+        if (!playing) h.voiceWave.setProgress(0f);
         h.voiceSpeed.setText(speedLabel(vp.speed()));
 
         h.voicePlay.setOnClickListener(v -> {
@@ -1591,6 +1593,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceSpeed.setOnClickListener(v -> {
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
+        });
+        h.voiceStop.setOnClickListener(v -> {
+            vp.stop();
+            markPlaying(null);
+            h.voicePlay.setImageResource(R.drawable.ic_play);
+            h.voiceWave.setPlayingAnim(false);
+            h.voiceWave.setProgress(0f);
+            h.voiceDuration.setText("0:00 / " + formatMs(m.durationMs));
         });
     }
 
@@ -1852,7 +1862,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
                     h.voiceWave.setPlayingAnim(isPlaying);
                     h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
-                    h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
+                    h.voiceDuration.setText(dur > 0 ? formatMs(ms) + " / " + formatMs(dur) : formatMs(m.durationMs));
                     h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
                 });
             }
@@ -1862,7 +1872,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voicePlay.setImageResource(R.drawable.ic_play);
                     h.voiceWave.setPlayingAnim(false);
                     h.voiceWave.setProgress(0f);
-                    h.voiceDuration.setText(formatMs(m.durationMs));
+                    h.voiceDuration.setText("0:00 / " + formatMs(m.durationMs));
                 });
             }
         });
@@ -1970,9 +1980,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private static String speedLabel(float s) {
-        if (s == 1.5f) return "1.5x";
-        if (s == 2f) return "2x";
-        return "1x";
+        if (s == 1.5f) return "1.5\u00d7";
+        if (s == 2f) return "2\u00d7";
+        return "1\u00d7";
     }
 
     /** True when the message at pos+dir belongs to the same burst (same sender, 5 min). */
@@ -2018,7 +2028,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final LinearLayout bubble, voiceRow, fileRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final ImageView image;
-        final ImageButton voicePlay;
+        final ImageButton voicePlay, voiceStop;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
         final ImageView imageAction, fileAction;
@@ -2050,6 +2060,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             videoBadge = v.findViewById(R.id.videoBadge);
             voiceRow = v.findViewById(R.id.voiceRow);
             voicePlay = v.findViewById(R.id.voicePlay);
+            voiceStop = v.findViewById(R.id.voiceStop);
             voiceWave = v.findViewById(R.id.voiceWave);
             voiceDuration = v.findViewById(R.id.voiceDuration);
             voiceSpeed = v.findViewById(R.id.voiceSpeed);

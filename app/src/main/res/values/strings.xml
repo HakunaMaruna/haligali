@@ -710,4 +710,5 @@
     <string name="forward_tab_channels">Каналы и группы</string>
     <string name="forward_search_hint">Поиск</string>
     <string name="forward_empty">Ничего не найдено</string>
+    <string name="voice_stop">Остановить</string>
 </resources>
