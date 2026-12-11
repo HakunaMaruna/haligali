@@ -8,6 +8,7 @@ import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.Crypto;
+import com.haligali.messenger.util.DiagLog;
 
 import org.jivesoftware.smack.AbstractXMPPConnection;
 import org.jivesoftware.smack.ConnectionConfiguration;
