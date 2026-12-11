@@ -704,4 +704,6 @@
     <string name="qr_scan_title">Сканирование QR</string>
     <string name="qr_scan_hint">Наведите камеру на QR-код</string>
     <string name="qr_scan_denied">Нужен доступ к камере, чтобы сканировать QR-код</string>
+    <string name="friend_already">В друзьях</string>
+    <string name="channel_member_already">уже участник</string>
 </resources>

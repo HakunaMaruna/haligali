@@ -7,6 +7,7 @@ import org.json.JSONArray;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Contacts the user added (or accepted) as friends, plus the friend requests
@@ -22,6 +23,15 @@ public final class FriendsStore {
 
     private static SharedPreferences sp(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Canonical bare-JID form for every stored/compared entry: strip
+     *  '/resource', trim, lowercase. Heals legacy full-JID entries. */
+    private static String normalize(String jid) {
+        if (jid == null) return null;
+        int slash = jid.indexOf('/');
+        if (slash >= 0) jid = jid.substring(0, slash);
+        return jid.trim().toLowerCase(Locale.ROOT);
     }
 
     public static List<String> list(Context ctx) {
@@ -76,7 +86,9 @@ public final class FriendsStore {
 
     private static boolean contains(Context ctx, String key, String jid) {
         if (jid == null) return false;
-        for (String s : read(ctx, key)) if (s.equalsIgnoreCase(jid)) return true;
+        String n = normalize(jid);
+        if (n.isEmpty()) return false;
+        for (String s : read(ctx, key)) if (s.equals(n)) return true;
         return false;
     }
 
@@ -85,7 +97,7 @@ public final class FriendsStore {
         try {
             JSONArray a = new JSONArray(sp(ctx).getString(key, "[]"));
             for (int i = 0; i < a.length(); i++) {
-                String s = a.optString(i, null);
+                String s = normalize(a.optString(i, null));
                 if (s != null && !s.isEmpty() && !out.contains(s)) out.add(s);
             }
         } catch (Throwable ignored) {}
@@ -93,19 +105,21 @@ public final class FriendsStore {
     }
 
     private static void addTo(Context ctx, String key, String jid) {
-        if (jid == null || jid.isEmpty()) return;
+        String n = normalize(jid);
+        if (n.isEmpty()) return;
         List<String> cur = read(ctx, key);
-        for (String s : cur) if (s.equalsIgnoreCase(jid)) return;
-        cur.add(jid);
+        for (String s : cur) if (s.equals(n)) return;
+        cur.add(n);
         write(ctx, key, cur);
     }
 
     private static void removeFrom(Context ctx, String key, String jid) {
-        if (jid == null) return;
+        String n = normalize(jid);
+        if (n.isEmpty()) return;
         List<String> cur = read(ctx, key);
         boolean changed = false;
         for (int i = cur.size() - 1; i >= 0; i--) {
-            if (cur.get(i).equalsIgnoreCase(jid)) { cur.remove(i); changed = true; }
+            if (cur.get(i).equals(n)) { cur.remove(i); changed = true; }
         }
         if (changed) write(ctx, key, cur);
     }
@@ -113,6 +127,6 @@ public final class FriendsStore {
     private static void write(Context ctx, String key, List<String> values) {
         JSONArray a = new JSONArray();
         for (String s : values) a.put(s);
-        sp(ctx).edit().putString(key, a.toString()).apply();
+        sp(ctx).edit().putString(key, a.toString()).commit();
     }
 }

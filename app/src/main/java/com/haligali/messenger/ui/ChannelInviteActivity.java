@@ -146,7 +146,7 @@ public class ChannelInviteActivity extends AppCompatActivity {
         int shown = 0;
         for (String jid : all) {
             if (jid == null || jid.trim().isEmpty()) continue;
-            if (containsIgnoreCase(members, jid)) continue;
+            final boolean isMember = containsIgnoreCase(members, jid);
             String name = XmppManager.displayName(jid);
             if (name == null || name.trim().isEmpty()) name = jid;
             if (!q.isEmpty()
@@ -161,15 +161,23 @@ public class ChannelInviteActivity extends AppCompatActivity {
 
             final String friend = jid;
             final boolean done = invited.contains(friend);
+            final boolean blocked = done || isMember;
             ImageView check = row.findViewById(R.id.userCheck);
             TextView label = row.findViewById(R.id.userInvited);
-            check.setVisibility(done ? View.GONE : View.VISIBLE);
+            check.setVisibility(blocked ? View.GONE : View.VISIBLE);
             check.setImageResource(picked.contains(friend)
                     ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
-            label.setVisibility(done ? View.VISIBLE : View.GONE);
+            label.setVisibility(blocked ? View.VISIBLE : View.GONE);
+            if (isMember) label.setText(R.string.channel_member_already);
+            else if (done) label.setText(R.string.channel_invite_already);
 
             row.setOnClickListener(v -> {
                 if (sending) return;
+                if (isMember) {
+                    Toast.makeText(this, R.string.channel_member_already,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 if (invited.contains(friend)) {
                     Toast.makeText(this, R.string.channel_invite_already,
                             Toast.LENGTH_SHORT).show();
