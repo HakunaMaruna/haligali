@@ -241,6 +241,10 @@ public class XmppManager {
     public boolean joinChannel(String roomJid) {
         if (conn == null || roomJid == null) return false;
         ChatStore.init(ctx);
+        if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) {
+            com.haligali.messenger.util.DiagLog.i("MUC", "join skipped, chat deleted room=" + roomJid);
+            return false;
+        }
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
@@ -290,6 +294,7 @@ public class XmppManager {
                         com.haligali.messenger.util.DiagLog.i("CLEAR", "MUC clear control room=" + roomJid + " at=" + clearTs);
                         return;
                     }
+                    if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
                             && ChatStore.hasMessage(roomJid, sid)) return;
@@ -334,6 +339,8 @@ public class XmppManager {
     public void joinChannels() {
         ChatStore.init(ctx);
         for (String peer : ChatStore.channelPeers()) {
+            // A channel the user deleted/left must never be rejoined at startup.
+            if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
             try { joinChannel(peer); } catch (Throwable ignored) {}
         }
     }
@@ -365,6 +372,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("MUC", "configure read-only failed: " + t);
             }
             mucRooms.put(roomJid, muc);
+            if (ctx != null) com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid);
             joinChannel(roomJid);
             com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid);
             ChatStore.ensureThread(roomJid, name, com.haligali.messenger.model.ChatType.CHANNEL);
@@ -658,6 +666,7 @@ public class XmppManager {
         if (roomJid == null || roomJid.trim().isEmpty()) return false;
         ChatStore.init(ctx);
         String room = roomJid.trim();
+        if (ctx != null) com.haligali.messenger.util.DeletedChatsStore.forget(ctx, room);
         joinChannel(room);
         boolean joined = false;
         try {
