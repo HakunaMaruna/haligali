@@ -1165,7 +1165,8 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       :root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] textarea{background:#fff;color:#17212b;border-color:#d7deea}
       :root[data-theme="light"] .btn{background:#f3f6fa;color:#17212b;border-color:#d7deea}
       :root[data-theme="light"] pre{background:#f3f6fa !important;color:#17212b !important}
-      @media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{position:static;height:auto}.grid2{grid-template-columns:1fr}.header{padding:0 12px}.content{padding:12px}}
+      @media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{position:static;height:auto;display:block}.grid2{grid-template-columns:1fr}.header{padding:10px 12px;flex-wrap:wrap;height:auto;gap:10px}.header .searchInput{max-width:none !important;width:100%;order:3}.content{padding:12px}.pageHead{flex-direction:column;align-items:flex-start}.cards{grid-template-columns:1fr 1fr}}
+      @media(max-width:560px){.cards{grid-template-columns:1fr}.panel{padding:14px}.tableWrap{overflow-x:auto;-webkit-overflow-scrolling:touch}pre{font-size:12px}}
     `; document.head.appendChild(st);
   }
 
