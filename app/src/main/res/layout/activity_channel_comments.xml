@@ -38,7 +38,7 @@
 
     <!-- Exactly the same composer panel as in a normal chat. -->
     <LinearLayout android:id="@+id/commentComposer" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:background="@color/screen_bg">
+        android:orientation="vertical" android:background="@drawable/bg_composer_panel" android:elevation="6dp">
         <include layout="@layout/composer_bar"/>
     </LinearLayout>
 </LinearLayout>
