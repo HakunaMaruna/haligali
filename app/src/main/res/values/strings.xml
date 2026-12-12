@@ -46,6 +46,26 @@
     <string name="tag_group">группа</string>
     <string name="tag_channel">канал</string>
     <string name="tag_bot">Бот</string>
+    <string name="tag_moderator">модератор</string>
+    <string name="msg_report">Пожаловаться</string>
+    <string name="report_send">Отправить жалобу</string>
+    <string name="report_comment_hint">Комментарий (необязательно)</string>
+    <string name="report_sent">Жалоба отправлена модераторам</string>
+    <string name="report_note">Модераторы получат копию этого сообщения и контекст жалобы.</string>
+    <string-array name="report_reasons">
+        <item>Спам</item>
+        <item>Оскорбления и угрозы</item>
+        <item>Насилие и опасный контент</item>
+        <item>18+</item>
+        <item>Мошенничество</item>
+        <item>Другое</item>
+    </string-array>
+    <string name="room_member_banned_label">забанен</string>
+    <string name="room_member_unban">Разбанить</string>
+    <string name="room_member_unban_confirm">Разбанить пользователя в этой комнате?</string>
+    <string name="room_member_mute">Замутить</string>
+    <string name="room_member_unmute">Размутить</string>
+    <string name="room_member_moderation_done">Готово</string>
     <string name="chat_visibility_public_channel">Публичный</string>
     <string name="chat_visibility_public_group">Публичная</string>
     <string name="chat_visibility_private_channel">Закрытый</string>

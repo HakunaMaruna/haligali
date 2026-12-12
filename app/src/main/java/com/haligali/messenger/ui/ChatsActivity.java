@@ -706,6 +706,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
             }
         } catch (Throwable ignored) {}
+        try { com.haligali.messenger.util.RoleStore.refreshAsync(this); } catch (Throwable ignored) {}
         BottomIsland.updateBadges(this);
         com.haligali.messenger.util.Notifier.refreshSummary(this);
     }
@@ -1134,6 +1135,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             tag.setText(getString(R.string.tag_bot));
             tag.setTextColor(getResources().getColor(R.color.white, null));
             tag.setBackgroundResource(R.drawable.tag_bot);
+            tag.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (com.haligali.messenger.util.RoleStore.isModerator(getContext(), peer)) {
+            tag.setText(getString(R.string.tag_moderator));
+            tag.setTextColor(getResources().getColor(R.color.white, null));
+            tag.setBackgroundResource(R.drawable.tag_moderator);
             tag.setVisibility(View.VISIBLE);
             return;
         }

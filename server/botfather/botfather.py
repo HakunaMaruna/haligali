@@ -33,6 +33,7 @@ CREDS_FILE = os.path.join(BASE_DIR, "creds.txt")
 KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
 RATINGS_FILE = os.path.join(BASE_DIR, "ratings.json")
+REPORTS_FILE = os.path.join(BASE_DIR, "reports.json")
 OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localhost").split(",") if x.strip())
 RESERVED = {
     "admin", "alice", "bob", "botfather", "support", "system", "root", "xmpp",
@@ -129,6 +130,10 @@ class BotFather(slixmpp.ClientXMPP):
         self.peers = data.get("peers", {}) or {}
         self.bots = load_json(BOTS_FILE, {}) or {}
         self.ratings = load_json(RATINGS_FILE, {}) or {}
+        self.reports = load_json(REPORTS_FILE, []) or []
+        if not isinstance(self.reports, list):
+            self.reports = []
+        self._report_times = {}
 
     # --- crypto helpers -------------------------------------------------
     def save_keys(self):
@@ -254,6 +259,9 @@ class BotFather(slixmpp.ClientXMPP):
         log("cmd from", bare, ":", text[:120])
         if text.startswith("HGRATE1:"):
             self.cmd_rate(bare, text)
+            return
+        if text.startswith("HGREPORT1:"):
+            self.cmd_report(bare, text)
             return
         if not text.startswith("/"):
             if text:
@@ -435,6 +443,59 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, f"✅ Команды бота {name}@{DOMAIN} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
         else:
             self.send_text(bare, f"✅ Список команд бота {name}@{DOMAIN} очищен.")
+
+    def cmd_report(self, bare, text):
+        # HGREPORT1:{json} — in-app complaint. Stored for the admin panel queue.
+        try:
+            payload = json.loads(text[len("HGREPORT1:"):].strip())
+        except Exception:
+            return
+        if not isinstance(payload, dict):
+            return
+        target = str(payload.get("targetJid") or "").strip().lower()
+        room = str(payload.get("roomJid") or "").strip().lower()
+        if not target or target == bare:
+            return
+        reason = str(payload.get("reason") or "other").strip().lower()
+        allowed = {"spam", "abuse", "violence", "adult", "fraud", "other"}
+        if reason not in allowed:
+            reason = "other"
+        preview = str(payload.get("preview") or "").replace("\n", " ").strip()[:200]
+        comment = str(payload.get("comment") or "").strip()[:500]
+        message_id = str(payload.get("messageId") or "").strip()[:128]
+        now = time.time()
+        times = [t for t in self._report_times.get(bare, []) if now - t < 3600]
+        if len(times) >= 20:
+            self.send_text(bare, "⛔ Слишком много жалоб за последний час.")
+            return
+        for r in self.reports:
+            if (r.get("status") == "new" and r.get("reporter") == bare
+                    and r.get("targetJid") == target and r.get("messageId") == message_id
+                    and message_id):
+                self.send_text(bare, "ℹ️ Эта жалоба уже принята и ждёт рассмотрения.")
+                return
+        times.append(now)
+        self._report_times[bare] = times
+        report = {
+            "id": "%d-%s" % (int(now * 1000), secrets.token_hex(3)),
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "reporter": bare,
+            "targetJid": target,
+            "roomJid": room,
+            "messageId": message_id,
+            "reason": reason,
+            "comment": comment,
+            "preview": preview,
+            "status": "new",
+        }
+        self.reports.append(report)
+        try:
+            save_json(REPORTS_FILE, self.reports[-1000:])
+        except Exception as e:
+            log("reports save failed:", repr(e))
+            return
+        log("report accepted", report["id"], "target=", target, "reason=", reason)
+        self.send_text(bare, "✅ Жалоба принята. Модераторы рассмотрят её в панели.")
 
     def cmd_rate(self, bare, text):
         # HGRATE1:<bot>:<1..5> — one rating per user, from any account (not only owners).

@@ -1129,6 +1129,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
             });
             menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
+            View reportBtn = menu.findViewById(R.id.actionReport);
+            if (reportBtn != null) {
+                reportBtn.setVisibility((msg.outgoing || msg.deletedForAll) ? View.GONE : View.VISIBLE);
+                reportBtn.setOnClickListener(v -> { popup.dismiss(); showReportDialog(msg); });
+            }
             menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
                 popup.dismiss();
                 com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
@@ -2372,9 +2377,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         : away ? R.string.presence_away : R.string.presence_offline));
             }
             if (sub != null) {
-                sub.setText(online ? getString(R.string.presence_online)
+                String label = online ? getString(R.string.presence_online)
                         : away ? getString(R.string.presence_away)
-                        : getString(R.string.presence_offline));
+                        : getString(R.string.presence_offline);
+                if (com.haligali.messenger.util.RoleStore.isModerator(this, peer)) {
+                    label += " · " + getString(R.string.tag_moderator);
+                }
+                sub.setText(label);
             }
         }
 
@@ -2767,6 +2776,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     getString(R.string.menu_history), this::showChatHistory));
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
                     getString(R.string.menu_clear_history), this::confirmClearHistory));
+            items.add(ChatMenu.Item.of(R.drawable.ic_flag,
+                    getString(R.string.msg_report), () -> showReportDialog(peer, "", "", "")));
             items.add(ChatMenu.Item.gap());
             items.add(ChatMenu.Item.danger(R.drawable.ic_trash,
                     getString(R.string.menu_delete_chat), this::confirmDeleteChat));
@@ -2827,10 +2838,72 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
         }
 
+        private void showReportDialog(Msg msg) {
+            if (msg == null) return;
+            showReportDialog(msg.peer, XmppManager.isConferenceJid(msg.peer) ? msg.peer : "",
+                    msg.id == null ? "" : msg.id, "");
+        }
+
+        private void showReportDialog(final String targetJid, final String roomJid,
+                                      final String messageId, final String preview) {
+            final String[] keys = {"spam", "abuse", "violence", "adult", "fraud", "other"};
+            String[] reasons = getResources().getStringArray(R.array.report_reasons);
+            android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            int pad = (int) (16 * getResources().getDisplayMetrics().density);
+            box.setPadding(pad, pad / 2, pad, 0);
+            android.widget.TextView note = new android.widget.TextView(this);
+            note.setText(R.string.report_note);
+            note.setTextSize(12);
+            box.addView(note);
+            final android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+            for (int i = 0; i < reasons.length; i++) {
+                android.widget.RadioButton rb = new android.widget.RadioButton(this);
+                rb.setId(View.generateViewId());
+                rb.setText(reasons[i]);
+                rb.setTag(keys[i]);
+                if (i == 0) rb.setChecked(true);
+                group.addView(rb);
+            }
+            box.addView(group);
+            final android.widget.EditText comment = new android.widget.EditText(this);
+            comment.setHint(R.string.report_comment_hint);
+            box.addView(comment);
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setTitle(R.string.msg_report)
+                    .setView(box)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.report_send, (d, w) -> {
+                        android.widget.RadioButton checked = null;
+                        int cid = group.getCheckedRadioButtonId();
+                        if (cid != View.NO_ID) checked = group.findViewById(cid);
+                        String reason = checked != null && checked.getTag() != null
+                                ? String.valueOf(checked.getTag()) : "other";
+                        String cmt = comment.getText() == null ? "" : comment.getText().toString().trim();
+                        if (messageId != null && !messageId.isEmpty()) {
+                            // Rebuild the reported message snapshot for preview text.
+                            Msg found = null;
+                            try { found = ChatStore.getMessage(targetJid, messageId); } catch (Throwable ignored) {}
+                            if (found != null) xmpp.reportMessage(found, reason, cmt);
+                            else xmpp.reportTarget(targetJid, roomJid == null ? "" : roomJid, reason, cmt);
+                        } else {
+                            xmpp.reportTarget(targetJid, roomJid == null ? "" : roomJid, reason, cmt);
+                        }
+                        Toast.makeText(this, R.string.report_sent, Toast.LENGTH_SHORT).show();
+                    })
+                    .show();
+        }
+
         private void sendChannelReport(final String reason) {
             new Thread(() -> {
                 boolean ok = false;
                 try { ok = xmpp.reportChannel(peer, reason); } catch (Throwable ignored) {}
+                try {
+                    String key = reason != null && reason.contains("Спам") ? "spam"
+                            : reason != null && reason.contains("Оскорб") ? "abuse"
+                            : reason != null && reason.contains("Мошен") ? "fraud" : "other";
+                    xmpp.reportTarget(peer, peer, key, "");
+                } catch (Throwable ignored) {}
                 final boolean sent = ok;
                 runOnUiThread(() -> Toast.makeText(this,
                         sent ? R.string.channel_report_sent : R.string.channel_report_failed,

@@ -42,6 +42,19 @@ public class ProfileActivity extends AppCompatActivity {
         String own = XmppManager.get(this).ownBareJid();
         boolean self = bare(own).equalsIgnoreCase(bare(jid));
 
+        try { com.haligali.messenger.util.RoleStore.refreshAsync(this); } catch (Throwable ignored) {}
+        TextView roleBadge = findViewById(R.id.roleBadge);
+        if (roleBadge != null) {
+            roleBadge.setVisibility(com.haligali.messenger.util.RoleStore.isModerator(this, jid)
+                    ? View.VISIBLE : View.GONE);
+        }
+        View reportButton = findViewById(R.id.reportButton);
+        if (reportButton != null) {
+            reportButton.setVisibility(self ? View.GONE : View.VISIBLE);
+            final String reportJid = jid;
+            reportButton.setOnClickListener(v -> showReportDialog(reportJid));
+        }
+
         View phoneBook = findViewById(R.id.phoneBook);
         if (phoneBook != null) {
             if (self) {
@@ -170,6 +183,52 @@ public class ProfileActivity extends AppCompatActivity {
                 }, "profile-open-chat").start();
             });
         }
+    }
+
+    private void showReportDialog(String targetJid) {
+        final String[] keys = {"spam", "abuse", "violence", "adult", "fraud", "other"};
+        String[] reasons = getResources().getStringArray(R.array.report_reasons);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        android.widget.TextView note = new TextView(this);
+        note.setText(R.string.report_note);
+        note.setTextSize(12);
+        box.addView(note);
+        android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+        for (int i = 0; i < reasons.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(reasons[i]);
+            rb.setTag(keys[i]);
+            if (i == 0) rb.setChecked(true);
+            group.addView(rb);
+        }
+        box.addView(group);
+        android.widget.EditText comment = new android.widget.EditText(this);
+        comment.setHint(R.string.report_comment_hint);
+        comment.setSingleLine(false);
+        box.addView(comment);
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.msg_report)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.report_send, (d, w) -> {
+                    android.widget.RadioButton checked = findChecked(group);
+                    String reason = checked != null && checked.getTag() != null
+                            ? String.valueOf(checked.getTag()) : "other";
+                    String room = targetJid != null && targetJid.contains("@conference.") ? targetJid : "";
+                    XmppManager.get(this).reportTarget(targetJid, room, reason,
+                            comment.getText() == null ? "" : comment.getText().toString().trim());
+                    Toast.makeText(this, R.string.report_sent, Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private static android.widget.RadioButton findChecked(android.widget.RadioGroup group) {
+        int id = group.getCheckedRadioButtonId();
+        return id == View.NO_ID ? null : group.findViewById(id);
     }
 
     private static String bare(String jid) {
