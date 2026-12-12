@@ -147,7 +147,7 @@
         ${users.length?users.map(u=>`<tr data-jid="${esc(u.localpart)}">
           <td><div class="userCell"><div class="avatar">${esc((u.localpart||'?').slice(0,1).toUpperCase())}</div><strong>${esc(u.localpart)}</strong></div></td>
           <td class="mono muted">${esc(u.jid)}</td><td>${u.online?pill('online','pillGreen'):pill('offline')}</td><td class="right">${esc(u.sessions||0)}</td><td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')}</td>
-          <td class="actions"><button class="btn btnSm" data-act="password">Пароль</button> ${u.banned?`<button class="btn btnSm" data-act="unban">Разбан</button>`:`<button class="btn btnSm btnDanger" data-act="ban">Бан</button>`} <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет пользователей</td></tr>'}
+          <td class="actions"><button class="btn btnSm" data-act="password">Пароль</button> ${u.moderator?`<button class="btn btnSm" data-act="unmoderator">Снять модератора</button>`:`<button class="btn btnSm" data-act="moderator">Модератор</button>`} ${u.banned?`<button class="btn btnSm" data-act="unban">Разбан</button>`:`<button class="btn btnSm btnDanger" data-act="ban">Бан</button>`} <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет пользователей</td></tr>'}
         </tbody></table></div></div>`;
     document.getElementById('newUser')?.addEventListener('click', async()=>{
       const user=prompt('Имя пользователя (localpart)'); if(!user) return; const password=prompt('Пароль'); if(!password) return;
@@ -157,9 +157,57 @@
     document.querySelectorAll('#userRows [data-act]').forEach(b=>b.addEventListener('click', async()=>{
       const row=b.closest('tr'); const user=row?.dataset.jid; const act=b.dataset.act; if(!user||!act) return;
       if(act==='password'){ const password=prompt('Новый пароль'); if(!password) return; await apiFetch('/api/users/'+encodeURIComponent(user)+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})}); return; }
+      if(act==='moderator' || act==='unmoderator'){ const on=act==='moderator'; await apiFetch('/api/users/'+encodeURIComponent(user)+'/moderator',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on})}); renderUsers(); return; }
       if(act==='ban'){ const reason=prompt('Причина бана')||''; if(!confirm('Заблокировать '+user+'?')) return; await apiFetch('/api/users/'+encodeURIComponent(user)+'/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); renderUsers(); return; }
       if(act==='unban'){ await apiFetch('/api/users/'+encodeURIComponent(user)+'/unban',{method:'POST'}); renderUsers(); return; }
       if(act==='delete'){ if(!confirm('Удалить пользователя '+user+'?')) return; await apiFetch('/api/users/'+encodeURIComponent(user),{method:'DELETE'}); renderUsers(); }
+    }));
+  }
+
+  let reportsFilter='new';
+  async function renderReports(){
+    if(!$content) return;
+    let d=null;
+    try{ d=await apiFetch('/api/reports'); }catch(e){}
+    const all=(d&&d.reports)||[];
+    const badge=document.getElementById('reportsBadge');
+    if(badge){ const n=(d&&d.counts&&d.counts.new)||0; badge.textContent=n?String(n):''; badge.style.display=n?'':'none'; }
+    const rows=all.filter(r=>reportsFilter==='all' || r.status===reportsFilter);
+    const reasonLabel={spam:'Спам',abuse:'Оскорбления',violence:'Насилие',adult:'18+',fraud:'Мошенничество',other:'Другое'};
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Жалобы</h1><p>Сообщения из кнопки «Пожаловаться» в приложении. Действия записываются в аудит.</p></div>
+      <div>
+        <button class="btn ${reportsFilter==='new'?'btnPrimary':''}" data-rf="new">Новые (${(d&&d.counts&&d.counts.new)||0})</button>
+        <button class="btn ${reportsFilter==='all'?'btnPrimary':''}" data-rf="all">Все</button>
+        <button class="btn ${reportsFilter==='actioned'?'btnPrimary':''}" data-rf="actioned">Обработанные</button>
+        <button class="btn" id="reportsRefresh">Обновить</button>
+      </div></div>
+      <div class="panel"><div class="tableWrap"><table>
+        <thead><tr><th>Время</th><th>Заявитель</th><th>Цель</th><th>Комната</th><th>Сообщение</th><th>Причина</th><th>Статус</th><th class="right">Действия</th></tr></thead>
+        <tbody>${rows.length?rows.map(r=>`<tr data-report="${esc(r.id)}">
+          <td class="mono muted">${esc((r.ts||'').slice(0,16).replace('T',' '))}</td>
+          <td class="mono">${esc(r.reporter||'')}</td>
+          <td class="mono">${esc(r.targetJid||'')}</td>
+          <td class="mono muted">${esc(r.roomJid||'—')}</td>
+          <td>${esc(r.preview||'')}${r.comment?`<div class="muted">${esc(r.comment)}</div>`:''}</td>
+          <td>${esc(reasonLabel[r.reason]||r.reason||'')}</td>
+          <td>${r.status==='new'?pill('new','pillAmber'):r.status==='dismissed'?pill('dismissed','pillPurple'):pill(esc(r.status||''),'pillGreen')}</td>
+          <td class="actions">
+            ${r.roomJid?`<button class="btn btnSm btnDanger" data-act="ban_room">Бан в комнате</button>`:''}
+            <button class="btn btnSm btnDanger" data-act="ban_global">Глобал. бан</button>
+            ${r.roomJid?`<button class="btn btnSm" data-act="unban_room">Разбан в комнате</button>`:''}
+            <button class="btn btnSm" data-act="unban_global">Разбан</button>
+            <button class="btn btnSm" data-act="resolve">Решено</button>
+            <button class="btn btnSm" data-act="dismiss">Отклонить</button>
+          </td></tr>`).join(''):'<tr><td colspan="8" class="empty">Нет жалоб</td></tr>'}
+        </tbody></table></div></div>`;
+    document.querySelectorAll('[data-rf]').forEach(b=>b.addEventListener('click',()=>{ reportsFilter=b.dataset.rf; renderReports(); }));
+    document.getElementById('reportsRefresh')?.addEventListener('click',()=>renderReports());
+    document.querySelectorAll('tr[data-report] [data-act]').forEach(b=>b.addEventListener('click', async()=>{
+      const id=b.closest('tr').dataset.report; const act=b.dataset.act;
+      if(act.startsWith('ban') && !confirm('Выполнить действие '+act+' по жалобе '+id+'?')) return;
+      await apiFetch('/api/reports/'+encodeURIComponent(id)+'/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act})});
+      renderReports();
     }));
   }
 
@@ -407,6 +455,7 @@
     else if(currentPage==='modules') renderModules();
     else if(currentPage==='logs') renderLogs();
     else if(currentPage==='bots') renderBots();
+    else if(currentPage==='reports') renderReports();
     else if(currentPage==='services') renderServices();
     else if(currentPage==='settings') renderSettings();
   }

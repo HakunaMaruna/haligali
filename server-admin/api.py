@@ -159,6 +159,8 @@ def raw_lines(s):
 import re
 
 BOTS_FILE = "/opt/botfather/bots.json"
+ROLES_FILE = "/opt/botfather/roles.json"
+REPORTS_FILE = "/opt/botfather/reports.json"
 BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
 
@@ -177,6 +179,58 @@ def bots_save(bots):
         json.dump(bots, f, ensure_ascii=False, indent=1)
     os.chmod(tmp, 0o600)
     os.replace(tmp, BOTS_FILE)
+
+
+def _load_json_file(path, default):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return d if isinstance(d, type(default)) else default
+    except Exception:
+        return default
+
+
+def _save_json_file(path, data):
+    tmp = path + ".tmp-%d" % os.getpid()
+    with open(tmp, "w") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def roles_load():
+    d = _load_json_file(ROLES_FILE, {})
+    return d if isinstance(d, dict) else {}
+
+
+def roles_save(roles):
+    _save_json_file(ROLES_FILE, roles)
+
+
+def is_moderator(roles, bare):
+    entry = roles.get((bare or "").lower()) if isinstance(roles, dict) else None
+    return bool(entry and entry.get("role") == "moderator")
+
+
+def public_roles_snapshot():
+    roles = roles_load()
+    out = []
+    for jid in sorted(roles):
+        entry = roles.get(jid) or {}
+        if entry.get("role") == "moderator":
+            out.append({"jid": jid, "role": "moderator"})
+    return {"generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "roles": out}
+
+
+def reports_load():
+    d = _load_json_file(REPORTS_FILE, [])
+    return d if isinstance(d, list) else []
+
+
+def reports_save(reports):
+    _save_json_file(REPORTS_FILE, reports)
 
 
 def bots_snapshot():
@@ -569,15 +623,18 @@ def user_rows():
                 sessions_by_bare[bare] = sessions_by_bare.get(bare, 0) + 1
     except Exception:
         sessions_by_bare = {}
+    roles = roles_load()
     rows=[]
     for u in registered_users():
         bare = u.split("/")[0].lower(); user = bare.split("@")[0]; host = u.split("@",1)[1] if "@" in u else DOMAIN
         n_sessions = sessions_by_bare.get(bare, 0)
+        moderator = is_moderator(roles, bare)
         rows.append({
             "jid": u.split("/")[0], "localpart": user, "host": host,
             "online": bare in onlineBare, "sessions": n_sessions,
             "resources": n_sessions, "banned": user.lower() in banned or u.lower() in banned,
-            "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else "user",
+            "moderator": moderator,
+            "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else ("moderator" if moderator else "user"),
         })
     return rows
 
@@ -1075,7 +1132,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
+            elif path == "/api/roles": self.send_json({"roles": roles_load()})
+            elif path == "/api/reports":
+                reps = list(reversed(reports_load()))
+                self.send_json({"reports": reps, "counts": {"new": sum(1 for r in reps if r.get("status") == "new")}})
             elif path == "/api/public/bots": self.send_json(public_bots_snapshot())
+            elif path == "/api/public/roles": self.send_json(public_roles_snapshot())
             elif path == "/api/public/rooms": self.send_json(public_rooms_snapshot())
             elif path.startswith("/api/public/bots/") and path.endswith("/avatar"):
                 self.send_bot_avatar(path)
@@ -1212,6 +1274,48 @@ class Handler(BaseHTTPRequestHandler):
                 user, host=(jid.split("@",1)+[DOMAIN])[:2] if "@" in jid else (jid,DOMAIN)
                 if not valid_localpart(user): return self.send_json({"error":"bad_user"},400)
                 ej(["set_room_affiliation",room,MUC_SERVICE,user,host,aff]); self.audit("room.affiliation",room+":"+jid+":"+aff); return self.send_json({"ok":True})
+            if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="moderator":
+                user=(parts[2] or "").strip().lower()
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                bare = user + "@" + DOMAIN
+                roles = roles_load()
+                if body.get("on"):
+                    roles[bare] = {"role": "moderator", "grantedBy": "admin-panel",
+                                   "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                else:
+                    roles.pop(bare, None)
+                roles_save(roles)
+                self.audit("user.moderator", bare + ":" + ("on" if body.get("on") else "off"))
+                return self.send_json({"ok": True, "moderator": bool(body.get("on"))})
+            if len(parts)==4 and parts[:2]==["api","reports"] and parts[3]=="action":
+                rid = (parts[2] or "").strip()
+                action = str(body.get("action") or "").strip()
+                reports = reports_load()
+                report = next((r for r in reports if str(r.get("id")) == rid), None)
+                if not report: return self.send_json({"error":"report_not_found"},404)
+                target = str(report.get("targetJid") or "")
+                user, host = (target.split("@",1)+[DOMAIN])[:2] if "@" in target else (target, DOMAIN)
+                room_jid = str(report.get("roomJid") or "")
+                room = room_jid.split("@")[0] if "@" in room_jid else ""
+                if action in ("ban_room", "unban_room") and not valid_localpart(room):
+                    return self.send_json({"error":"bad_room"},400)
+                if action in ("ban_room", "ban_global", "unban_room", "unban_global") and not valid_localpart(user):
+                    return self.send_json({"error":"bad_user"},400)
+                if action == "ban_room":
+                    ej(["set_room_affiliation", room, MUC_SERVICE, user, host, "outcast"])
+                elif action == "unban_room":
+                    ej(["set_room_affiliation", room, MUC_SERVICE, user, host, "none"])
+                elif action == "ban_global":
+                    ej(["ban_account", user, DOMAIN, "report " + rid])
+                elif action == "unban_global":
+                    ej(["unban_account", user, DOMAIN])
+                elif action not in ("dismiss", "resolve"):
+                    return self.send_json({"error":"bad_action"},400)
+                report["action"] = action
+                report["status"] = "dismissed" if action == "dismiss" else ("resolved" if action == "resolve" else "actioned")
+                reports_save(reports)
+                self.audit("report.action", rid + ":" + action)
+                return self.send_json({"ok": True, "report": report})
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)

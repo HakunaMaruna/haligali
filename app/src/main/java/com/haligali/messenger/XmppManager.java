@@ -1559,6 +1559,7 @@ public class XmppManager {
                 try { com.haligali.messenger.util.DiagLog.i("BOOKMARKS", "bookmarks loaded (local channels)"); } catch (Throwable ignored) {}
                 try { syncMam(c); } catch (Throwable ignored) {}
                 try { joinChannels(); com.haligali.messenger.util.DiagLog.i("MUC", "rooms joined"); } catch (Throwable ignored) {}
+                try { com.haligali.messenger.util.RoleStore.refreshAsync(ctx); } catch (Throwable ignored) {}
                 try { resendFailedTextMessages(); } catch (Throwable ignored) {}
             }
         }
@@ -3128,6 +3129,102 @@ public class XmppManager {
     public boolean sendBotFatherCommand(String text) {
         if (text == null || text.trim().isEmpty()) return false;
         return sendMessage("botfather@localhost", text);
+    }
+
+    /** Report a message to the moderation queue (BotFather stores it for the admin panel). */
+    public void reportMessage(Msg msg, String reason, String comment) {
+        if (msg == null || msg.peer == null) return;
+        String room = isConferenceJid(msg.peer) ? msg.peer : "";
+        String preview = "";
+        try {
+            preview = com.haligali.messenger.ui.RichText.toPlain(msg.text == null ? "" : msg.text)
+                    .replace("\n", " ").trim();
+            if (preview.length() > 200) preview = preview.substring(0, 200);
+        } catch (Throwable ignored) {}
+        sendReportJson(msg.peer, room, msg.id == null ? "" : msg.id, preview, reason, comment);
+    }
+
+    /** Report a whole user/channel (no specific message). */
+    public void reportTarget(String targetJid, String roomJid, String reason, String comment) {
+        if (targetJid == null || targetJid.isEmpty()) return;
+        sendReportJson(targetJid, roomJid == null ? "" : roomJid, "", "", reason, comment);
+    }
+
+    private void sendReportJson(String targetJid, String roomJid, String messageId,
+                                String preview, String reason, String comment) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("targetJid", targetJid);
+            o.put("roomJid", roomJid == null ? "" : roomJid);
+            o.put("messageId", messageId == null ? "" : messageId);
+            o.put("preview", preview == null ? "" : preview);
+            o.put("reason", reason == null ? "other" : reason);
+            o.put("comment", comment == null ? "" : comment);
+            sendControlReliableAsync("botfather@localhost", "HGREPORT1:" + o.toString(), "REPORT");
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("REPORT", "build failed: " + t);
+        }
+    }
+
+    /** Outcast (room-banned) bare JIDs of a room. */
+    public java.util.List<String> roomOutcasts(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null || roomJid == null) return out;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return out;
+            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getOutcasts()) {
+                try {
+                    org.jxmpp.jid.Jid j = a.getJid();
+                    if (j != null) out.add(j.asBareJid().toString());
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "outcasts failed " + roomJid + ": " + t);
+        }
+        return out;
+    }
+
+    /** Unban a room outcast by granting member affiliation (outcast -> member). */
+    public boolean unbanRoomUser(String roomJid, String jid) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate.entityBareFrom(normalizeJid(jid));
+            muc.grantMembership(bare);
+            com.haligali.messenger.util.DiagLog.i("MUC", "unbanned " + bare + " in " + roomJid);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "unban failed " + jid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Grant/revoke voice for an occupant nick (mute in moderated rooms). */
+    public boolean setRoomVoice(String roomJid, String jid, boolean voice) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            String nick = jid;
+            int slash = nick.indexOf('/');
+            if (slash >= 0) nick = nick.substring(slash + 1);
+            else {
+                int at = nick.indexOf('@');
+                if (at > 0) nick = nick.substring(0, at);
+            }
+            org.jxmpp.jid.parts.Resourcepart rp = org.jxmpp.jid.parts.Resourcepart.from(nick);
+            if (voice) muc.grantVoice(rp);
+            else muc.revokeVoice(rp);
+            com.haligali.messenger.util.DiagLog.i("MUC", (voice ? "unmuted " : "muted ") + nick + " in " + roomJid);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "voice toggle failed " + jid + ": " + t);
+            return false;
+        }
     }
 
     /** Rate a bot 1..5; BotFather stores one rating per user (HGRATE1 control). */
