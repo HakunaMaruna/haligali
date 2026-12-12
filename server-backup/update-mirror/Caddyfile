@@ -1,7 +1,7 @@
 backup.h2onetwork.pro {
     encode gzip
 
-    @json path /updates/*.json
+    @json path /updates/*.json /bots/*.json
     header @json Cache-Control "no-cache, must-revalidate"
 
     @apk path /updates/*.apk
@@ -9,6 +9,12 @@ backup.h2onetwork.pro {
 
     handle_path /updates/* {
         root * /srv/updates
+        try_files {path} =404
+        file_server
+    }
+
+    handle_path /bots/* {
+        root * /srv/bots
         try_files {path} =404
         file_server
     }

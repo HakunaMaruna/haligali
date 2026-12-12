@@ -1,0 +1,346 @@
+package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.Usernames;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Locale;
+
+/**
+ * Bot profile opened from the bots catalog.
+ * Own bots: photo, display name, description, commands, token and delete are
+ * managed here (changes are sent to BotFather as the owner). Other bots are
+ * read-only here, with chat and a 1-5 rating.
+ */
+public class BotProfileActivity extends AppCompatActivity {
+    public static final String EXTRA_NAME = "botName";
+    public static final String EXTRA_JID = "botJid";
+    public static final String EXTRA_DISPLAY_NAME = "botDisplayName";
+    public static final String EXTRA_OWNER = "botOwner";
+    public static final String EXTRA_SYSTEM = "botSystem";
+    public static final String EXTRA_DESCRIPTION = "botDescription";
+    public static final String EXTRA_ABOUT = "botAbout";
+    public static final String EXTRA_COMMANDS = "botCommands";
+    public static final String EXTRA_CREATED = "botCreated";
+    public static final String EXTRA_USERS = "botUsers";
+    public static final String EXTRA_MESSAGES = "botMessages";
+    public static final String EXTRA_UPDATES = "botUpdates";
+    public static final String EXTRA_LAST_ACTIVE = "botLastActive";
+    public static final String EXTRA_RATING_AVG = "botRatingAvg";
+    public static final String EXTRA_RATING_COUNT = "botRatingCount";
+    public static final String EXTRA_SCORE = "botScore";
+
+    private String botName = "";
+    private String botJid = "";
+    private String displayName = "";
+    private String owner = "";
+    private boolean mine;
+    private String initialDisplayName = "";
+
+    private ImageView avatarPhoto;
+    private TextView avatarLetter;
+    private EditText nameField;
+    private EditText descriptionField;
+    private EditText aboutField;
+    private EditText commandsField;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private final ActivityResultLauncher<String> pickPhoto =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null) onPhotoPicked(uri);
+            });
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_bot_profile);
+        ChatStore.init(this);
+
+        Intent in = getIntent();
+        botName = extra(in, EXTRA_NAME);
+        botJid = extra(in, EXTRA_JID);
+        displayName = extra(in, EXTRA_DISPLAY_NAME);
+        owner = extra(in, EXTRA_OWNER);
+        if (botJid.isEmpty() && !botName.isEmpty()) botJid = botName + "@localhost";
+        if (displayName.isEmpty()) displayName = botName.isEmpty() ? botJid : botName;
+        initialDisplayName = displayName;
+
+        String own = null;
+        try { own = XmppManager.get(this).ownBareJid(); } catch (Throwable ignored) {}
+        mine = own != null && owner != null && own.equalsIgnoreCase(owner);
+
+        TextView title = findViewById(R.id.profileTitle);
+        String at = Usernames.atName(botJid);
+        if (title != null) title.setText(at.isEmpty() ? displayName : at);
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+
+        avatarPhoto = findViewById(R.id.avatarPhoto);
+        avatarLetter = findViewById(R.id.avatar);
+        if (avatarPhoto != null) {
+            avatarPhoto.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            avatarPhoto.setClipToOutline(true);
+        }
+        TextView username = findViewById(R.id.botUsername);
+        if (username != null) username.setText(at.isEmpty() ? botJid : at);
+        View changePhoto = findViewById(R.id.changePhoto);
+        if (changePhoto != null) {
+            changePhoto.setVisibility(mine ? View.VISIBLE : View.GONE);
+            changePhoto.setOnClickListener(v -> pickPhoto.launch("image/*"));
+        }
+        if (avatarPhoto != null && mine) {
+            avatarPhoto.setOnClickListener(v -> pickPhoto.launch("image/*"));
+        }
+
+        nameField = findViewById(R.id.botNameField);
+        descriptionField = findViewById(R.id.botDescriptionField);
+        aboutField = findViewById(R.id.botAboutField);
+        commandsField = findViewById(R.id.botCommandsField);
+        setField(nameField, displayName);
+        setField(descriptionField, extra(in, EXTRA_DESCRIPTION));
+        setField(aboutField, extra(in, EXTRA_ABOUT));
+        setField(commandsField, extra(in, EXTRA_COMMANDS));
+        setFieldsEnabled(mine);
+
+        View save = findViewById(R.id.botSaveButton);
+        if (save != null) {
+            save.setVisibility(mine ? View.VISIBLE : View.GONE);
+            save.setOnClickListener(v -> saveProfile());
+        }
+        View tokenBtn = findViewById(R.id.botTokenButton);
+        if (tokenBtn != null) {
+            tokenBtn.setVisibility(mine ? View.VISIBLE : View.GONE);
+            tokenBtn.setOnClickListener(v -> {
+                new Thread(() -> {
+                    boolean ok = XmppManager.get(this).sendBotFatherCommand("/token " + botName);
+                    ui.post(() -> Toast.makeText(this,
+                            ok ? R.string.bot_token_sent : R.string.err_no_connection, Toast.LENGTH_LONG).show());
+                }, "bot-token").start();
+            });
+        }
+        View deleteBtn = findViewById(R.id.botDeleteButton);
+        if (deleteBtn != null) {
+            deleteBtn.setVisibility(mine ? View.VISIBLE : View.GONE);
+            deleteBtn.setOnClickListener(v -> confirmDelete());
+        }
+
+        TextView stats = findViewById(R.id.botStatsText);
+        if (stats != null) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(getString(R.string.bot_users_label, in.getIntExtra(EXTRA_USERS, 0)));
+            sb.append("\n").append(getString(R.string.bot_messages_label, in.getIntExtra(EXTRA_MESSAGES, 0)));
+            String last = extra(in, EXTRA_LAST_ACTIVE);
+            if (!last.isEmpty()) sb.append("\n").append(getString(R.string.bot_last_active_label, last));
+            stats.setText(sb.toString());
+        }
+        double avg = in.getDoubleExtra(EXTRA_RATING_AVG, -1);
+        int ratingCount = in.getIntExtra(EXTRA_RATING_COUNT, 0);
+        int score = in.getIntExtra(EXTRA_SCORE, 0);
+        TextView ratingText = findViewById(R.id.botRatingText);
+        if (ratingText != null) {
+            ratingText.setText(ratingCount > 0 && avg >= 0
+                    ? "★ " + String.format(Locale.ROOT, "%.1f", avg) + " · " + ratingCount
+                    + " · " + getString(R.string.bots_stats_index, score)
+                    : getString(R.string.bots_stats_index, score));
+        }
+        bindRating(avg, ratingCount);
+
+        View openChat = findViewById(R.id.botOpenChatButton);
+        if (openChat != null) openChat.setOnClickListener(v -> openChat());
+
+        bindAvatar();
+        try { XmppManager.get(this).fetchAvatar(botJid); } catch (Throwable ignored) {}
+        ui.postDelayed(() -> { if (!isFinishing() && !isDestroyed()) bindAvatar(); }, 1500);
+
+        BottomIsland.attach(this, BottomIsland.TAB_BOTS);
+    }
+
+    private static String extra(Intent in, String key) {
+        if (in == null) return "";
+        String v = in.getStringExtra(key);
+        return v == null ? "" : v;
+    }
+
+    private static void setField(EditText f, String v) {
+        if (f != null) f.setText(v == null ? "" : v);
+    }
+
+    private void setFieldsEnabled(boolean enabled) {
+        EditText[] fields = {nameField, descriptionField, aboutField, commandsField};
+        for (EditText f : fields) {
+            if (f != null) {
+                f.setEnabled(enabled);
+                f.setAlpha(enabled ? 1f : 0.75f);
+            }
+        }
+    }
+
+    private void bindAvatar() {
+        Bitmap bmp = AvatarStore.load(this, botJid);
+        if (bmp != null && avatarPhoto != null) {
+            avatarPhoto.setImageBitmap(bmp);
+            avatarPhoto.setVisibility(View.VISIBLE);
+            if (avatarLetter != null) avatarLetter.setVisibility(View.GONE);
+        } else {
+            if (avatarPhoto != null) avatarPhoto.setVisibility(View.GONE);
+            if (avatarLetter != null) {
+                avatarLetter.setVisibility(View.VISIBLE);
+                String letter = displayName.isEmpty() ? "?" : displayName.substring(0, 1).toUpperCase(Locale.getDefault());
+                avatarLetter.setText("botfather".equals(botName) ? "🤖" : letter);
+            }
+        }
+    }
+
+    private void bindRating(double avg, int count) {
+        int filled = count > 0 && avg >= 0 ? (int) Math.round(avg) : 0;
+        int[] ids = {R.id.rate1, R.id.rate2, R.id.rate3, R.id.rate4, R.id.rate5};
+        View rateTitle = findViewById(R.id.botRateTitle);
+        View ratingRow = findViewById(R.id.ratingRow);
+        if (rateTitle != null) rateTitle.setVisibility(mine ? View.GONE : View.VISIBLE);
+        if (ratingRow != null) ratingRow.setVisibility(mine ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < ids.length; i++) {
+            TextView star = findViewById(ids[i]);
+            if (star == null) continue;
+            final int value = i + 1;
+            star.setTextColor(ContextCompat.getColor(this,
+                    value <= filled ? R.color.hg_primary_text : R.color.text_tertiary));
+            star.setOnClickListener(v -> {
+                XmppManager.get(this).sendBotRating(botName, value);
+                Toast.makeText(this, R.string.bot_rating_thanks, Toast.LENGTH_SHORT).show();
+            });
+        }
+    }
+
+    private void saveProfile() {
+        final String newName = textOf(nameField);
+        final String desc = textOf(descriptionField);
+        final String about = textOf(aboutField);
+        final String commands = textOf(commandsField);
+        new Thread(() -> {
+            XmppManager xmpp = XmppManager.get(this);
+            if (!newName.isEmpty() && !newName.equals(initialDisplayName)) {
+                xmpp.sendBotFatherCommand("/setname " + botName + " " + newName);
+            }
+            if (!desc.isEmpty()) xmpp.sendBotFatherCommand("/setdescription " + botName + " " + desc);
+            if (!about.isEmpty()) xmpp.sendBotFatherCommand("/setabouttext " + botName + " " + about);
+            if (!commands.isEmpty()) xmpp.sendBotFatherCommand("/setcommands " + botName + "\n" + commands);
+            ui.post(() -> {
+                if (!newName.isEmpty()) displayName = newName;
+                initialDisplayName = displayName;
+                Toast.makeText(this, R.string.bot_saved_to_botfather, Toast.LENGTH_LONG).show();
+            });
+        }, "bot-profile-save").start();
+    }
+
+    private static String textOf(EditText f) {
+        return f == null || f.getText() == null ? "" : f.getText().toString().trim();
+    }
+
+    private void confirmDelete() {
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.bot_delete_bot)
+                .setMessage(R.string.bot_delete_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.bot_delete_bot, (d, w) -> {
+                    new Thread(() -> {
+                        boolean ok = XmppManager.get(this).sendBotFatherCommand("/revoke " + botName);
+                        ui.post(() -> {
+                            Toast.makeText(this, ok ? R.string.bot_deleted_sent : R.string.err_no_connection,
+                                    Toast.LENGTH_LONG).show();
+                            if (ok) finish();
+                        });
+                    }, "bot-delete").start();
+                })
+                .show();
+    }
+
+    private void onPhotoPicked(Uri uri) {
+        new Thread(() -> {
+            byte[] jpeg = compressPickedImage(uri);
+            if (jpeg == null || jpeg.length == 0) {
+                ui.post(() -> Toast.makeText(this, R.string.photo_failed, Toast.LENGTH_SHORT).show());
+                return;
+            }
+            AvatarStore.save(this, botJid, jpeg);
+            String b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP);
+            boolean ok = XmppManager.get(this).sendBotFatherCommand("/setphoto " + botName + " " + b64);
+            ui.post(() -> {
+                bindAvatar();
+                Toast.makeText(this, ok ? R.string.bot_photo_sent : R.string.err_no_connection,
+                        Toast.LENGTH_LONG).show();
+            });
+        }, "bot-photo").start();
+    }
+
+    private byte[] compressPickedImage(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            Bitmap bmp = BitmapFactory.decodeStream(in);
+            if (bmp == null) return null;
+            int max = 256;
+            if (bmp.getWidth() > max || bmp.getHeight() > max) {
+                float k = Math.min((float) max / bmp.getWidth(), (float) max / bmp.getHeight());
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp,
+                        Math.max(1, Math.round(bmp.getWidth() * k)),
+                        Math.max(1, Math.round(bmp.getHeight() * k)), true);
+                if (scaled != bmp) bmp.recycle();
+                bmp = scaled;
+            }
+            for (int quality : new int[]{85, 70, 55}) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                if (bmp.compress(Bitmap.CompressFormat.JPEG, quality, out) && out.size() <= 64 * 1024) {
+                    if (!bmp.isRecycled()) bmp.recycle();
+                    return out.toByteArray();
+                }
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 50, out);
+            if (!bmp.isRecycled()) bmp.recycle();
+            return out.toByteArray();
+        } catch (Throwable t) {
+            DiagLog.w("BOTS", "photo compress failed: " + t);
+            return null;
+        }
+    }
+
+    private void openChat() {
+        if (botJid == null || botJid.isEmpty()) return;
+        ChatStore.ensureThread(botJid, displayName);
+        Intent i = new Intent(this, ChatKitChatActivity.class);
+        i.putExtra(ChatActivity.EXTRA_PEER, botJid);
+        i.putExtra(ChatActivity.EXTRA_TITLE, displayName);
+        startActivity(i);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        bindAvatar();
+        try { BottomIsland.updateBadges(this); } catch (Throwable ignored) {}
+    }
+}

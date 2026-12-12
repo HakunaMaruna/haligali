@@ -1,0 +1,398 @@
+package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.Usernames;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/** Bots island tab: my bots first, then the global catalog (BotFather pinned). */
+public class BotsActivity extends AppCompatActivity {
+    private static final String[] CATALOG_URLS = {
+            "https://backup.h2onetwork.pro/bots/catalog.json",
+            "https://xmpp.h2onetwork.pro/api/public/bots"
+    };
+    private static final int TYPE_HEADER = 0;
+    private static final int TYPE_BOT = 1;
+
+    private EditText search;
+    private View clearBtn;
+    private ProgressBar progress;
+    private TextView status;
+    private ListView list;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final List<BotEntry> all = new ArrayList<>();
+    private final List<Object> rows = new ArrayList<>();
+    private BotAdapter adapter;
+    private boolean loadFailed;
+
+    public static final class BotEntry {
+        public String name = "";
+        public String jid = "";
+        public String displayName = "";
+        public String owner = "";
+        public boolean system;
+        public boolean featured;
+        public String description = "";
+        public String about = "";
+        public final List<String> commands = new ArrayList<>();
+        public String created = "";
+        public int users;
+        public int messagesSent;
+        public int updates;
+        public String lastActiveAt = "";
+        public double ratingAvg = -1;
+        public int ratingCount;
+        public int score;
+
+        public boolean isMine(String ownBare) {
+            return ownBare != null && owner != null && ownBare.equalsIgnoreCase(owner);
+        }
+
+        public String commandsText() {
+            return String.join("\n", commands);
+        }
+
+        public Intent profileIntent(android.content.Context ctx) {
+            Intent i = new Intent(ctx, BotProfileActivity.class);
+            i.putExtra(BotProfileActivity.EXTRA_NAME, name);
+            i.putExtra(BotProfileActivity.EXTRA_JID, jid);
+            i.putExtra(BotProfileActivity.EXTRA_DISPLAY_NAME, displayName);
+            i.putExtra(BotProfileActivity.EXTRA_OWNER, owner == null ? "" : owner);
+            i.putExtra(BotProfileActivity.EXTRA_SYSTEM, system);
+            i.putExtra(BotProfileActivity.EXTRA_DESCRIPTION, description == null ? "" : description);
+            i.putExtra(BotProfileActivity.EXTRA_ABOUT, about == null ? "" : about);
+            i.putExtra(BotProfileActivity.EXTRA_COMMANDS, commandsText());
+            i.putExtra(BotProfileActivity.EXTRA_CREATED, created == null ? "" : created);
+            i.putExtra(BotProfileActivity.EXTRA_USERS, users);
+            i.putExtra(BotProfileActivity.EXTRA_MESSAGES, messagesSent);
+            i.putExtra(BotProfileActivity.EXTRA_UPDATES, updates);
+            i.putExtra(BotProfileActivity.EXTRA_LAST_ACTIVE, lastActiveAt == null ? "" : lastActiveAt);
+            i.putExtra(BotProfileActivity.EXTRA_RATING_AVG, ratingAvg);
+            i.putExtra(BotProfileActivity.EXTRA_RATING_COUNT, ratingCount);
+            i.putExtra(BotProfileActivity.EXTRA_SCORE, score);
+            return i;
+        }
+    }
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_bots);
+
+        search = findViewById(R.id.search);
+        clearBtn = findViewById(R.id.clear);
+        progress = findViewById(R.id.progress);
+        status = findViewById(R.id.status);
+        list = findViewById(R.id.list);
+
+        adapter = new BotAdapter();
+        list.setAdapter(adapter);
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        if (clearBtn != null) clearBtn.setOnClickListener(v -> {
+            search.setText("");
+            search.requestFocus();
+        });
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateClear(s);
+                applyFilter(s == null ? "" : s.toString());
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= rows.size()) return;
+            Object row = rows.get(position);
+            if (row instanceof BotEntry) startActivity(((BotEntry) row).profileIntent(this));
+        });
+
+        BottomIsland.attach(this, BottomIsland.TAB_BOTS);
+        loadCatalog();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        try { BottomIsland.updateBadges(this); } catch (Throwable ignored) {}
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private void updateClear(CharSequence s) {
+        if (clearBtn == null) return;
+        clearBtn.setVisibility((s != null && s.length() > 0) ? View.VISIBLE : View.GONE);
+    }
+
+    private void loadCatalog() {
+        progress.setVisibility(View.VISIBLE);
+        hideStatus();
+        new Thread(() -> {
+            List<BotEntry> res = null;
+            for (String url : CATALOG_URLS) {
+                try {
+                    String text = fetchText(url, 512 * 1024);
+                    res = parseCatalog(text);
+                    if (res != null && !res.isEmpty()) break;
+                } catch (Throwable t) {
+                    DiagLog.w("BOTS", "catalog source failed " + url + ": " + t);
+                }
+            }
+            final boolean failed = res == null || res.isEmpty();
+            final List<BotEntry> result = failed ? fallbackBots() : res;
+            ui.post(() -> {
+                progress.setVisibility(View.GONE);
+                loadFailed = failed;
+                all.clear();
+                all.addAll(result);
+                applyFilter(search.getText() == null ? "" : search.getText().toString());
+            });
+        }, "bots-catalog-load").start();
+    }
+
+    private List<BotEntry> fallbackBots() {
+        BotEntry b = new BotEntry();
+        b.name = "botfather";
+        b.jid = "botfather@localhost";
+        b.displayName = "BotFather";
+        b.owner = "system";
+        b.system = true;
+        b.featured = true;
+        b.description = getString(R.string.botfather_fallback_desc);
+        b.about = getString(R.string.botfather_fallback_desc);
+        b.commands.add(getString(R.string.bot_commands_hint));
+        b.score = 28;
+        List<BotEntry> out = new ArrayList<>();
+        out.add(b);
+        return out;
+    }
+
+    private static List<BotEntry> parseCatalog(String text) throws Exception {
+        JSONObject root = new JSONObject(text);
+        JSONArray arr = root.optJSONArray("bots");
+        if (arr == null) return null;
+        List<BotEntry> out = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            BotEntry b = new BotEntry();
+            b.name = o.optString("name", "").trim().toLowerCase(Locale.ROOT);
+            if (b.name.isEmpty()) continue;
+            b.jid = o.optString("jid", b.name + "@localhost");
+            b.displayName = o.optString("displayName", b.name);
+            if (b.displayName.isEmpty()) b.displayName = b.name;
+            b.owner = o.optString("owner", "");
+            b.system = o.optBoolean("system", false);
+            b.featured = o.optBoolean("featured", false);
+            b.description = o.optString("description", "");
+            b.about = o.optString("about", "");
+            b.created = o.optString("created", "");
+            JSONArray commands = o.optJSONArray("commands");
+            if (commands != null) {
+                for (int c = 0; c < commands.length(); c++) {
+                    JSONObject cmd = commands.optJSONObject(c);
+                    if (cmd == null) continue;
+                    String name = cmd.optString("command", "").trim();
+                    String desc = cmd.optString("description", "").trim();
+                    if (!name.isEmpty()) b.commands.add("/" + name + (desc.isEmpty() ? "" : " " + desc));
+                }
+            }
+            JSONObject stats = o.optJSONObject("stats");
+            if (stats != null) {
+                b.users = stats.optInt("users", 0);
+                b.messagesSent = stats.optInt("messagesSent", 0);
+                b.updates = stats.optInt("updates", 0);
+                b.lastActiveAt = stats.optString("lastActiveAt", "");
+            }
+            JSONObject rating = o.optJSONObject("rating");
+            if (rating != null) {
+                b.ratingAvg = rating.isNull("avg") ? -1 : rating.optDouble("avg", -1);
+                b.ratingCount = rating.optInt("count", 0);
+                b.score = rating.optInt("score", 0);
+            }
+            out.add(b);
+        }
+        return out;
+    }
+
+    private void applyFilter(String q) {
+        String own = null;
+        try { own = XmppManager.get(this).ownBareJid(); } catch (Throwable ignored) {}
+        String query = (q == null ? "" : q).trim().toLowerCase(Locale.getDefault());
+        if (query.startsWith("@")) query = query.substring(1);
+        List<BotEntry> mine = new ArrayList<>();
+        List<BotEntry> global = new ArrayList<>();
+        for (BotEntry b : all) {
+            if (b == null || !matches(b, query)) continue;
+            if (b.isMine(own)) mine.add(b);
+            else global.add(b);
+        }
+        Comparator<BotEntry> byScore = (a, b) -> {
+            if (a.score != b.score) return Integer.compare(b.score, a.score);
+            if (a.users != b.users) return Integer.compare(b.users, a.users);
+            return a.displayName.compareToIgnoreCase(b.displayName);
+        };
+        Collections.sort(mine, byScore);
+        global.sort((a, b) -> {
+            boolean aFather = "botfather".equals(a.name);
+            boolean bFather = "botfather".equals(b.name);
+            if (aFather != bFather) return aFather ? -1 : 1;
+            return byScore.compare(a, b);
+        });
+
+        rows.clear();
+        if (!mine.isEmpty()) {
+            rows.add(getString(R.string.bots_my_section));
+            rows.addAll(mine);
+        }
+        if (!global.isEmpty()) {
+            rows.add(getString(R.string.bots_global_section));
+            rows.addAll(global);
+        }
+        if (rows.isEmpty()) {
+            showStatus(all.isEmpty() ? getString(R.string.bots_empty) : getString(R.string.bots_not_found));
+        } else if (loadFailed) {
+            showStatus(getString(R.string.bots_load_failed));
+        } else {
+            hideStatus();
+        }
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private static boolean matches(BotEntry b, String query) {
+        if (query == null || query.isEmpty()) return true;
+        String hay = (b.name + " " + b.displayName + " @" + b.name + " " + b.jid + " "
+                + b.description + " " + b.about + " " + b.owner + " " + b.commandsText())
+                .toLowerCase(Locale.getDefault());
+        return hay.contains(query);
+    }
+
+    private void showStatus(String text) {
+        if (status == null) return;
+        status.setText(text);
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private void hideStatus() {
+        if (status == null) return;
+        status.setVisibility(View.GONE);
+    }
+
+    private static String fetchText(String url, int maxBytes) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("User-Agent", "Hydra-Bots/1.0");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+            try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (out.size() + n > maxBytes) throw new Exception("catalog too large");
+                    out.write(buf, 0, n);
+                }
+                return out.toString("UTF-8");
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private class BotAdapter extends BaseAdapter {
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int position) {
+            return rows.get(position) instanceof String ? TYPE_HEADER : TYPE_BOT;
+        }
+
+        @Override public View getView(int position, View convertView, ViewGroup parent) {
+            Object row = rows.get(position);
+            if (row instanceof String) {
+                View v = convertView;
+                if (v == null || v.getId() != R.id.sectionTitle) {
+                    v = LayoutInflater.from(BotsActivity.this).inflate(R.layout.item_bot_section, parent, false);
+                }
+                ((TextView) v).setText((String) row);
+                return v;
+            }
+            BotEntry b = (BotEntry) row;
+            View v = convertView;
+            if (v == null || v.findViewById(R.id.name) == null) {
+                v = LayoutInflater.from(BotsActivity.this).inflate(R.layout.item_bot_catalog, parent, false);
+            }
+            TextView avatar = v.findViewById(R.id.avatar);
+            ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
+            TextView name = v.findViewById(R.id.name);
+            TextView desc = v.findViewById(R.id.description);
+            TextView stats = v.findViewById(R.id.stats);
+
+            String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
+            String at = Usernames.atName(b.jid);
+            if (at.isEmpty()) at = "@" + b.name;
+            name.setText(title + "  " + at);
+            String d = b.description != null && !b.description.trim().isEmpty() ? b.description.trim()
+                    : (b.about != null ? b.about.trim() : "");
+            desc.setText(d.isEmpty() ? at : d);
+
+            String rating = b.ratingCount > 0 && b.ratingAvg >= 0
+                    ? "★ " + formatRating(b.ratingAvg) + " (" + b.ratingCount + ")"
+                    : getString(R.string.bots_stats_index, b.score);
+            stats.setText(getString(R.string.bots_stats_users, b.users) + " · "
+                    + getString(R.string.bots_stats_messages, b.messagesSent) + " · " + rating);
+
+            Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
+            if (bmp != null) {
+                avatarPhoto.setImageBitmap(bmp);
+                avatarPhoto.setVisibility(View.VISIBLE);
+                if (avatar != null) avatar.setVisibility(View.GONE);
+                avatarPhoto.setClipToOutline(true);
+            } else {
+                avatarPhoto.setVisibility(View.GONE);
+                if (avatar != null) {
+                    avatar.setVisibility(View.VISIBLE);
+                    String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
+                    avatar.setText("botfather".equals(b.name) ? "🤖" : letter);
+                }
+            }
+            return v;
+        }
+    }
+
+    private static String formatRating(double avg) {
+        return String.format(Locale.ROOT, "%.1f", avg);
+    }
+}

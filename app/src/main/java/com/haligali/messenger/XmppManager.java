@@ -3112,6 +3112,22 @@ public class XmppManager {
         sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
     }
 
+    /** Send a BotFather command as the signed-in owner (profile management in the app). */
+    public boolean sendBotFatherCommand(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        return sendMessage("botfather@localhost", text);
+    }
+
+    /** Rate a bot 1..5; BotFather stores one rating per user (HGRATE1 control). */
+    public void sendBotRating(String botName, int score) {
+        if (botName == null || score < 1 || score > 5) return;
+        String clean = botName.trim().toLowerCase(java.util.Locale.ROOT);
+        int at = clean.indexOf('@');
+        if (at > 0) clean = clean.substring(0, at);
+        if (clean.isEmpty()) return;
+        sendControlReliableAsync("botfather@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
+    }
+
     /**
      * Reliable control delivery: wait briefly for a reconnecting connection
      * (sessions flap on battery-optimised phones), then fall back to a

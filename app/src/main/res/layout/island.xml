@@ -49,6 +49,17 @@
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
+            <ImageView android:id="@+id/icBots" android:layout_width="24dp" android:layout_height="24dp"
+                android:src="@drawable/ic_bot" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/labelBots" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_bots" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:importantForAccessibility="no"/>
+            <View android:id="@+id/indBots" android:layout_width="18dp" android:layout_height="3dp"
+                android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
             <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"

@@ -20,13 +20,14 @@ public final class BottomIsland {
 
     public static final int TAB_WALL = 0;
     public static final int TAB_CHATS = 1;
-    public static final int TAB_SETTINGS = 2;
-    public static final int TAB_PROFILE = 3;
+    public static final int TAB_BOTS = 2;
+    public static final int TAB_SETTINGS = 3;
+    public static final int TAB_PROFILE = 4;
 
-    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabSettings, R.id.tabProfile};
-    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icSettings, R.id.icProfileTab};
-    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelSettings, R.id.labelProfile};
-    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indSettings, R.id.indProfile};
+    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings, R.id.tabProfile};
+    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icBots, R.id.icSettings, R.id.icProfileTab};
+    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelBots, R.id.labelSettings, R.id.labelProfile};
+    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indBots, R.id.indSettings, R.id.indProfile};
 
     private BottomIsland() {}
 
@@ -52,6 +53,7 @@ public final class BottomIsland {
 
         set(root, R.id.tabWall, () -> open(a, WallActivity.class));
         set(root, R.id.tabChats, () -> open(a, ChatsActivity.class));
+        set(root, R.id.tabBots, () -> open(a, BotsActivity.class));
         set(root, R.id.tabProfile, () -> openProfile(a));
         set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class));
 

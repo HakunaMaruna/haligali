@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Hydra release announcer bot (lives on the backup server).
+
+Polls the update manifests (backup mirror first, GitHub as fallback). When a
+new versionCode appears, it publishes one article post into the news channel
+with a small cover image, a short description and download links.
+
+Transport: a short-lived slixmpp session per run (cron friendly). By default
+it connects through an SSH tunnel to ejabberd's loopback C2S port on the main
+server, so the bot password never crosses the public internet in clear text.
+
+Only the announcements are idempotent: state.json stores the last announced
+versionCode and is updated only after a successful send.
+"""
+
+import argparse
+import asyncio
+import html
+import json
+import os
+import ssl
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+DEFAULT_MANIFESTS = [
+    "https://backup.h2onetwork.pro/updates/latest.json",
+    "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/latest.json",
+]
+DEFAULT_REPO = "https://github.com/HakunaMaruna/hydra-mobile-app"
+DEFAULT_COVER = "https://backup.h2onetwork.pro/updates/assets/hydra-release-cover.png"
+
+
+def log(*args):
+    print("[release-bot]", *args, flush=True)
+
+
+def load_env_file(path):
+    values = {}
+    try:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        pass
+    return values
+
+
+def fetch_json(url, timeout=30):
+    req = urllib.request.Request(url, headers={"User-Agent": "hydra-release-bot/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read(1024 * 1024).decode("utf-8"))
+
+
+def fetch_release(manifest_urls):
+    """Return (manifest, is_from_backup) for the highest valid version, or (None, False)."""
+    best = None
+    best_from_backup = False
+    for index, url in enumerate(manifest_urls):
+        try:
+            data = fetch_json(url)
+        except Exception as e:
+            log("manifest failed", url, repr(e))
+            continue
+        try:
+            code = int(data.get("versionCode") or 0)
+            flavors = data.get("flavors") or {}
+            if code <= 0 or "alice" not in flavors or "bob" not in flavors:
+                continue
+        except Exception:
+            continue
+        if best is None or code > int(best.get("versionCode") or 0):
+            best = data
+            best_from_backup = index == 0
+        log("manifest source", url, "version", code)
+    return best, best_from_backup
+
+
+def backup_apk_url(apk_url):
+    name = Path(urllib.parse.urlparse(apk_url).path).name
+    return "https://backup.h2onetwork.pro/updates/" + urllib.parse.quote(name)
+
+
+def build_post(manifest, from_backup, cover_url, repo_url):
+    code = int(manifest.get("versionCode") or 0)
+    version_name = str(manifest.get("versionName") or ("1.0-%d" % code))
+    notes = str(manifest.get("notes") or "").strip()
+    flavors = manifest.get("flavors") or {}
+
+    def flavor_links(flavor, label):
+        entry = flavors.get(flavor) or {}
+        github = str(entry.get("apkUrl") or "")
+        parts = []
+        if github:
+            parts.append('<a href="%s">GitHub</a>' % html.escape(github, quote=True))
+        if from_backup and github:
+            parts.append('<a href="%s">backup-сервер</a>' % html.escape(backup_apk_url(github), quote=True))
+        return "<p>• %s: %s</p>" % (label, " · ".join(parts) if parts else "—")
+
+    body_parts = []
+    if cover_url:
+        body_parts.append('<p><img src="%s"></p>' % html.escape(cover_url, quote=True))
+    body_parts.append("<p><b>Свежая сборка мессенджера Hydra.</b></p>")
+    if notes:
+        body_parts.append("<p>%s</p>" % html.escape(notes[:600]))
+    body_parts.append("<p><b>Скачать обновление:</b></p>")
+    body_parts.append(flavor_links("alice", "Alice"))
+    body_parts.append(flavor_links("bob", "Bob"))
+    body_parts.append(
+        "<p>Приложение само найдёт обновление: <b>Настройки → Обновления → "
+        "Проверить обновления</b>.</p>"
+    )
+    body_parts.append(
+        '<p><a href="%s/releases/tag/build-%d">Страница релиза на GitHub</a></p>'
+        % (html.escape(repo_url.rstrip("/"), quote=True), code)
+    )
+    title = "Hydra %s уже доступна" % version_name
+    article = "HGART1\n%s\n%s" % (title, "".join(body_parts))
+    return title, article
+
+
+class Poster:
+    """Short-lived slixmpp poster (filled in run_post; kept import-light for --dry-run)."""
+
+    def __init__(self, jid, password, host, port, channel_jid, nick, post_text, check_only):
+        import slixmpp
+
+        self._slixmpp = slixmpp
+        self.channel_jid = channel_jid
+        self.nick = nick
+        self.post_text = post_text
+        self.check_only = check_only
+        self.done = False
+        self.error = None
+
+        parent = self
+
+        class Bot(slixmpp.ClientXMPP):
+            def __init__(self):
+                super().__init__(jid, password,
+                                 plugin_config={'feature_mechanisms': {'unencrypted_plain': True}})
+                self.ssl_context = ssl._create_unverified_context()
+                self.register_plugin('xep_0045')
+                self.register_plugin('xep_0199')
+                self.add_event_handler('session_start', self.on_start)
+
+            def on_start(self, event):
+                self.send_presence()
+                try:
+                    self.get_roster()
+                except Exception:
+                    pass
+                log("xmpp session started, joining", parent.channel_jid)
+
+                def _joined(_presence):
+                    log("joined channel")
+                    if parent.check_only:
+                        log("check-xmpp ok (no post sent)")
+                        parent.done = True
+                        self.disconnect()
+                        return
+                    msg = self.make_message(mto=parent.channel_jid, mbody=parent.post_text, mtype='groupchat')
+                    msg.send()
+                    log("post sent")
+                    parent.done = True
+                    self.disconnect()
+
+                def _failed(result):
+                    parent.error = "MUC join failed: %r" % (result,)
+                    log(parent.error)
+                    parent.done = True
+                    self.disconnect()
+
+                try:
+                    fut = self.plugin['xep_0045'].join_muc(parent.channel_jid, parent.nick)
+                    fut.add_done_callback(lambda f: _joined(None) if not f.exception() else _failed(f.exception()))
+                except Exception as e:
+                    _failed(e)
+
+        self.bot = Bot()
+        self.host = host
+        self.port = int(port)
+
+    def run(self, timeout=60):
+        try:
+            self.bot.connect((self.host, self.port))
+            self.bot.process(forever=False, timeout=timeout)
+        except Exception as e:
+            self.error = repr(e)
+        if self.error and not self.done:
+            raise RuntimeError(self.error)
+        return self.done
+
+
+def wait_for_port(host, port, timeout=20):
+    import socket
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=2):
+                return True
+        except OSError:
+            time.sleep(0.5)
+    return False
+
+
+def main():
+    here = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(description="Post Hydra update articles to the news channel")
+    parser.add_argument("--env", default=str(here / "bot.env"))
+    parser.add_argument("--state", default=str(here / "state.json"))
+    parser.add_argument("--channel", default=os.environ.get("HYDRA_NEWS_CHANNEL", "hydranews@conference.localhost"))
+    parser.add_argument("--host", default=os.environ.get("XMPP_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("XMPP_PORT", "5223")))
+    parser.add_argument("--ssh-tunnel", default=os.environ.get("SSH_TUNNEL", ""), help="e.g. root@201.8.90.241 (via ~/.ssh/id_ed25519_pull_main)")
+    parser.add_argument("--ssh-key", default=os.environ.get("SSH_KEY", os.path.expanduser("~/.ssh/id_ed25519_xmpp_tunnel")))
+    parser.add_argument("--cover", default=DEFAULT_COVER)
+    parser.add_argument("--repo", default=DEFAULT_REPO)
+    parser.add_argument("--manifest", action="append", dest="manifests", help="repeatable; defaults to backup then GitHub")
+    parser.add_argument("--dry-run", action="store_true", help="print the post, do not connect or write state")
+    parser.add_argument("--seed-current", action="store_true", help="record the current version as announced and exit")
+    parser.add_argument("--check-xmpp", action="store_true", help="connect and join the channel, but do not post")
+    args = parser.parse_args()
+
+    env = load_env_file(args.env)
+    def cfg(name, default=""):
+        return os.environ.get(name) or env.get(name) or default
+
+    jid = cfg("XMPP_JID", "hydra_updates_bot@localhost")
+    password = cfg("BOT_TOKEN") or cfg("XMPP_PASSWORD")
+    channel = cfg("HYDRA_NEWS_CHANNEL", args.channel)
+    manifests = args.manifests or [cfg("MANIFEST_BACKUP", DEFAULT_MANIFESTS[0]), cfg("MANIFEST_GITHUB", DEFAULT_MANIFESTS[1])]
+
+    manifest, from_backup = fetch_release(manifests)
+    if manifest is None:
+        log("no usable manifest")
+        return 1
+    code = int(manifest.get("versionCode") or 0)
+    title, article = build_post(manifest, from_backup, args.cover, args.repo)
+
+    state_path = Path(args.state)
+    state = {}
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except Exception:
+        state = {}
+    last = int(state.get("lastVersionCode") or 0)
+
+    if args.seed_current:
+        state.update({"lastVersionCode": code, "seededAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        log("seeded state at version", code)
+        return 0
+
+    if args.dry_run:
+        print("TITLE:", title)
+        print("FROM_BACKUP:", from_backup)
+        print(article)
+        log("dry-run: last=%s current=%s would_post=%s" % (last, code, code > last))
+        return 0
+
+    if not args.check_xmpp and code <= last:
+        log("up to date: last=%s current=%s" % (last, code))
+        return 0
+    if not password:
+        log("missing bot password (BOT_TOKEN in env file)")
+        return 1
+
+    tunnel = None
+    try:
+        if args.ssh_tunnel:
+            cmd = ["ssh", "-N", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
+                   "-L", "%d:127.0.0.1:%d" % (args.port, 5222)]
+            if args.ssh_key and Path(args.ssh_key).exists():
+                cmd += ["-i", args.ssh_key]
+            cmd.append(args.ssh_tunnel)
+            log("opening ssh tunnel", args.ssh_tunnel, "->", args.host, args.port)
+            tunnel = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not wait_for_port(args.host, args.port, timeout=20):
+                log("ssh tunnel port did not open")
+                return 1
+
+        nick = jid.split("@")[0]
+        poster = Poster(jid, password, args.host, args.port, channel, nick,
+                        None if args.check_xmpp else article, args.check_xmpp)
+        ok = poster.run(timeout=20)
+        if not ok:
+            log("xmpp poster did not complete")
+            return 1
+        if args.check_xmpp:
+            return 0
+        state.update({
+            "lastVersionCode": code,
+            "lastPostedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "lastTitle": title,
+            "channel": channel,
+        })
+        state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        log("announced version", code, "to", channel)
+        return 0
+    finally:
+        if tunnel is not None:
+            tunnel.terminate()
+            try:
+                tunnel.wait(timeout=5)
+            except Exception:
+                tunnel.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

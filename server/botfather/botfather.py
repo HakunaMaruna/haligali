@@ -32,6 +32,7 @@ OWN_JID = "botfather@localhost"
 CREDS_FILE = os.path.join(BASE_DIR, "creds.txt")
 KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
+RATINGS_FILE = os.path.join(BASE_DIR, "ratings.json")
 OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localhost").split(",") if x.strip())
 RESERVED = {
     "admin", "alice", "bob", "botfather", "support", "system", "root", "xmpp",
@@ -53,6 +54,8 @@ HELP_TEXT = """Я BotFather — выдаю токены ботам HaliGali.
  /setdescription <имя> <текст> — описание бота (до 512 символов)
  /setabouttext <имя> <текст> — короткое «о себе» (до 120 символов)
  /setcommands <имя> — команды бота: каждая с новой строки вида «/команда описание» (пустой список — без команд)
+ /setname <имя> <название> — отображаемое имя бота в каталоге (@username не меняется)
+ /setphoto <имя> <base64 JPEG/PNG> — фото бота (служебная команда из приложения)
  /revoke <имя> — удалить бота (токен перестанет работать)
  /deletebot <имя> — то же, что /revoke
  /help — эта справка
@@ -125,6 +128,7 @@ class BotFather(slixmpp.ClientXMPP):
             serialization.PublicFormat.SubjectPublicKeyInfo))
         self.peers = data.get("peers", {}) or {}
         self.bots = load_json(BOTS_FILE, {}) or {}
+        self.ratings = load_json(RATINGS_FILE, {}) or {}
 
     # --- crypto helpers -------------------------------------------------
     def save_keys(self):
@@ -248,6 +252,9 @@ class BotFather(slixmpp.ClientXMPP):
     # --- commands ---------------------------------------------------------
     def handle_command(self, bare, text):
         log("cmd from", bare, ":", text[:120])
+        if text.startswith("HGRATE1:"):
+            self.cmd_rate(bare, text)
+            return
         if not text.startswith("/"):
             if text:
                 self.send_text(bare, "Я BotFather. Напишите /help — там команды для создания ботов.")
@@ -275,6 +282,10 @@ class BotFather(slixmpp.ClientXMPP):
             self.cmd_set_field(bare, parts, field, limit)
         elif cmd == "/setcommands":
             self.cmd_setcommands(bare, text)
+        elif cmd == "/setname":
+            self.cmd_setname(bare, parts)
+        elif cmd == "/setphoto":
+            self.cmd_setphoto(bare, parts)
         elif cmd in ("/revoke", "/deletebot"):
             self.cmd_revoke(bare, parts)
         else:
@@ -424,6 +435,80 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, f"✅ Команды бота {name}@{DOMAIN} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
         else:
             self.send_text(bare, f"✅ Список команд бота {name}@{DOMAIN} очищен.")
+
+    def cmd_rate(self, bare, text):
+        # HGRATE1:<bot>:<1..5> — one rating per user, from any account (not only owners).
+        try:
+            rest = text[len("HGRATE1:"):].strip()
+            name, score_s = rest.rsplit(":", 1)
+            name = name.strip().lower().lstrip("@")
+            score = int(score_s.strip())
+        except Exception:
+            return
+        known = set(self.bots.keys()) | {"botfather", "hydra_updates_bot"}
+        if name not in known or not (1 <= score <= 5) or bare == f"{name}@{DOMAIN}":
+            return
+        per_user = self.ratings.get(name)
+        if not isinstance(per_user, dict):
+            per_user = {}
+        per_user[bare] = score
+        self.ratings[name] = per_user
+        try:
+            save_json(RATINGS_FILE, self.ratings)
+        except Exception as e:
+            log("ratings save failed:", repr(e))
+            return
+        self.send_text(bare, f"⭐ Спасибо! Оценка бота {name} принята: {score}/5.")
+
+    def cmd_setname(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /setname <имя> <название>")
+        if not name:
+            return
+        title = " ".join(parts[2:]).strip().replace("\n", " ")
+        if not title:
+            self.send_text(bare, "Укажите название: /setname " + name + " <название>")
+            return
+        if len(title) > 64:
+            self.send_text(bare, "❌ Название длиннее 64 символов.")
+            return
+        rec["display_name"] = title
+        self.bots[name] = rec
+        save_json(BOTS_FILE, self.bots)
+        try:
+            ejabberdctl("set_vcard", name, DOMAIN, "FN", title)
+        except Exception as e:
+            log("set_vcard FN failed:", repr(e))
+        self.send_text(bare, f"✅ Название бота {name}@{DOMAIN} изменено на «{title}». @username не меняется.")
+
+    def cmd_setphoto(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /setphoto <имя> <base64>")
+        if not name:
+            return
+        if len(parts) < 3:
+            self.send_text(bare, "❌ Нет данных фото.")
+            return
+        b64 = "".join(parts[2:]).strip()
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except Exception:
+            self.send_text(bare, "❌ Не получилось прочитать фото (base64).")
+            return
+        if not raw or len(raw) > 64 * 1024:
+            self.send_text(bare, "❌ Фото пустое или больше 64 КБ.")
+            return
+        if raw.startswith(b"\xff\xd8"):
+            mime = "image/jpeg"
+        elif raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            mime = "image/png"
+        else:
+            self.send_text(bare, "❌ Поддерживаются только JPEG и PNG.")
+            return
+        rc1, out1 = ejabberdctl("set_vcard2", name, DOMAIN, "PHOTO", "TYPE", mime)
+        rc2, out2 = ejabberdctl("set_vcard2", name, DOMAIN, "PHOTO", "BINVAL", b64)
+        if rc1 != 0 or rc2 != 0:
+            self.send_text(bare, "❌ Не удалось сохранить фото: " + ((out2 or out1)[:200] or "ejabberdctl error"))
+            return
+        self.send_text(bare, f"✅ Фото бота {name}@{DOMAIN} обновлено.")
 
     def cmd_revoke(self, bare, parts):
         if len(parts) < 2:

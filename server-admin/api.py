@@ -3,8 +3,10 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
@@ -191,6 +193,140 @@ def bots_snapshot():
             "has_token": bool(r.get("token") or r.get("token_sha256")),
         })
     return {"bots": out}
+
+
+BOTAPI_DB_FILE = "/opt/botapi/updates.db"
+RATINGS_FILE = "/opt/botfather/ratings.json"
+
+
+def _ratings_load():
+    try:
+        with open(RATINGS_FILE) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _bot_stats():
+    """Per-bot counters from the BotAPI sqlite DB (read-only; {} on any failure)."""
+    out = {}
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % BOTAPI_DB_FILE, uri=True, timeout=3)
+        try:
+            queries = {
+                "users": ("SELECT bot, COUNT(DISTINCT chat) FROM "
+                          "(SELECT bot, chat FROM updates UNION ALL SELECT bot, chat FROM sent "
+                          "UNION ALL SELECT bot, chat FROM callbacks) GROUP BY bot"),
+                "messagesSent": "SELECT bot, COUNT(*) FROM sent GROUP BY bot",
+                "updates": "SELECT bot, COUNT(*) FROM updates GROUP BY bot",
+                "lastTs": ("SELECT bot, MAX(ts) FROM "
+                           "(SELECT bot, ts FROM updates UNION ALL SELECT bot, ts FROM sent "
+                           "UNION ALL SELECT bot, ts FROM callbacks) GROUP BY bot"),
+            }
+            for field, sql in queries.items():
+                try:
+                    for bot, value in conn.execute(sql).fetchall():
+                        if not bot:
+                            continue
+                        key = str(bot).split("@")[0].lower()
+                        entry = out.setdefault(key, {"users": 0, "messagesSent": 0, "updates": 0, "lastActiveAt": None})
+                        if field == "lastTs":
+                            try:
+                                entry["lastActiveAt"] = time.strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ", time.gmtime(float(value)))
+                            except Exception:
+                                pass
+                        else:
+                            entry[field] = int(value or 0)
+                except Exception:
+                    continue
+        finally:
+            conn.close()
+    except Exception:
+        return {}
+    return out
+
+
+def _bot_score(users, messages, rating_avg, rating_count, completeness):
+    reach = min(1.0, math.log1p(max(0, users)) / math.log1p(1000.0)) if users else 0.0
+    activity = min(1.0, math.log1p(max(0, messages)) / math.log1p(10000.0)) if messages else 0.0
+    rating_part = (float(rating_avg) / 5.0) if rating_count else 0.5
+    return int(round(100 * (0.35 * reach + 0.25 * activity + 0.25 * rating_part + 0.15 * completeness)))
+
+
+def public_bots_snapshot():
+    """Sanitized bot catalog for the mobile app (no tokens or webhook URLs)."""
+    bots = bots_load()
+    ratings = _ratings_load()
+    stats = _bot_stats()
+    out = []
+
+    def entry(name, rec, system=False, featured=False):
+        rec = rec or {}
+        bare = name + "@" + DOMAIN
+        per_user = ratings.get(name) or {}
+        scores = []
+        if isinstance(per_user, dict):
+            for v in per_user.values():
+                try:
+                    s = int(v)
+                except Exception:
+                    continue
+                if 1 <= s <= 5:
+                    scores.append(s)
+        rating_count = len(scores)
+        rating_avg = round(sum(scores) / float(rating_count), 2) if rating_count else None
+        st = stats.get(name) or {"users": 0, "messagesSent": 0, "updates": 0, "lastActiveAt": None}
+        commands = rec.get("commands") or []
+        completeness = sum(1 for v in (rec.get("description"), rec.get("about_text"),
+                                       rec.get("display_name"), commands if commands else None) if v) / 4.0
+        return {
+            "name": name,
+            "jid": bare,
+            "username": name,
+            "displayName": rec.get("display_name") or name,
+            "owner": rec.get("owner") or ("system" if system else None),
+            "system": bool(system or rec.get("system")),
+            "featured": bool(featured or rec.get("system")),
+            "description": rec.get("description") or "",
+            "about": rec.get("about_text") or "",
+            "commands": commands if isinstance(commands, list) else [],
+            "created": rec.get("created"),
+            "stats": {
+                "users": int(st.get("users") or 0),
+                "messagesSent": int(st.get("messagesSent") or 0),
+                "updates": int(st.get("updates") or 0),
+                "lastActiveAt": st.get("lastActiveAt"),
+            },
+            "rating": {
+                "avg": rating_avg,
+                "count": rating_count,
+                "score": _bot_score(int(st.get("users") or 0), int(st.get("messagesSent") or 0),
+                                    rating_avg or 0, rating_count, completeness),
+            },
+        }
+
+    out.append(entry("botfather", {
+        "display_name": "BotFather",
+        "description": "Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.",
+        "about_text": "Официальный BotFather мессенджера Hydra.",
+        "commands": [
+            {"command": "newbot", "description": "Создать бота"},
+            {"command": "mybots", "description": "Мои боты"},
+            {"command": "token", "description": "Перевыпустить токен бота"},
+            {"command": "help", "description": "Справка"},
+        ],
+        "system": True,
+    }, system=True, featured=True))
+
+    for name in sorted(bots):
+        if name == "botfather":
+            continue
+        r = bots.get(name) or {}
+        out.append(entry(name, r, system=bool(r.get("system")), featured=bool(r.get("system"))))
+
+    return {"generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "bots": out}
 
 
 def int_or_none(value):
@@ -729,7 +865,7 @@ class Handler(BaseHTTPRequestHandler):
         """Return True if request is allowed. Handles /api/login, /api/session, /api/health publicly."""
         if not path.startswith("/api/"):
             return True
-        public = {"/api/health", "/api/login", "/api/session"}
+        public = {"/api/health", "/api/login", "/api/session", "/api/public/bots"}
         if path in public and method == "GET":
             return True
         if path == "/api/login" and method == "POST":
@@ -817,6 +953,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
+            elif path == "/api/public/bots": self.send_json(public_bots_snapshot())
             elif path == "/api/services": self.send_json(cached("services", 10, services_snapshot))
             elif path == "/api/health": self.send_json({"ok": True})
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
