@@ -144,6 +144,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     };
 
     private Uri pendingCameraUri;
+    private File pendingCameraFile;
+    private static final int REQ_CAMERA_LEGACY = 4711;
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_IMAGE); });
     private final ActivityResultLauncher<String> pickVideo =
@@ -159,7 +161,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             });
     private final ActivityResultLauncher<Uri> takePhoto =
             registerForActivityResult(new ActivityResultContracts.TakePicture(), ok -> {
-                if (ok && pendingCameraUri != null) onMediaPicked(pendingCameraUri, MediaStore.KIND_IMAGE);
+                if (!ok) return;
+                if (pendingCameraFile != null && pendingCameraFile.exists() && pendingCameraFile.length() > 0
+                        && pendingCameraUri != null) {
+                    onMediaPicked(pendingCameraUri, MediaStore.KIND_IMAGE);
+                } else {
+                    com.haligali.messenger.util.DiagLog.w("CAMERA", "TakePicture ok but file missing/empty");
+                }
             });
     private final ActivityResultLauncher<String> pickImages =
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
@@ -692,15 +700,81 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             startActivity(i);
         }
 
+        private File newCameraCacheFile() {
+            File dir = new File(getCacheDir(), "camera");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            return new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+        }
+
         private void launchCamera() {
+            // Primary: result-contract capture into a FileProvider file.
             try {
-                File dir = new File(getCacheDir(), "camera");
-                //noinspection ResultOfMethodCallIgnored
-                dir.mkdirs();
-                File f = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
-                pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+                pendingCameraFile = newCameraCacheFile();
+                pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(
+                        this, getPackageName() + ".fileprovider", pendingCameraFile);
                 takePhoto.launch(pendingCameraUri);
+                return;
             } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("CAMERA", "TakePicture launch failed: " + t);
+            }
+            // Fallback 1: classic capture intent with EXTRA_OUTPUT file.
+            try {
+                if (pendingCameraFile == null) pendingCameraFile = newCameraCacheFile();
+                pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(
+                        this, getPackageName() + ".fileprovider", pendingCameraFile);
+                Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, pendingCameraUri);
+                intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (intent.resolveActivity(getPackageManager()) == null) {
+                    throw new IllegalStateException("no camera activity");
+                }
+                startActivityForResult(intent, REQ_CAMERA_LEGACY);
+                return;
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("CAMERA", "legacy capture with file failed: " + t);
+            }
+            // Fallback 2: capture without EXTRA_OUTPUT (thumbnail in result data).
+            // Some OEM camera apps reject content-URI writes from third parties.
+            try {
+                pendingCameraUri = null;
+                pendingCameraFile = null;
+                Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                if (intent.resolveActivity(getPackageManager()) == null) {
+                    throw new IllegalStateException("no camera activity");
+                }
+                startActivityForResult(intent, REQ_CAMERA_LEGACY);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("CAMERA", "legacy thumbnail capture failed: " + t);
+                Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+            super.onActivityResult(requestCode, resultCode, data);
+            if (requestCode != REQ_CAMERA_LEGACY || resultCode != RESULT_OK) return;
+            try {
+                if (pendingCameraUri != null && pendingCameraFile != null
+                        && pendingCameraFile.exists() && pendingCameraFile.length() > 0) {
+                    onMediaPicked(pendingCameraUri, MediaStore.KIND_IMAGE);
+                    return;
+                }
+                Object thumb = data != null && data.getExtras() != null ? data.getExtras().get("data") : null;
+                if (thumb instanceof android.graphics.Bitmap) {
+                    File f = newCameraCacheFile();
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                        ((android.graphics.Bitmap) thumb).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out);
+                    }
+                    pendingCameraFile = f;
+                    pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(
+                            this, getPackageName() + ".fileprovider", f);
+                    onMediaPicked(pendingCameraUri, MediaStore.KIND_IMAGE);
+                    return;
+                }
+                com.haligali.messenger.util.DiagLog.w("CAMERA", "legacy capture ok but no file/thumbnail");
+                Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("CAMERA", "legacy result handling failed: " + t);
                 Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
             }
         }
