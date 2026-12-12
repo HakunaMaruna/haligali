@@ -144,14 +144,21 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 else Toast.makeText(this, R.string.err_mic_permission, Toast.LENGTH_SHORT).show();
             });
 
+    /**
+     * Comments open in the regular chat activity (comments mode): identical
+     * composer, emoji/stickers, voice and attachments as in any chat.
+     * This activity class is kept for compatibility but no longer used.
+     */
     public static Intent intentFor(Context ctx, Msg post, String preview) {
-        Intent i = new Intent(ctx, ChannelCommentsActivity.class);
+        Intent i = new Intent(ctx, ChatKitChatActivity.class);
         if (post != null) {
-            i.putExtra(EXTRA_CHANNEL, post.peer);
-            i.putExtra(EXTRA_POST_ID, post.id);
-            i.putExtra(EXTRA_TITLE, XmppManager.displayName(post.peer));
+            String discussion = ChannelSettings.discussionJid(post.peer);
+            i.putExtra(ChatKitChatActivity.EXTRA_PEER, discussion);
+            i.putExtra(ChatKitChatActivity.EXTRA_TITLE, XmppManager.displayName(post.peer));
+            i.putExtra(ChatKitChatActivity.EXTRA_COMMENT_CHANNEL, post.peer);
+            i.putExtra(ChatKitChatActivity.EXTRA_COMMENT_POST_ID, post.id);
+            i.putExtra(ChatKitChatActivity.EXTRA_COMMENT_PREVIEW, preview == null ? "" : preview);
         }
-        i.putExtra(EXTRA_POST_PREVIEW, preview == null ? "" : preview);
         return i;
     }
 

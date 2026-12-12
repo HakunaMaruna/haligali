@@ -48,6 +48,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     public static final String EXTRA_PEER = "peer";
     /** Optional post to scroll to, used by the wall feed. */
     public static final String EXTRA_FOCUS_ID = "focus_msg";
+    /** Comments mode: show only replies to this channel post, in the discussion room. */
+    public static final String EXTRA_COMMENT_CHANNEL = "comment_channel";
+    public static final String EXTRA_COMMENT_POST_ID = "comment_post_id";
+    public static final String EXTRA_COMMENT_PREVIEW = "comment_post_preview";
     public static final String EXTRA_TITLE = "title";
     /** Shared payload injected by {@link ShareActivity}. */
     public static final String EXTRA_SHARE_TEXT = "hg_share_text";
@@ -55,6 +59,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     public static final String EXTRA_SHARE_TYPE = "hg_share_type";
 
     private String peer;
+    private boolean commentsMode;
+    private String commentChannelJid;
+    private String commentPostId;
+    private String commentPostPreview;
     private boolean silentPost = false;
     private String titleBase;
     private XmppManager xmpp;
@@ -218,6 +226,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             finish();
             return;
         }
+        commentChannelJid = getIntent().getStringExtra(EXTRA_COMMENT_CHANNEL);
+        commentPostId = getIntent().getStringExtra(EXTRA_COMMENT_POST_ID);
+        commentPostPreview = getIntent().getStringExtra(EXTRA_COMMENT_PREVIEW);
+        commentsMode = commentChannelJid != null && !commentChannelJid.isEmpty()
+                && commentPostId != null && !commentPostId.isEmpty();
+        if (commentsMode) {
+            com.haligali.messenger.data.ChatStore.ensureThread(peer,
+                    getString(R.string.channel_comments_room_title,
+                            XmppManager.displayName(commentChannelJid)),
+                    com.haligali.messenger.model.ChatType.GROUP);
+        }
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
@@ -230,7 +249,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (!at.isEmpty()) shownTitle = at;
             }
         } catch (Throwable ignored) {}
-        ((TextView) findViewById(R.id.title)).setText(shownTitle);
+        ((TextView) findViewById(R.id.title)).setText(commentsMode
+                ? getString(R.string.channel_comments_title) : shownTitle);
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
@@ -248,6 +268,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (selForward != null) selForward.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
+        if (commentsMode) {
+            new Thread(() -> {
+                try { xmpp.ensureDiscussionRoom(commentChannelJid); } catch (Throwable ignored) {}
+                try { xmpp.syncArchiveNow(); } catch (Throwable ignored) {}
+            }, "comment-room").start();
+        }
         list = findViewById(R.id.messagesList);
         View wallpaperTarget = findViewById(R.id.chatContent);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
@@ -257,6 +283,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         lm.setStackFromEnd(true);
         list.setLayoutManager(lm);
         adapter = new MessageAdapter();
+        if (commentsMode) adapter.setCommentsMode(true);
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
             @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg); }
@@ -608,7 +635,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         new Thread(() -> {
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
             xmpp.sendChatState(peer, "active");
-            boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
+            boolean ok = commentsMode
+                    ? xmpp.sendChannelComment(commentChannelJid, commentPostId, commentPostPreview, msgText)
+                    : xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
             if (!ok) ui.post(() -> {
                 if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
                 Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
@@ -899,7 +928,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (image && uris.size() > 1) {
                     new Thread(() -> {
                         try {
-                            xmpp.sendAlbum(peer, uris, text, keepOriginal);
+                            if (commentsMode) {
+                                for (int i = 0; i < uris.size(); i++) {
+                                    xmpp.sendChannelCommentMedia(commentChannelJid, commentPostId, commentPostPreview,
+                                            uris.get(i), com.haligali.messenger.util.MediaStore.KIND_IMAGE,
+                                            i == 0 ? text : "", 0, null);
+                                }
+                            } else {
+                                xmpp.sendAlbum(peer, uris, text, keepOriginal);
+                            }
                             ui.post(this::refresh);
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.e("UI", "sendAlbum failed: " + t);
@@ -999,7 +1036,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         dur = readDurationMs(uri);
                     }
                     com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + sendUri);
-                    xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress);
+                    if (commentsMode) {
+                        xmpp.sendChannelCommentMedia(commentChannelJid, commentPostId, commentPostPreview,
+                                sendUri, sendKind, caption, dur, null);
+                    } else {
+                        xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress);
+                    }
                     ui.post(this::refresh);
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
@@ -1752,9 +1794,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (st == null) return;
             try {
                 if ("emoji".equals(st.type)) {
-                    xmpp.sendMessage(peer, st.value);
+                    if (commentsMode) {
+                        xmpp.sendChannelComment(commentChannelJid, commentPostId, commentPostPreview, st.value);
+                    } else {
+                        xmpp.sendMessage(peer, st.value);
+                    }
                     return;
                 }
+                if (commentsMode && st.url != null) return; // remote stickers: chats only for now
                 if (st.value != null && st.url == null) {
                     int rid = getResources().getIdentifier(st.value, "drawable", getPackageName());
                     if (rid == 0) return;
@@ -1777,6 +1824,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     final String fName = "hgstk_" + st.value + ".png";
                     new Thread(() -> {
                         try {
+                            if (commentsMode) {
+                                xmpp.sendChannelCommentMedia(commentChannelJid, commentPostId, commentPostPreview,
+                                        uri, com.haligali.messenger.util.MediaStore.KIND_IMAGE, "", 0, null);
+                                ui.post(this::refresh);
+                                return;
+                            }
                             com.haligali.messenger.util.MediaStore.UploadResult up =
                                     com.haligali.messenger.util.MediaStore.uploadEncrypted(
                                             getApplicationContext(), uri, null);
@@ -2040,7 +2093,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             resetRecordUi();
             Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
+                if (commentsMode) {
+                    xmpp.sendChannelCommentMedia(commentChannelJid, commentPostId, commentPostPreview,
+                            Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
+                } else {
+                    xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
+                }
                 ui.post(this::refresh);
             }, "send-voice").start();
         }
@@ -2302,6 +2360,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             TextView visibilityBadge = findViewById(R.id.headerVisibilityBadge);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, this, peer, ChatStore.typeOf(peer));
             View statusDot = findViewById(R.id.statusDot);
+            if (commentsMode) {
+                if (encLockButton != null) encLockButton.setVisibility(View.GONE);
+                hideEncryptionBanner();
+                if (statusDot != null) statusDot.setVisibility(View.GONE);
+                if (sub != null) sub.setText(XmppManager.displayName(commentChannelJid));
+                return;
+            }
             ImageView headerAvatar = findViewById(R.id.headerAvatar);
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
@@ -2522,7 +2587,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void refresh() {
             if (list == null || adapter == null) return;
-            List<Msg> msgs = ChatStore.messagesFor(peer);
+            List<Msg> msgs = commentsMode
+                    ? ChatStore.messagesForReply(peer, commentPostId)
+                    : ChatStore.messagesFor(peer);
             // A store tick can be presence, typing, another chat or a like. Rebuilding
             // and re-scrolling on every tick made the chat look like it was constantly
             // "loading" or re-sorting, so compare a cheap fingerprint first.
