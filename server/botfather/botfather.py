@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""HaliGali BotFather: issues XMPP bot accounts/tokens over chat.
+
+Speaks the app's custom ECDH protocol (see util/Crypto.java in the app):
+  key announcement:  HGKEY1:<base64 SPKI DER P-256 pubkey>
+  encrypted message: HGENC1:<base64 iv(12) || AES-256-GCM ct||tag>
+  AES key = SHA-256(ECDH shared secret)
+Plaintext messages are also accepted and displayed by the app.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import ssl
+import subprocess
+import time
+from datetime import datetime, timezone
+
+import slixmpp
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+BASE_DIR = "/opt/botfather"
+HOST_CONNECT = "127.0.0.1"          # ejabberd container is on host network
+HOST_PUBLIC = "201.8.90.241"        # address external bots connect to
+PORT = 5222
+DOMAIN = "localhost"
+OWN_JID = "botfather@localhost"
+CREDS_FILE = os.path.join(BASE_DIR, "creds.txt")
+KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
+BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
+OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localhost").split(",") if x.strip())
+RESERVED = {
+    "admin", "alice", "bob", "botfather", "support", "system", "root", "xmpp",
+    "server", "official", "help", "test", "null", "webmaster", "postmaster",
+    "haligali", "hali", "gali", "hydra", "moderator", "mod", "owner", "api",
+}
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
+
+HELP_TEXT = """Я BotFather — выдаю токены ботам HaliGali.
+
+Команды:
+ /newbot <имя> — создать бота и получить токен
+ /mybots — мои боты
+ /token <имя> — перевыпустить токен (старый перестанет работать)
+ /setdescription <имя> <текст> — описание бота (до 512 символов)
+ /setabouttext <имя> <текст> — короткое «о себе» (до 120 символов)
+ /setcommands <имя> — команды бота: каждая с новой строки вида «/команда описание» (пустой список — без команд)
+ /revoke <имя> — удалить бота (токен перестанет работать)
+ /deletebot <имя> — то же, что /revoke
+ /help — эта справка
+
+Токен бота = его XMPP-пароль: сервер 201.8.90.241, порт 5222, домен localhost, JID <имя>@localhost.
+Шифрование с приложением: после создания бот может объявлять ключ сообщением HGKEY1:<base64 P-256 публичный ключ в DER>, дальше приложение само пришлёт свой ключ, и сообщения пойдут шифрованными HGENC1:<base64 iv+AES-GCM>. Обычные открытые сообщения тоже работают — приложение их покажет как есть."""
+
+
+def log(*args):
+    print("[botfather]", *args, flush=True)
+
+
+def b64e(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
+def load_json(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def ejabberdctl(*args):
+    r = subprocess.run(
+        ["docker", "exec", "haligali-ejabberd", "ejabberdctl", *args],
+        capture_output=True, text=True, timeout=30,
+    )
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def registered_users():
+    _rc, out = ejabberdctl("registered_users", DOMAIN)
+    return set(line.strip() for line in out.splitlines() if line.strip())
+
+
+class BotFather(slixmpp.ClientXMPP):
+    def __init__(self, jid, password):
+        # ejabberd has no STARTTLS on c2s; SCRAM channel-binding
+        # then fails, so allow PLAIN (daemon connects via 127.0.0.1 on same host).
+        super().__init__(jid, password,
+                         plugin_config={'feature_mechanisms': {'unencrypted_plain': True}})
+        self.ssl_context = ssl._create_unverified_context()
+        self.add_event_handler("session_start", self.on_session_start)
+        self.add_event_handler("message", self.on_message)
+        self.add_event_handler("presence", self.on_presence)
+
+        data = load_json(KEYS_FILE, {})
+        if data.get("priv"):
+            self.priv = serialization.load_der_private_key(
+                base64.b64decode(data["priv"]), password=None)
+        else:
+            self.priv = ec.generate_private_key(ec.SECP256R1())
+            data["priv"] = b64e(self.priv.private_bytes(
+                serialization.Encoding.DER,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption()))
+            save_json(KEYS_FILE, data)
+        self.pub_b64 = b64e(self.priv.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo))
+        self.peers = data.get("peers", {}) or {}
+        self.bots = load_json(BOTS_FILE, {}) or {}
+
+    # --- crypto helpers -------------------------------------------------
+    def save_keys(self):
+        save_json(KEYS_FILE, {
+            "priv": b64e(self.priv.private_bytes(
+                serialization.Encoding.DER,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption())),
+            "peers": self.peers,
+        })
+
+    def peer_pubkey(self, bare):
+        pub64 = self.peers.get(bare)
+        if not pub64:
+            return None
+        try:
+            return serialization.load_der_public_key(base64.b64decode(pub64))
+        except Exception:
+            return None
+
+    def shared_key(self, bare):
+        pub = self.peer_pubkey(bare)
+        if pub is None:
+            return None
+        secret = self.priv.exchange(ec.ECDH(), pub)
+        return hashlib.sha256(secret).digest()
+
+    def decrypt(self, bare, wire_b64):
+        raw = base64.b64decode(wire_b64)
+        key = self.shared_key(bare)
+        return AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
+
+    def send_plain(self, bare, text):
+        self.make_message(mto=bare, mbody=text, mtype="chat").send()
+
+    def send_text(self, bare, text):
+        if getattr(self, "_force_plain", False):
+            self.send_plain(bare, text)
+            return
+        key = self.shared_key(bare)
+        if key is None:
+            self.send_plain(bare, text)
+            return
+        iv = os.urandom(12)
+        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
+
+    def announce_key(self, bare):
+        self.send_plain(bare, "HGKEY1:" + self.pub_b64)
+
+    # --- xmpp events ----------------------------------------------------
+    def on_session_start(self, event):
+        self.send_presence()
+        try:
+            self.get_roster()
+        except Exception as e:
+            log("roster error:", e)
+        log("connected as", OWN_JID, "owners:", ",".join(sorted(OWNERS)))
+
+    def on_presence(self, pres):
+        if pres["type"] == "subscribe":
+            frm = pres["from"].bare
+            try:
+                self.send_presence(pto=frm, ptype="subscribed")
+                self.send_presence(pto=frm)
+                log("accepted subscription from", frm)
+            except Exception as e:
+                log("presence error:", e)
+
+    def on_message(self, msg):
+        try:
+            if msg["type"] not in ("chat", "normal"):
+                return
+            bare = msg["from"].bare
+            if bare == OWN_JID:
+                return
+            body = (msg["body"] or "").strip()
+            if not body:
+                return
+
+            if body.startswith("HGKEY1:"):
+                pub64 = body[len("HGKEY1:"):].strip()
+                try:
+                    serialization.load_der_public_key(base64.b64decode(pub64))
+                except Exception as e:
+                    log("invalid HGKEY1 from", bare, e)
+                    return
+                if self.peers.get(bare) != pub64:
+                    self.peers[bare] = pub64
+                    self.save_keys()
+                    log("stored peer key for", bare)
+                # Always announce our own key back: the peer may have lost
+                # ours (contact-key wipe on app update) while their key is
+                # unchanged, so announcing only on change would deadlock.
+                self.announce_key(bare)
+                return
+
+            if body in ("HGENC1:on", "HGENC1:off"):
+                return
+
+            # Reply in the same mode the sender used: if they have no key
+            # for us yet (plain text), an encrypted reply is unreadable.
+            self._force_plain = not body.startswith("HGENC1:")
+            text = body
+            if body.startswith("HGENC1:"):
+                if bare not in self.peers:
+                    self.announce_key(bare)
+                    log("no peer key yet for", bare)
+                    return
+                try:
+                    text = self.decrypt(bare, body[len("HGENC1:"):].strip())
+                except Exception as e:
+                    log("decrypt failed from", bare, repr(e), "cipherlen=", len(body), "storedprefix=", self.peers.get(bare, "")[:48])
+                    self.send_plain(bare, "Не удалось расшифровать сообщение (ключ изменился?). Отправьте его ещё раз.")
+                    return
+
+            self.handle_command(bare, text.strip())
+        except Exception as e:
+            log("message handler error:", repr(e))
+
+    # --- commands ---------------------------------------------------------
+    def handle_command(self, bare, text):
+        log("cmd from", bare, ":", text[:120])
+        if not text.startswith("/"):
+            if text:
+                self.send_text(bare, "Я BotFather. Напишите /help — там команды для создания ботов.")
+            return
+        parts = text.split()
+        cmd = parts[0].lower()
+
+        if cmd in ("/start", "/help"):
+            self.send_text(bare, HELP_TEXT)
+            return
+
+        if bare not in OWNERS:
+            self.send_text(bare, "⛔ Создавать и удалять ботов может только владелец (этот аккаунт не в списке доверенных).")
+            return
+
+        if cmd == "/newbot":
+            self.cmd_newbot(bare, parts)
+        elif cmd == "/mybots":
+            self.cmd_mybots(bare)
+        elif cmd == "/token":
+            self.cmd_token(bare, parts)
+        elif cmd in ("/setdescription", "/setabouttext"):
+            field = "description" if cmd == "/setdescription" else "about_text"
+            limit = 512 if field == "description" else 120
+            self.cmd_set_field(bare, parts, field, limit)
+        elif cmd == "/setcommands":
+            self.cmd_setcommands(bare, text)
+        elif cmd in ("/revoke", "/deletebot"):
+            self.cmd_revoke(bare, parts)
+        else:
+            self.send_text(bare, "Неизвестная команда. Напишите /help.")
+
+    def cmd_newbot(self, bare, parts):
+        if len(parts) < 2:
+            self.send_text(bare, "Укажите имя бота: /newbot <имя> (латиница, строчные, 3-30 символов, можно цифры и _).")
+            return
+        name = parts[1].strip().lower().lstrip("@")
+        if not NAME_RE.match(name):
+            self.send_text(bare, "❌ Имя не подходит: только латинские буквы/цифры/_ , начинается с буквы, длина 3-30. Пример: /newbot echo_bot")
+            return
+        if name in RESERVED:
+            self.send_text(bare, "❌ Это имя занято системой, выберите другое.")
+            return
+        if name in registered_users():
+            self.send_text(bare, "❌ Пользователь с таким именем уже существует на сервере.")
+            return
+        token = secrets.token_urlsafe(32)
+        _rc, out = ejabberdctl("register", name, DOMAIN, token)
+        if name not in registered_users():
+            self.send_text(bare, "❌ Не удалось зарегистрировать бота: " + (out[:200] or "ejabberdctl error"))
+            return
+        self.bots[name] = {
+            "owner": bare,
+            "created": datetime.now(timezone.utc).isoformat(),
+            "token": token,
+            "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+            "webhook_url": None,
+            "webhook_secret": None,
+        }
+        save_json(BOTS_FILE, self.bots)
+        reply = (
+            "✅ Бот создан!\n"
+            f"JID: {name}@{DOMAIN}\n"
+            f"Токен (пароль): {token}\n"
+            f"Сервер: {HOST_PUBLIC}:{PORT}, домен XMPP: {DOMAIN}\n"
+            "\n⚠️ Токен показан один раз. Он записан в закрытый файл сервера (нужен Bot API-шлюзу) — никому не передавайте и сохраните у себя.\n"
+            "Подключение: любой XMPP-клиент/библиотека (slixmpp), логин = JID выше, пароль = токен.\n"
+            "Шифрование с приложением HaliGali: бот объявляет ключ сообщением HGKEY1:<base64 SPKI DER P-256>, "
+            "получает ключ собеседника таким же сообщением, дальше AES-256-GCM (ключ = SHA-256 от ECDH), "
+            "тело сообщения: HGENC1:<base64 iv12+шифротекст>. Открытый текст тоже работает."
+            "\n\nВ приложении боты с именем, заканчивающимся на bot (напр. echo_bot), помечаются чёрным тегом «Бот»."
+        )
+        self.send_text(bare, reply)
+
+    def cmd_mybots(self, bare):
+        mine = sorted(n for n, rec in self.bots.items() if rec.get("owner") == bare)
+        if not mine:
+            self.send_text(bare, "У вас пока нет ботов. Создать: /newbot <имя>")
+            return
+        lines = ["Ваши боты:"]
+        for n in mine:
+            rec = self.bots[n]
+            extra = ""
+            if rec.get("description"):
+                extra += " — " + str(rec["description"])[:60]
+            if rec.get("commands"):
+                extra += f" ({len(rec['commands'])} команд)"
+            lines.append(f"• {n}@{DOMAIN} (создан {rec.get('created', '?')[:10]}){extra}")
+        self.send_text(bare, "\n".join(lines))
+
+    def _owned_bot(self, bare, parts, usage):
+        if len(parts) < 2:
+            self.send_text(bare, usage)
+            return None, None
+        name = parts[1].strip().lower().lstrip("@")
+        rec = self.bots.get(name)
+        if not rec or rec.get("owner") != bare:
+            self.send_text(bare, "❌ Бот с таким именем не найден среди ваших.")
+            return None, None
+        return name, rec
+
+    def cmd_token(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /token <имя>")
+        if not name:
+            return
+        token = secrets.token_urlsafe(32)
+        _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
+        _rc2, out2 = ejabberdctl("check_password", name, DOMAIN, token)
+        if "ok" not in (out2 or "").lower():
+            self.send_text(bare, "❌ Не удалось сменить токен: " + ((out2 or out)[:200] or "ejabberdctl error"))
+            return
+        rec["token"] = token
+        rec["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+        self.bots[name] = rec
+        save_json(BOTS_FILE, self.bots)
+        self.send_text(bare, (
+            f"🔑 Токен бота {name}@{DOMAIN} перевыпущен.\n"
+            f"Новый токен: {token}\n"
+            "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
+        ))
+
+    def cmd_set_field(self, bare, parts, field, limit):
+        label = "Описание" if field == "description" else "«О себе»"
+        name, rec = self._owned_bot(bare, parts, f"Укажите бота: /set{field} <имя> <текст>")
+        if not name:
+            return
+        text = " ".join(parts[2:]).strip()
+        if not text:
+            self.send_text(bare, f"Укажите текст: /set{field} {name} <текст> (до {limit} символов)")
+            return
+        if len(text) > limit:
+            self.send_text(bare, f"❌ {label} слишком длинное: {len(text)} символов, максимум {limit}.")
+            return
+        rec[field] = text
+        self.bots[name] = rec
+        save_json(BOTS_FILE, self.bots)
+        self.send_text(bare, f"✅ {label} бота {name}@{DOMAIN} сохранено.")
+
+    def cmd_setcommands(self, bare, text):
+        lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+        first = lines[0].split() if lines else []
+        if len(first) < 2:
+            self.send_text(bare, "Укажите бота: /setcommands <имя> и дальше команды с новой строки вида «/команда описание».")
+            return
+        name = first[1].strip().lower().lstrip("@")
+        rec = self.bots.get(name)
+        if not rec or rec.get("owner") != bare:
+            self.send_text(bare, "❌ Бот с таким именем не найден среди ваших.")
+            return
+        commands = []
+        for ln in lines[1:]:
+            tokens = ln.lstrip("/").split(None, 1)
+            cmd = tokens[0].strip().lower() if tokens else ""
+            desc = tokens[1].strip() if len(tokens) > 1 else ""
+            if not re.fullmatch(r"[a-z0-9_]{1,32}", cmd):
+                self.send_text(bare, f"❌ Неверная команда «{cmd[:32]}»: только латиница/цифры/_, до 32 символов.")
+                return
+            if len(desc) > 256:
+                self.send_text(bare, f"❌ Описание команды /{cmd} длиннее 256 символов.")
+                return
+            commands.append({"command": cmd, "description": desc})
+            if len(commands) > 100:
+                self.send_text(bare, "❌ Максимум 100 команд.")
+                return
+        rec["commands"] = commands
+        self.bots[name] = rec
+        save_json(BOTS_FILE, self.bots)
+        if commands:
+            self.send_text(bare, f"✅ Команды бота {name}@{DOMAIN} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
+        else:
+            self.send_text(bare, f"✅ Список команд бота {name}@{DOMAIN} очищен.")
+
+    def cmd_revoke(self, bare, parts):
+        if len(parts) < 2:
+            self.send_text(bare, "Укажите бота: /revoke <имя>")
+            return
+        name = parts[1].strip().lower().lstrip("@")
+        rec = self.bots.get(name)
+        if not rec or rec.get("owner") != bare:
+            self.send_text(bare, "❌ Бот с таким именем не найден среди ваших.")
+            return
+        _rc, out = ejabberdctl("unregister", name, DOMAIN)
+        self.bots.pop(name, None)
+        save_json(BOTS_FILE, self.bots)
+        if name in registered_users():
+            self.send_text(bare, "❌ Не удалось удалить бота: " + (out[:200] or "ejabberdctl error"))
+            return
+        self.send_text(bare, f"🗑 Бот {name}@{DOMAIN} удалён, токен больше не работает.")
+
+
+def main():
+    with open(CREDS_FILE, "r", encoding="utf-8") as f:
+        password = f.read().strip().splitlines()[0].strip()
+    while True:
+        bot = BotFather(OWN_JID, password)
+        try:
+            bot.connect((HOST_CONNECT, PORT))
+            bot.process(forever=True)
+        except Exception as e:
+            log("connection loop error:", repr(e))
+        log("disconnected, reconnect in 5s")
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
