@@ -114,7 +114,9 @@
     if(comps.tls && comps.tls.daysLeft != null) bits.push('TLS ' + comps.tls.daysLeft + ' дн.');
     if(comps.disk) bits.push('диск ' + comps.disk.percent + '%');
     if(comps.memory) bits.push('память ' + comps.memory.percent + '%');
-    const meta = checkedAge!=null ? ('проверено ' + checkedAge + ' с назад') : 'проверено только что';
+    const meta = st && Array.isArray(st.problems)
+      ? (checkedAge!=null ? ('проверено ' + checkedAge + ' с назад') : 'проверено только что')
+      : 'по данным дашборда';
     const details = ok
       ? '<span class="muted">' + (bits.length ? esc(bits.join(' · ')) + ' — ' : '') + meta + '</span>'
       : '<span class="muted">' + esc(problems.join(' · ')) + ' — ' + meta + '</span>';
@@ -139,12 +141,13 @@
   async function renderDashboardInner(){
     if(!$content) return;
     renderLoading('Дашборд');
-    let d=null,h=[],st=null;
+    let d=null,h=[];
+    let statusPromise=null;
     try {
-      const [dr, hr, sr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history'), apiFetch('/api/status')]);
+      statusPromise = apiFetch('/api/status').catch(()=>null);
+      const [dr, hr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history')]);
       if (dr.status==='fulfilled') d = dr.value;
       if (hr.status==='fulfilled') h = hr.value;
-      if (sr.status==='fulfilled') st = sr.value;
     } catch(e){}
     if(!d || d.error){
       $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
@@ -156,13 +159,13 @@
     const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${title}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${value}</div><div class="sub">${sub||''}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
     // update header
     const hdrStatus = document.getElementById('hdrStatus');
-    if(hdrStatus){ const on = st ? !!st.ok : !!(d.server&&d.server.online); hdrStatus.textContent = on ? 'online' : 'offline'; hdrStatus.className = 'pill ' + (on ? 'pillGreen' : 'pillRed'); }
+    if(hdrStatus){ const on = !!(d.server&&d.server.online); hdrStatus.textContent = on ? 'online' : 'offline'; hdrStatus.className = 'pill ' + (on ? 'pillGreen' : 'pillRed'); }
     const hdrDomain = document.getElementById('hdrDomain');
     if(hdrDomain) hdrDomain.textContent = (d.server&&d.server.domain) || '—';
 
     $content.innerHTML = `
       <div class="pageHead"><div><h1>Дашборд</h1><p>Состояние сервера и ejabberd.</p></div><div class="rowActions"><button class="btn" id="refresh">Обновить</button></div></div>
-      ${monitorBlock(d, sys, st)}
+      <div id="monitorBox">${monitorBlock(d, sys, null)}</div>
       <div class="cards">
         ${card('Пользователи',cards.users||0,'registered')}
         ${card('Активные сессии',cards.online||0,'online')}
@@ -191,6 +194,16 @@
         ${users.length?users.map(u=>{const bare=(u.jid||'').split('/')[0]; return `<tr><td><div class="userCell"><div class="avatar">${esc((u.jid||'?').slice(0,1).toUpperCase())}</div><strong>${esc((u.jid||'').split('@')[0])}</strong></div></td><td class="mono muted">${esc(u.jid)}</td><td>${(u.online||onlineSet.has(bare))?pill('online','pillGreen'):pill('offline')}</td></tr>`;}).join(''):'<tr><td colspan="3" class="empty">Нет пользователей</td></tr>'}
       </tbody></table></div></div>`;
     document.getElementById('refresh')?.addEventListener('click', renderDashboard);
+    if(statusPromise){
+      statusPromise.then(st=>{
+        if(!st || currentPage!=='dashboard') return;
+        const box=document.getElementById('monitorBox');
+        if(!box) return;
+        box.innerHTML=monitorBlock(d, sys, st);
+        const hs=document.getElementById('hdrStatus');
+        if(hs){ const on=!!st.ok; hs.textContent=on?'online':'offline'; hs.className='pill '+(on?'pillGreen':'pillRed'); }
+      }).catch(()=>{});
+    }
   }
 
   async function renderUsers(){
@@ -438,6 +451,84 @@
     }));
   }
 
+  const AUDIT_LABELS = {
+    'admin.login': 'Вход', 'admin.login_failed': 'Неудачный вход', 'admin.login_blocked': 'Вход заблокирован',
+    'admin.logout': 'Выход',
+    'user.create': 'Создан пользователь', 'user.ban': 'Бан', 'user.unban': 'Разбан',
+    'user.password': 'Смена пароля', 'user.delete': 'Удаление пользователя',
+    'bot.create': 'Создан бот', 'bot.delete': 'Удалён бот', 'bot.token': 'Новый токен бота',
+    'bot.webhook': 'Webhook бота', 'bot.webhook_clear': 'Webhook удалён',
+    'room.create': 'Создана комната', 'room.destroy': 'Удалена комната', 'room.affiliation': 'Аффилиация',
+    'session.kick_user': 'Кик пользователя', 'session.kick_session': 'Кик сессии',
+    'logs.rotate': 'Ротация логов', 'logs.reopen': 'Переоткрытие логов',
+    'auth.csrf_failed': 'Отказ CSRF'
+  };
+  let auditState = { q: '', result: '', offset: 0, limit: 50 };
+
+  async function renderAudit(){
+    if(!$content) return;
+    renderLoading('Журнал');
+    const params = new URLSearchParams({ limit: String(auditState.limit), offset: String(auditState.offset) });
+    if(auditState.q) params.set('q', auditState.q);
+    if(auditState.result) params.set('result', auditState.result);
+    let d;
+    try { d = await apiFetch('/api/audit?' + params.toString()); }
+    catch(e) { pageError('Журнал', e); return; }
+    const rows = d.items || [];
+    const total = Number(d.total || 0);
+    const fmtTime = (ts) => ts ? new Date(ts).toLocaleString('ru-RU') : '—';
+    const resultPill = (r) => r === 'ok' ? pill('ok', 'pillGreen') : (r === 'error' ? pill('error', 'pillRed') : (r === 'failed' ? pill('failed', 'pillAmber') : pill(r || '—')));
+    const exportQs = new URLSearchParams({ format: 'csv', limit: '10000' });
+    if(auditState.q) exportQs.set('q', auditState.q);
+    if(auditState.result) exportQs.set('result', auditState.result);
+    const from = total ? auditState.offset + 1 : 0;
+    const to = auditState.offset + rows.length;
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Журнал действий</h1><p>Входы и изменения в панели. Хранится в SQLite.</p></div>
+        <div class="rowActions"><a class="btn" href="/api/audit?${exportQs.toString()}">Экспорт CSV</a><button class="btn" id="auditRefresh">Обновить</button></div></div>
+      <div class="panel">
+        <div class="toolbar">
+          <input id="auditQ" placeholder="Поиск по действию, объекту, пользователю, IP" value="${esc(auditState.q)}"/>
+          <select id="auditResult">
+            <option value="">Все результаты</option>
+            <option value="ok">ok</option>
+            <option value="failed">failed</option>
+            <option value="error">error</option>
+          </select>
+          <button class="btn btnPrimary" id="auditApply">Применить</button>
+        </div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>Время</th><th>Действие</th><th>Объект</th><th>Пользователь</th><th>IP</th><th>Результат</th></tr></thead>
+          <tbody>${rows.length ? rows.map(r => `<tr>
+            <td class="muted mono">${esc(fmtTime(r.ts))}</td>
+            <td>${esc(AUDIT_LABELS[r.action] || r.action)}<div class="mono muted" style="font-size:11px">${esc(r.action)}</div></td>
+            <td class="mono">${esc(r.target || '—')}</td>
+            <td>${esc(r.user || '—')}</td>
+            <td class="mono muted">${esc(r.ip || '—')}</td>
+            <td>${resultPill(r.result)}</td>
+          </tr>`).join('') : '<tr><td colspan="6" class="empty">Записей нет</td></tr>'}</tbody>
+        </table></div>
+        <div class="tableFooter"><span>Показано ${from}–${to} из ${total}</span>
+          <div class="pagination">
+            <button id="auditPrev" ${auditState.offset <= 0 ? 'disabled' : ''}>‹</button>
+            <button id="auditNext" ${to >= total ? 'disabled' : ''}>›</button>
+          </div></div>
+      </div>`;
+    const sel = document.getElementById('auditResult'); if(sel) sel.value = auditState.result;
+    const apply = () => {
+      auditState.q = (document.getElementById('auditQ')?.value || '').trim();
+      auditState.result = document.getElementById('auditResult')?.value || '';
+      auditState.offset = 0;
+      renderAudit();
+    };
+    document.getElementById('auditApply')?.addEventListener('click', apply);
+    document.getElementById('auditQ')?.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); apply(); } });
+    document.getElementById('auditResult')?.addEventListener('change', apply);
+    document.getElementById('auditRefresh')?.addEventListener('click', renderAudit);
+    document.getElementById('auditPrev')?.addEventListener('click', () => { auditState.offset = Math.max(0, auditState.offset - auditState.limit); renderAudit(); });
+    document.getElementById('auditNext')?.addEventListener('click', () => { auditState.offset += auditState.limit; renderAudit(); });
+  }
+
   let currentPage='dashboard';
   function renderPage(page){
     currentPage=page || 'dashboard';
@@ -458,6 +549,7 @@
     else if(currentPage==='acl') renderAcl();
     else if(currentPage==='modules') renderModules();
     else if(currentPage==='logs') renderLogs();
+    else if(currentPage==='audit') renderAudit();
     else if(currentPage==='bots') renderBots();
     else if(currentPage==='settings') renderSettings();
   }

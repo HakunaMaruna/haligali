@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import shutil
+import sqlite3
 import ssl
 import subprocess
 import threading
@@ -771,6 +772,115 @@ def _warm_loop():
 def warm_status():
     return dict(_warm_state, interval=WARM_INTERVAL, enabled=WARM_ENABLED)
 
+# ---------------- Audit log (SQLite) ----------------
+AUDIT_DB = os.environ.get("ADMIN_AUDIT_DB", "/var/lib/hg-server-admin/audit.db")
+AUDIT_RETENTION_DAYS = int(os.environ.get("ADMIN_AUDIT_RETENTION_DAYS", "180"))
+_audit_lock = threading.Lock()
+_audit_ready = False
+_audit_writes = 0
+
+
+def audit_init():
+    global _audit_ready
+    try:
+        parent = os.path.dirname(AUDIT_DB) or "."
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        conn = sqlite3.connect(AUDIT_DB, timeout=5)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    action TEXT NOT NULL,
+                    target TEXT NOT NULL DEFAULT '',
+                    ip TEXT NOT NULL DEFAULT '',
+                    user TEXT NOT NULL DEFAULT '',
+                    result TEXT NOT NULL DEFAULT 'ok',
+                    details TEXT NOT NULL DEFAULT ''
+                )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_action ON audit(action)")
+            conn.commit()
+            audit_prune(conn)
+        finally:
+            conn.close()
+        try:
+            os.chmod(AUDIT_DB, 0o600)
+        except OSError:
+            pass
+        _audit_ready = True
+    except Exception as e:
+        _audit_ready = False
+        print(json.dumps({"time": int(time.time() * 1000), "audit_init_error": str(e)}, ensure_ascii=False), flush=True)
+
+
+def audit_prune(conn=None):
+    cutoff = int((time.time() - AUDIT_RETENTION_DAYS * 86400) * 1000)
+    own = conn is None
+    if own:
+        conn = sqlite3.connect(AUDIT_DB, timeout=5)
+    try:
+        conn.execute("DELETE FROM audit WHERE ts < ?", (cutoff,))
+        conn.commit()
+    finally:
+        if own:
+            conn.close()
+
+
+def audit_write(action, target="", result="ok", ip="", user="", details=""):
+    global _audit_writes
+    if not _audit_ready:
+        audit_init()
+        if not _audit_ready:
+            return
+    try:
+        with _audit_lock:
+            conn = sqlite3.connect(AUDIT_DB, timeout=5)
+            try:
+                conn.execute(
+                    "INSERT INTO audit(ts, action, target, ip, user, result, details) VALUES(?,?,?,?,?,?,?)",
+                    (int(time.time() * 1000), str(action)[:120], str(target)[:300], str(ip)[:64],
+                     str(user)[:120], str(result)[:20], str(details)[:1000]),
+                )
+                conn.commit()
+                _audit_writes += 1
+                if _audit_writes % 500 == 0:
+                    audit_prune(conn)
+            finally:
+                conn.close()
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "audit_write_error": str(e)}, ensure_ascii=False), flush=True)
+
+
+def audit_query(limit=100, offset=0, q="", result="", action="", since_ms=None):
+    where, args = [], []
+    if q:
+        like = "%" + q + "%"
+        where.append("(action LIKE ? OR target LIKE ? OR user LIKE ? OR ip LIKE ?)")
+        args.extend([like, like, like, like])
+    if result:
+        where.append("result = ?")
+        args.append(result)
+    if action:
+        where.append("action LIKE ?")
+        args.append(action + "%")
+    if since_ms:
+        where.append("ts >= ?")
+        args.append(int(since_ms))
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    conn = sqlite3.connect(AUDIT_DB, timeout=5)
+    conn.row_factory = sqlite3.Row
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM audit" + where_sql, args).fetchone()[0]
+        rows = conn.execute(
+            "SELECT id, ts, action, target, ip, user, result, details FROM audit" + where_sql +
+            " ORDER BY id DESC LIMIT ? OFFSET ?", args + [int(limit), int(offset)]
+        ).fetchall()
+    finally:
+        conn.close()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": int(limit), "offset": int(offset)}
+
 # ---------------- Admin auth (single admin, no registration) ----------------
 import secrets
 import hashlib
@@ -875,6 +985,35 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
         self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+
+    def send_csv(self, filename, rows):
+        import csv, io
+        def _csv_safe(v):
+            s = str(v if v is not None else "")
+            return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        w = csv.writer(buf)
+        w.writerow(["id", "ts", "time", "action", "target", "user", "ip", "result", "details"])
+        for r in rows:
+            ts = int(r.get("ts") or 0)
+            w.writerow([r.get("id", ""), ts,
+                        time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts / 1000)) if ts else "",
+                        _csv_safe(r.get("action", "")), _csv_safe(r.get("target", "")), _csv_safe(r.get("user", "")),
+                        _csv_safe(r.get("ip", "")), _csv_safe(r.get("result", "")), _csv_safe(r.get("details", ""))])
+        body = buf.getvalue().encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % filename)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
+    def client_ip(self):
+        xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if xff:
+            return xff
+        return self.client_address[0] if self.client_address else ""
     def _auth_session(self):
         token = _cookie_token(self.headers.get("Cookie"), COOKIE_NAME)
         return token, _session(token)
@@ -903,6 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 ok = False
             if not ok:
+                self.audit("auth.csrf_failed", path, result="failed", details="bad_csrf")
                 self.send_json({"error": "csrf_failed"}, 403)
                 return False
             # Origin check when provided
@@ -976,6 +1116,32 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/bots": self.send_json(bots_snapshot())
             elif path == "/api/warm": self.send_json(warm_status())
             elif path == "/api/status": self.send_json(cached("status", 10, status_snapshot, allow_stale=False))
+            elif path == "/api/audit":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _p(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                fmt = (_p("format") or "").strip().lower()
+                try:
+                    limit = int(_p("limit", "10000" if fmt == "csv" else "100"))
+                    offset = int(_p("offset", "0"))
+                except ValueError:
+                    limit, offset = (10000 if fmt == "csv" else 100), 0
+                limit = max(1, min(50000 if fmt == "csv" else 500, limit))
+                offset = max(0, offset)
+                since = (_p("since") or "").strip()
+                since_ms = None
+                if since:
+                    try:
+                        v = float(since)
+                        since_ms = int(v) if v >= 10**12 else int(v * 1000)
+                    except ValueError:
+                        since_ms = None
+                data = audit_query(limit=limit, offset=offset, q=(_p("q") or "").strip()[:100],
+                                   result=(_p("result") or "").strip()[:20],
+                                   action=(_p("action") or "").strip()[:60], since_ms=since_ms)
+                if fmt == "csv":
+                    return self.send_csv("audit-" + time.strftime("%Y%m%d-%H%M%S") + ".csv", data["items"])
+                self.send_json(data)
             elif path == "/api/health":
                 st = cached("status", 10, status_snapshot, allow_stale=False)
                 self.send_json({"ok": bool(st.get("ok")), "checkedAt": st.get("checkedAt"), "problems": len(st.get("problems") or [])})
@@ -989,21 +1155,29 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0")); raw = self.rfile.read(n); return json.loads(raw.decode("utf-8") or "{}")
         except Exception: return {}
 
-    def audit(self, action, target):
-        print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target}, ensure_ascii=False), flush=True)
+    def audit(self, action, target="", result="ok", details="", user=None):
+        ip = self.client_ip()
+        if user is None:
+            _token, sess = self._auth_session()
+            user = (sess or {}).get("user") or ""
+        audit_write(action, target, result, ip, user, details)
+        print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target,
+                          "ip": ip, "user": user, "result": result}, ensure_ascii=False), flush=True)
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
         body = self.read_json(); 
         try:
             if path == "/api/login":
-                ip = self.client_address[0] if self.client_address else ""
-                if _rate_limited(ip):
-                    return self.send_json({"error": "rate_limited"}, 429)
+                ip = self.client_ip()
                 username = (body.get("username") or body.get("user") or "").strip()
                 password = body.get("password") or ""
+                if _rate_limited(ip):
+                    self.audit("admin.login_blocked", username[:32], result="failed", details="rate_limited", user=username[:120])
+                    return self.send_json({"error": "rate_limited"}, 429)
                 _record_attempt(ip)
                 if not ADMIN_PASSWORD:
+                    self.audit("admin.login_failed", username[:32], result="failed", details="admin_password_not_set", user=username[:120])
                     return self.send_json({"error": "admin_password_not_set"}, 503)
                 if _user_match(username) and _pw_match(password, ADMIN_PASSWORD):
                     token, csrf = _new_session(username)
@@ -1011,11 +1185,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                     self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
                     self.send_header("Set-Cookie", self._set_session_cookie(token, SESSION_TTL)); self.end_headers(); self.wfile.write(body)
-                    self.audit("admin.login", username); return
-                self.audit("admin.login_failed", username[:32])
+                    self.audit("admin.login", username, user=username); return
+                self.audit("admin.login_failed", username[:32], result="failed", details="invalid_credentials", user=username[:120])
                 return self.send_json({"error": "invalid_credentials"}, 401)
             if path == "/api/logout":
-                token, _sess = self._auth_session(); _drop_session(token); 
+                token, _sess = self._auth_session()
+                self.audit("admin.logout", (_sess or {}).get("user") or "", user=(_sess or {}).get("user") or "")
+                _drop_session(token)
                 body = json.dumps({"ok": True}).encode()
                 self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                 self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
@@ -1140,7 +1316,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("bot.webhook", name)
                 return self.send_json({"ok": True})
             return self.send_json({"error":"not_found","path":path},404)
-        except Exception as e: return self.send_json({"error":str(e)},500)
+        except Exception as e:
+            try:
+                self.audit(path, "", result="error", details=str(e)[:300])
+            except Exception:
+                pass
+            return self.send_json({"error":str(e)},500)
 
     def do_DELETE(self):
         parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
@@ -1175,9 +1356,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("bot.webhook_clear", name)
                 return self.send_json({"ok": True})
             return self.send_json({"error":"not_found"},404)
-        except Exception as e: return self.send_json({"error":str(e)},500)
+        except Exception as e:
+            try:
+                self.audit(path, "", result="error", details=str(e)[:300])
+            except Exception:
+                pass
+            return self.send_json({"error":str(e)},500)
 
 if __name__ == "__main__":
+    audit_init()
     if WARM_ENABLED:
         threading.Thread(target=_warm_loop, name="admin-cache-warmer", daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
