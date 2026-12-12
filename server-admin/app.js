@@ -477,6 +477,49 @@
     }));
   }
 
+  async function renderBans(){
+    if(!$content) return;
+    renderLoading('Баны');
+    let d;
+    try { d = await apiFetch('/api/bans'); } catch(e){ pageError('Баны', e); return; }
+    const items = (d && d.items) || [];
+    const fmtDate = (v) => {
+      if(!v) return '—';
+      const dt = new Date(v);
+      return isNaN(dt) ? String(v) : dt.toLocaleString('ru-RU');
+    };
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Баны</h1><p>Заблокированные аккаунты ejabberd: причина и дата.</p></div><div class="rowActions"><button class="btn" id="bansRefresh">Обновить</button></div></div>
+      <div class="cards">${card('Заблокировано', d.total||0, 'аккаунтов')}</div>
+      <div class="panel">
+        <div class="toolbar"><input id="banFilter" placeholder="Фильтр по JID / причине"/></div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>JID</th><th>Причина</th><th>Дата бана</th><th>Последняя активность</th><th class="right">Действия</th></tr></thead>
+          <tbody id="banRows">
+            ${items.length ? items.map(b=>`<tr data-jid="${esc(b.localpart||'')}" data-search="${esc(((b.jid||'')+' '+(b.reason||'')+' '+(b.lastReason||'')).toLowerCase())}">
+              <td class="mono">${esc(b.jid||'')}</td>
+              <td>${esc(b.reason||'—')}</td>
+              <td class="muted">${esc(fmtDate(b.banDate))}</td>
+              <td class="muted">${esc(fmtDate(b.lastDate))}${b.lastReason?`<div class="muted" style="font-size:12px">${esc(b.lastReason)}</div>`:''}</td>
+              <td class="actions"><button class="btn btnSm" data-act="unban">Разбан</button><button class="btn btnSm" data-act="open">Карточка</button></td>
+            </tr>`).join('') : '<tr><td colspan="5" class="empty">Нет заблокированных пользователей</td></tr>'}
+          </tbody></table></div></div>`;
+    document.getElementById('bansRefresh')?.addEventListener('click', renderBans);
+    document.getElementById('banFilter')?.addEventListener('input', ()=>{
+      const q=(document.getElementById('banFilter')?.value||'').toLowerCase().trim();
+      document.querySelectorAll('#banRows tr[data-search]').forEach(r=>{ r.style.display = !q || (r.dataset.search||'').includes(q) ? '' : 'none'; });
+    });
+    document.querySelectorAll('#banRows [data-act]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const row=btn.closest('tr'); const user=row?.dataset.jid; const act=btn.dataset.act; if(!user) return;
+      if(act==='open'){ openUserCard(user); return; }
+      if(act==='unban'){
+        if(!confirm('Разблокировать '+user+'?')) return;
+        await apiFetch('/api/users/'+encodeURIComponent(user)+'/unban',{method:'POST'});
+        renderBans();
+      }
+    }));
+  }
+
   async function renderBots(){
     if(!$content) return;
     renderLoading('Боты');
@@ -512,24 +555,133 @@
     }));
   }
 
+  async function openRoomCard(name){
+    showModal('Комната ' + name, '<div class="empty">Загрузка…</div>');
+    let d;
+    try { d = await apiFetch('/api/rooms/' + encodeURIComponent(name)); }
+    catch(e){ showModal('Комната ' + name, `<div class="empty">Ошибка: ${esc(e.message||e)}</div>`); return; }
+    const opts = d.options || {};
+    const affs = d.affiliations || [];
+    const occ = d.occupants || [];
+    const body = `
+      <div class="cards" style="margin-bottom:12px">
+        ${card('Участники онлайн', d.occupantsCount||0, 'occupants')}
+        ${card('Аффилиации', affs.length, 'записей')}
+        ${card('Тип', opts.public ? 'public' : 'private', opts.members_only ? 'members-only' : 'open')}
+      </div>
+      <div class="tableWrap" style="margin-bottom:12px"><table><tbody>
+        <tr><th style="width:180px">JID</th><td class="mono">${esc(d.jid||'')}</td></tr>
+        <tr><th>Название</th><td><input id="roomTitle" value="${esc(opts.title||d.title||'')}" style="width:100%"/></td></tr>
+        <tr><th>Описание</th><td><textarea id="roomDesc" style="width:100%;min-height:70px">${esc(opts.description||d.description||'')}</textarea></td></tr>
+        <tr><th>Опции</th><td>
+          <label style="margin-right:12px"><input type="checkbox" id="roomPublic" ${opts.public?'checked':''}/> public</label>
+          <label style="margin-right:12px"><input type="checkbox" id="roomMembersOnly" ${opts.members_only?'checked':''}/> members_only</label>
+          <label style="margin-right:12px"><input type="checkbox" id="roomModerated" ${opts.moderated?'checked':''}/> moderated</label>
+          <label style="margin-right:12px"><input type="checkbox" id="roomPersistent" ${opts.persistent?'checked':''}/> persistent</label>
+          <label style="margin-right:12px"><input type="checkbox" id="roomMam" ${opts.mam?'checked':''}/> mam</label>
+        </td></tr>
+      </tbody></table></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <button class="btn btnPrimary" id="roomSave">Сохранить опции</button>
+        <button class="btn btnDanger" id="roomDestroy">Удалить комнату</button>
+      </div>
+
+      <div class="grid2">
+        <div class="panel"><div class="panelHead"><h2>Аффилиации</h2></div>
+          <div class="toolbar" style="padding:0 0 10px 0">
+            <input id="affJid" placeholder="JID или localpart" style="min-width:180px"/>
+            <select id="affRole"><option value="member">member</option><option value="admin">admin</option><option value="owner">owner</option><option value="outcast">outcast (бан)</option><option value="none">none (убрать)</option></select>
+            <button class="btn btnSm" id="affApply">Применить</button>
+          </div>
+          <div class="tableWrap"><table><thead><tr><th>JID</th><th>Аффилиация</th><th class="right">Действие</th></tr></thead><tbody>
+            ${affs.length ? affs.map(a=>`<tr><td class="mono">${esc(a.jid)}</td><td>${pill(a.affiliation||'none', a.affiliation==='owner'?'pillPurple':a.affiliation==='admin'?'pillBlue':a.affiliation==='outcast'?'pillAmber':'')}</td><td class="actions"><button class="btn btnSm" data-aff-jid="${esc(a.jid)}" data-aff-set="member">member</button><button class="btn btnSm" data-aff-jid="${esc(a.jid)}" data-aff-set="outcast">outcast</button><button class="btn btnSm" data-aff-jid="${esc(a.jid)}" data-aff-set="none">убрать</button></td></tr>`).join('') : '<tr><td colspan="3" class="empty">Нет аффилиаций</td></tr>'}
+          </tbody></table></div></div>
+
+        <div class="panel"><div class="panelHead"><h2>Онлайн-участники</h2></div>
+          <div class="tableWrap"><table><thead><tr><th>Nick</th><th>JID</th><th>Role</th><th class="right">Действие</th></tr></thead><tbody>
+            ${occ.length ? occ.map(o=>`<tr><td>${esc(o.nick||'—')}</td><td class="mono muted">${esc(o.jid||'—')}</td><td>${esc(o.role||'—')}</td><td class="actions"><button class="btn btnSm btnDanger" data-occ-jid="${esc(o.jid)}" data-occ-ban="1">Забанить в комнате</button></td></tr>`).join('') : '<tr><td colspan="4" class="empty">Нет онлайн-участников</td></tr>'}
+          </tbody></table></div>
+          <div class="muted" style="margin-top:8px;font-size:12px">Прямой kick-occupant по XMPP-команде ejabberdctl недоступен; доступен outcast (бан в комнате) через аффилиацию.</div>
+        </div>
+      </div>`;
+    const actions = `<button class="btn" id="roomRefresh">Обновить</button>`;
+    showModal('Комната ' + (d.title || name), body, actions);
+
+    document.getElementById('roomRefresh')?.addEventListener('click', ()=>openRoomCard(name));
+    document.getElementById('roomSave')?.addEventListener('click', async()=>{
+      const payload = {
+        title: document.getElementById('roomTitle')?.value || '',
+        description: document.getElementById('roomDesc')?.value || '',
+        public: !!document.getElementById('roomPublic')?.checked,
+        membersOnly: !!document.getElementById('roomMembersOnly')?.checked,
+        moderated: !!document.getElementById('roomModerated')?.checked,
+        persistent: !!document.getElementById('roomPersistent')?.checked,
+        mam: !!document.getElementById('roomMam')?.checked,
+      };
+      await apiFetch('/api/rooms/'+encodeURIComponent(name)+'/options',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      await openRoomCard(name); renderRooms();
+    });
+    document.getElementById('roomDestroy')?.addEventListener('click', async()=>{
+      const typed = prompt('Удалить комнату навсегда. Введите имя комнаты для подтверждения:', '');
+      if(typed !== name) return;
+      await apiFetch('/api/rooms/'+encodeURIComponent(name),{method:'DELETE'});
+      closeModal(); renderRooms();
+    });
+    document.getElementById('affApply')?.addEventListener('click', async()=>{
+      const jid=(document.getElementById('affJid')?.value||'').trim();
+      const affiliation=document.getElementById('affRole')?.value||'member';
+      if(!jid) return;
+      await apiFetch('/api/rooms/'+encodeURIComponent(name)+'/affiliation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jid,affiliation})});
+      openRoomCard(name); renderRooms();
+    });
+    document.querySelectorAll('[data-aff-jid]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const jid=btn.getAttribute('data-aff-jid'); const affiliation=btn.getAttribute('data-aff-set');
+      await apiFetch('/api/rooms/'+encodeURIComponent(name)+'/affiliation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jid,affiliation})});
+      openRoomCard(name); renderRooms();
+    }));
+    document.querySelectorAll('[data-occ-ban]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const jid=btn.getAttribute('data-occ-jid'); if(!jid) return;
+      const local = jid.split('/')[0];
+      if(!confirm('Забанить '+local+' в комнате '+name+'?')) return;
+      await apiFetch('/api/rooms/'+encodeURIComponent(name)+'/affiliation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jid:local,affiliation:'outcast'})});
+      openRoomCard(name); renderRooms();
+    }));
+  }
+
   async function renderRooms(){
     if(!$content) return; renderLoading('MUC-комнаты / Каналы'); let rooms=[];
-    try { rooms=await apiFetch('/api/rooms'); } catch(e){ rooms=[]; } if(rooms.error) rooms=[];
+    try { rooms=await apiFetch('/api/rooms'); } catch(e){ pageError('Комнаты / MUC', e); return; }
+    if(!Array.isArray(rooms)) rooms = rooms.items || [];
     $content.innerHTML=`
-      <div class="pageHead"><div><h1>MUC-комнаты / Каналы</h1><p>MUC ` + '`XEP-0045`' + `, persistent/moderated/members-only/public, MAM, roles.</p></div><button class="btn btnPrimary" id="newRoom">+ Канал</button></div>
-      <div class="panel"><div class="tableWrap"><table><thead><tr><th>Название</th><th>JID</th><th>Тип</th><th class="right">Occupants</th><th>Флаги</th><th class="right">Действия</th></tr></thead><tbody>
-      ${rooms.length?rooms.map(r=>`<tr data-room="${esc(r.name)}"><td><strong>${esc(r.title||r.name)}</strong><div class="sub">${esc(r.description||'')}</div></td><td class="mono muted">${esc(r.jid)}</td><td>${r.membersOnly?pill('private','pillAmber'):pill('public','pillGreen')}</td><td class="right">${esc(r.occupants??'—')}</td><td>${r.moderated?pill('moderated','pillBlue'):''} ${r.persistent?pill('persistent','pillPurple'):''} ${r.mam?pill('MAM','pillGreen'):''}</td><td class="actions"><button class="btn btnSm" data-act="member">+ member</button> <button class="btn btnSm" data-act="admin">+ admin</button> <button class="btn btnSm btnDanger" data-act="destroy">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет онлайн-комнат</td></tr>'}
+      <div class="pageHead"><div><h1>MUC-комнаты / Каналы</h1><p>Управление MUC: опции, аффилиации, участники, удаление с подтверждением.</p></div><div class="rowActions"><button class="btn" id="roomsRefresh">Обновить</button><button class="btn btnPrimary" id="newRoom">+ Канал</button></div></div>
+      <div class="panel">
+        <div class="toolbar"><input id="roomFilter" placeholder="Фильтр по имени / JID / title"/></div>
+        <div class="tableWrap"><table><thead><tr><th>Название</th><th>JID</th><th>Тип</th><th class="right">Occupants</th><th>Флаги</th><th class="right">Действия</th></tr></thead><tbody id="roomRows">
+      ${rooms.length?rooms.map(r=>`<tr data-room="${esc(r.name)}" data-search="${esc(((r.name||'')+' '+(r.jid||'')+' '+(r.title||'')+' '+(r.description||'')).toLowerCase())}"><td><strong><a href="#" data-open-room="${esc(r.name)}" style="color:inherit;text-decoration:none">${esc(r.title||r.name)}</a></strong><div class="sub">${esc(r.description||'')}</div></td><td class="mono muted">${esc(r.jid)}</td><td>${r.membersOnly?pill('private','pillAmber'):pill('public','pillGreen')}</td><td class="right">${esc(r.occupants??'—')}</td><td>${r.moderated?pill('moderated','pillBlue'):''} ${r.persistent?pill('persistent','pillPurple'):''} ${r.mam?pill('MAM','pillGreen'):''}</td><td class="actions"><button class="btn btnSm" data-act="open">Открыть</button><button class="btn btnSm btnDanger" data-act="destroy">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет онлайн-комнат</td></tr>'}
       </tbody></table></div></div>`;
-    document.getElementById('newRoom')?.addEventListener('click', async()=>{
-      const name=prompt('Имя комнаты'); if(!name) return; const title=prompt('Название')||name; const description=prompt('Описание')||'';
-      const membersOnly=confirm('Приватный канал / members-only?'); const owner=prompt('Owner JID или localpart')||'';
-      await apiFetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,title,description,membersOnly,public:!membersOnly,persistent:true,moderated:true,mam:true,owner})}); renderRooms();
+    document.getElementById('roomsRefresh')?.addEventListener('click', renderRooms);
+    document.getElementById('roomFilter')?.addEventListener('input', ()=>{
+      const q=(document.getElementById('roomFilter')?.value||'').toLowerCase().trim();
+      document.querySelectorAll('#roomRows tr[data-search]').forEach(r=>{ r.style.display=!q || (r.dataset.search||'').includes(q)?'':'none'; });
     });
-    document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',async()=>{
+    document.getElementById('newRoom')?.addEventListener('click', async()=>{
+      const name=prompt('Имя комнаты (localpart)'); if(!name) return;
+      const title=prompt('Название', name)||name;
+      const description=prompt('Описание')||'';
+      const membersOnly=confirm('Приватная (members-only)? ОК = да, Отмена = public');
+      const owner=prompt('Owner JID или localpart (необязательно)')||'';
+      await apiFetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,title,description,membersOnly,public:!membersOnly,persistent:true,moderated:membersOnly,mam:true,owner})});
+      renderRooms();
+    });
+    document.querySelectorAll('[data-open-room]').forEach(a=>a.addEventListener('click',(e)=>{ e.preventDefault(); openRoomCard(a.dataset.openRoom); }));
+    document.querySelectorAll('#roomRows [data-act]').forEach(b=>b.addEventListener('click',async()=>{
       const room=b.closest('tr')?.dataset.room; const act=b.dataset.act; if(!room||!act) return;
-      if(act==='destroy'){ if(!confirm('Удалить комнату '+room+'?')) return; await apiFetch('/api/rooms/'+encodeURIComponent(room),{method:'DELETE'}); renderRooms(); return; }
-      const jid=prompt('JID или localpart'); if(!jid) return; const affiliation=act==='admin'?'admin':'member';
-      await apiFetch('/api/rooms/'+encodeURIComponent(room)+'/affiliation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jid,affiliation})}); renderRooms();
+      if(act==='open'){ openRoomCard(room); return; }
+      if(act==='destroy'){
+        const typed=prompt('Удалить комнату навсегда. Введите имя комнаты для подтверждения:','');
+        if(typed!==room) return;
+        await apiFetch('/api/rooms/'+encodeURIComponent(room),{method:'DELETE'}); renderRooms(); return;
+      }
     }));
   }
 
@@ -538,7 +690,6 @@
   }
 
   function pageError(title,error){ $content.innerHTML=`<div class="pageHead"><div><h1>${esc(title)}</h1></div></div><div class="empty">Не удалось загрузить данные: ${esc(error?.message||error||'server unavailable')}</div>`; }
-  function card(title,kpi,sub){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div></div>`; }
 
   async function renderMessages(){
     if(!$content) return;
@@ -699,7 +850,7 @@
     'user.password': 'Смена пароля', 'user.delete': 'Удаление пользователя', 'user.kick': 'Принудительный выход',
     'bot.create': 'Создан бот', 'bot.delete': 'Удалён бот', 'bot.token': 'Новый токен бота',
     'bot.webhook': 'Webhook бота', 'bot.webhook_clear': 'Webhook удалён',
-    'room.create': 'Создана комната', 'room.destroy': 'Удалена комната', 'room.affiliation': 'Аффилиация',
+    'room.create': 'Создана комната', 'room.destroy': 'Удалена комната', 'room.affiliation': 'Аффилиация', 'room.options': 'Опции комнаты',
     'session.kick_user': 'Кик пользователя', 'session.kick_session': 'Кик сессии',
     'logs.rotate': 'Ротация логов', 'logs.reopen': 'Переоткрытие логов',
     'auth.csrf_failed': 'Отказ CSRF'
@@ -780,6 +931,7 @@
     const shell=document.querySelector('.shell'); if(shell) shell.hidden=false;
     if(currentPage==='dashboard') renderDashboard();
     else if(currentPage==='users') renderUsers();
+    else if(currentPage==='bans') renderBans();
     else if(currentPage==='rooms' || currentPage==='channels' || currentPage==='groups') renderRooms();
     else if(currentPage==='sessions') renderSessions();
     else if(currentPage==='messages') renderMessages();

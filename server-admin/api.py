@@ -504,8 +504,7 @@ def user_card(localpart):
             last["last"] = txt
     else:
         last = {"status": "unavailable", "last": None, "text": (err or out or "")[:200]}
-    # rooms where user is currently present (best effort, by nick/resource scan is not reliable;
-    # we report rooms from MUC online rooms where occupant jid matches - expensive but bounded)
+    # rooms where user has an affiliation (best effort, bounded by room count)
     rooms_in = []
     try:
         for room in cached("rooms", 10, rooms):
@@ -514,7 +513,6 @@ def user_card(localpart):
                 continue
             aff_out = ej(["get_room_affiliations", rname, MUC_SERVICE])
             for line in lines(aff_out):
-                # format: "user@host<TAB>affiliation"
                 parts = line.split()
                 if parts and parts[0].lower() == bare:
                     rooms_in.append({"name": rname, "jid": room.get("jid") or (rname + "@" + MUC_SERVICE), "affiliation": parts[1] if len(parts) > 1 else ""})
@@ -529,6 +527,42 @@ def user_card(localpart):
         "lastActivity": last,
         "rooms": rooms_in,
     }
+
+
+def bans_snapshot():
+    out = ej(["list_banned", DOMAIN])
+    if not out:
+        out = ej(["list_banned"])  # fallback
+    items = []
+    for line in lines(out):
+        v = line.strip()
+        if not v or v.lower().startswith("command name") or v.lower().startswith("arguments") or v.lower().startswith("result"):
+            continue
+        bare = v.split()[0].strip().lower()
+        if "@" not in bare:
+            # skip help/noise
+            if not valid_localpart(bare):
+                continue
+            bare = bare + "@" + DOMAIN
+        user, host = bare.split("@", 1)
+        detail = {"jid": bare, "localpart": user, "host": host, "reason": "", "banDate": None, "lastDate": None, "lastReason": ""}
+        dout = ej(["get_ban_details", user, host])
+        for dline in lines(dout):
+            if "\t" in dline:
+                k, val = dline.split("\t", 1)
+            else:
+                parts = dline.split(None, 1)
+                if len(parts) < 2:
+                    continue
+                k, val = parts[0], parts[1]
+            k = k.strip().lower(); val = val.strip()
+            if k == "reason": detail["reason"] = val
+            elif k in ("bandate", "ban_date"): detail["banDate"] = val
+            elif k in ("lastdate", "last_date"): detail["lastDate"] = val
+            elif k in ("lastreason", "last_reason"): detail["lastReason"] = val
+        items.append(detail)
+    items.sort(key=lambda r: (r.get("banDate") or "", r.get("jid") or ""), reverse=True)
+    return {"items": items, "total": len(items)}
 
 def connected_count():
     s = ej(["connected_users_number"]); 
@@ -559,6 +593,48 @@ def rooms():
                 "persistent": opts.get("persistent")=="true",
                 "moderated": opts.get("moderated")=="true", "mam": opts.get("mam")=="true"}
     return parallel_map(one_room, lines(raw))
+
+
+def room_detail(name):
+    if not safe_name(name):
+        raise ValueError("bad_room_name")
+    jid = name + "@" + MUC_SERVICE
+    opts = parse_opts(ej(["get_room_options", name, MUC_SERVICE]))
+    # occupants: lines like "jid\tnick\trole" (format may vary)
+    occ = []
+    for line in lines(ej(["get_room_occupants", name, MUC_SERVICE])):
+        parts = line.split("\t")
+        if not parts or not parts[0].strip():
+            continue
+        occ.append({
+            "jid": parts[0].strip(),
+            "nick": (parts[1].strip() if len(parts) > 1 else ""),
+            "role": (parts[2].strip() if len(parts) > 2 else ""),
+        })
+    affs = []
+    for line in lines(ej(["get_room_affiliations", name, MUC_SERVICE])):
+        parts = line.split()
+        if not parts:
+            continue
+        affs.append({"jid": parts[0].strip(), "affiliation": (parts[1].strip() if len(parts) > 1 else "")})
+    return {
+        "jid": jid, "name": name,
+        "title": opts.get("title") or name,
+        "description": opts.get("description") or "",
+        "options": {
+            "title": opts.get("title") or "",
+            "description": opts.get("description") or "",
+            "public": opts.get("public") == "true",
+            "members_only": opts.get("members_only") == "true",
+            "moderated": opts.get("moderated") == "true",
+            "persistent": opts.get("persistent") == "true",
+            "mam": opts.get("mam") == "true",
+            "max_users": opts.get("max_users") or "",
+        },
+        "occupants": occ,
+        "occupantsCount": len(occ),
+        "affiliations": affs,
+    }
 
 def safe_name(name):
     if not name or len(name)>64: return False
@@ -1410,6 +1486,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "bad_localpart"}, 400)
                 self.send_json(user_card(localpart))
             elif path == "/api/rooms": self.send_json(cached("rooms", 10, rooms))
+            elif path.startswith("/api/rooms/") and len(path.split("/")) == 4:
+                room = urllib.parse.unquote(path.split("/")[3]).strip().lower()
+                if not safe_name(room):
+                    return self.send_json({"error":"bad_room_name"},400)
+                self.send_json(room_detail(room))
+            elif path == "/api/bans": self.send_json(cached("bans", 10, bans_snapshot))
             elif path == "/api/sessions": self.send_json(cached("sessions", 5, connected_sessions))
             elif path == "/api/messages": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/mam": self.send_json(cached("messages", 15, messages_snapshot))
@@ -1618,6 +1700,29 @@ class Handler(BaseHTTPRequestHandler):
                 room=(parts[2] or "").strip().lower(); 
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
                 if parts[3]=="destroy": ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
+            if len(parts) == 4 and parts[:2] == ["api", "rooms"] and parts[3] == "options":
+                room = (parts[2] or "").strip().lower()
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                opts = []
+                def add_bool(key, opt_name):
+                    if key in body:
+                        opts.append((opt_name, "true" if bool(body.get(key)) else "false"))
+                if "title" in body:
+                    opts.append(("title", str(body.get("title") or "")[:255]))
+                if "description" in body:
+                    opts.append(("description", str(body.get("description") or "")[:2000]))
+                add_bool("public", "public")
+                add_bool("membersOnly", "members_only")
+                add_bool("members_only", "members_only")
+                add_bool("moderated", "moderated")
+                add_bool("persistent", "persistent")
+                add_bool("mam", "mam")
+                dedup = {}
+                for k,v in opts: dedup[k]=v
+                for k,v in dedup.items():
+                    ej(["change_room_option", room, MUC_SERVICE, k, v])
+                self.audit("room.options", room, details=",".join(dedup.keys()))
+                return self.send_json({"ok": True, "updated": list(dedup.keys())})
             if len(parts)==4 and parts[:2]==["api","rooms"] and parts[3]=="affiliation":
                 room=(parts[2] or "").strip().lower(); jid=(body.get("jid") or "").strip().lower(); aff=(body.get("affiliation") or "").strip().lower()
                 if aff=="subscriber": aff="member"
