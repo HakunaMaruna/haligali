@@ -133,6 +133,24 @@
   }
 
   let dashboardLoading=false;
+  let metricsRange = '1h';
+  const METRICS_RANGES = [
+    {key:'1h', label:'1 ч'},
+    {key:'6h', label:'6 ч'},
+    {key:'24h', label:'24 ч'},
+    {key:'7d', label:'7 дн'},
+  ];
+  function fmtAgo(ms){
+    if(!ms) return 'нет данных';
+    const sec = Math.max(0, Math.round(Date.now() - Number(ms)));
+    if(sec < 15000) return 'только что';
+    const s = Math.round(sec/1000);
+    if(s < 60) return s + ' с назад';
+    const m = Math.round(s/60);
+    if(m < 60) return m + ' мин назад';
+    const h = Math.round(m/60);
+    return h + ' ч назад';
+  }
   async function renderDashboard(){
     if(!$content || dashboardLoading) return;
     dashboardLoading=true;
@@ -141,13 +159,13 @@
   async function renderDashboardInner(){
     if(!$content) return;
     renderLoading('Дашборд');
-    let d=null,h=[];
+    let d=null,hist={items:[]};
     let statusPromise=null;
     try {
       statusPromise = apiFetch('/api/status').catch(()=>null);
-      const [dr, hr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history')]);
+      const [dr, hr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history?range=' + encodeURIComponent(metricsRange))]);
       if (dr.status==='fulfilled') d = dr.value;
-      if (hr.status==='fulfilled') h = hr.value;
+      if (hr.status==='fulfilled') hist = hr.value;
     } catch(e){}
     if(!d || d.error){
       $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
@@ -156,6 +174,10 @@
     const cards=d.cards||{}; 
     const users=d.users||[]; const onlineSet=new Set((d.onlineSessions||[]).map(j=>j.split('/')[0]));
     const channels=d.channels||[];
+    const h = Array.isArray(hist) ? hist : (hist.items || []);
+    const updatedAt = (hist && hist.updatedAt) || d.generatedAt || 0;
+    const sourceLabel = hist && hist.source === 'memory' ? ' · память' : '';
+    const rangeBtns = METRICS_RANGES.map(r=>`<button class="btn${metricsRange===r.key?' btnPrimary':''}" data-range="${r.key}">${r.label}</button>`).join('');
     const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${title}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${value}</div><div class="sub">${sub||''}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
     // update header
     const hdrStatus = document.getElementById('hdrStatus');
@@ -164,7 +186,7 @@
     if(hdrDomain) hdrDomain.textContent = (d.server&&d.server.domain) || '—';
 
     $content.innerHTML = `
-      <div class="pageHead"><div><h1>Дашборд</h1><p>Состояние сервера и ejabberd.</p></div><div class="rowActions"><button class="btn" id="refresh">Обновить</button></div></div>
+      <div class="pageHead"><div><h1>Дашборд</h1><p>Состояние сервера и ejabberd.</p></div><div class="rowActions"><span class="muted" id="dataFresh">Данные: ${esc(fmtAgo(updatedAt))}${esc(sourceLabel)}</span><button class="btn" id="refresh">Обновить</button></div></div>
       <div id="monitorBox">${monitorBlock(d, sys, null)}</div>
       <div class="cards">
         ${card('Пользователи',cards.users||0,'registered')}
@@ -181,8 +203,13 @@
       <div class="cards">
         ${card('Load 1 / 5 / 15',[(cpu.load||[])[0],(cpu.load||[])[1],(cpu.load||[])[2]].map(x=>Number(x||0).toFixed(2)).join(' / '),'CPU load') + ''}
       </div>
+      <div class="panel" style="padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="muted">История:</span>
+        <div class="rowActions" id="metricsRangeBtns">${rangeBtns}</div>
+        <span class="muted" style="margin-left:auto">Обновлено: ${esc(fmtAgo(updatedAt))}${esc(sourceLabel)}</span>
+      </div>
       <div class="grid2">
-        <div class="panel"><div class="panelHead"><h2>Метрики CPU / Memory / Disk</h2></div><div class="card">${spark(h,'cpu','#7c5cff')}${spark(h,'memoryPercent','#4ad8ff')}${spark(h,'diskPercent','#ffb454')}</div></div>
+        <div class="panel"><div class="panelHead"><h2>Метрики CPU / Memory / Disk</h2><span class="muted">${h.length} точек</span></div><div class="card">${spark(h,'cpu','#7c5cff')}${spark(h,'memoryPercent','#4ad8ff')}${spark(h,'diskPercent','#ffb454')}</div></div>
         <div class="panel"><div class="panelHead"><h2>XMPP</h2></div><div class="card">MAM ${xmpp.mamCount||0} · Offline ${xmpp.offline||0} · Occupants ${xmpp.mucOccupants||0}${spark(h,'mamCount','#d4b7ff')}</div></div>
       </div>
       <div class="panel"><div class="panelHead"><h2>Каналы и MUC-комнаты</h2>${pill(channels.length+' total','pillPurple')}</div><div class="tableWrap"><table>
@@ -194,6 +221,10 @@
         ${users.length?users.map(u=>{const bare=(u.jid||'').split('/')[0]; return `<tr><td><div class="userCell"><div class="avatar">${esc((u.jid||'?').slice(0,1).toUpperCase())}</div><strong>${esc((u.jid||'').split('@')[0])}</strong></div></td><td class="mono muted">${esc(u.jid)}</td><td>${(u.online||onlineSet.has(bare))?pill('online','pillGreen'):pill('offline')}</td></tr>`;}).join(''):'<tr><td colspan="3" class="empty">Нет пользователей</td></tr>'}
       </tbody></table></div></div>`;
     document.getElementById('refresh')?.addEventListener('click', renderDashboard);
+    document.querySelectorAll('[data-range]').forEach(btn=>btn.addEventListener('click', ()=>{
+      metricsRange = btn.getAttribute('data-range') || '1h';
+      renderDashboard();
+    }));
     if(statusPromise){
       statusPromise.then(st=>{
         if(!st || currentPage!=='dashboard') return;
