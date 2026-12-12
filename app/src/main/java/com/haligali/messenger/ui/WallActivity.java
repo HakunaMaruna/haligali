@@ -25,6 +25,7 @@ import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.Article;
+import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.WallPrefs;
 
 import java.util.ArrayList;
@@ -69,6 +70,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             @Override public void onReplyJump(String replyToId) {}
             @Override public void onLike(com.haligali.messenger.model.Msg msg, android.view.View anchor) { onQuickLike(msg, anchor); }
             @Override public void onQuickForward(com.haligali.messenger.model.Msg msg) { showForwardPicker(msg); }
+            @Override public void onComment(com.haligali.messenger.model.Msg msg) { openComments(msg); }
         });
         list.setAdapter(adapter);
 
@@ -148,8 +150,21 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override public void onError(String message) {}
     @Override public void onMessage(Msg msg) {
         if (msg == null || msg.peer == null) return;
-        if (!ChatStore.isChannel(msg.peer)) return;
+        if (!ChatStore.isChannel(msg.peer) && !ChannelSettings.isDiscussionJid(msg.peer)) return;
         runOnUiThread(this::refresh);
+    }
+
+    private void openComments(Msg msg) {
+        if (msg == null || msg.peer == null || msg.id == null) return;
+        if (!ChannelSettings.commentsEnabled(this, msg.peer)) {
+            android.widget.Toast.makeText(this, R.string.channel_comments_disabled, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String body = Article.isArticle(msg.text)
+                ? Article.title(msg.text)
+                : RichText.toPlain(msg.text == null ? "" : msg.text);
+        String preview = XmppManager.displayName(msg.peer) + "\u241F" + body;
+        startActivity(ChannelCommentsActivity.intentFor(this, msg, preview));
     }
 
     // ------------------------------------------------------------ feed

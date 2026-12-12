@@ -264,6 +264,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
             @Override public void onQuickReply(Msg msg) { setReply(msg); }
             @Override public void onQuickForward(Msg msg) { showForwardPicker(msg); }
+            @Override public void onComment(Msg msg) { openComments(msg); }
             @Override public void onBotButton(Msg msg, String data) { xmpp.sendCallbackTo(peer, msg.id, data); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
@@ -1304,6 +1305,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             TextView title = findViewById(R.id.replyTitle);
             if (title != null) title.setText(R.string.msg_reply);
             clearReply();
+        }
+
+        private void openComments(Msg msg) {
+            if (msg == null || msg.peer == null || msg.id == null) return;
+            if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, msg.peer)) {
+                Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String preview = replyAuthor(msg) + "\u241F" + msgPreview(msg);
+            startActivity(ChannelCommentsActivity.intentFor(this, msg, preview));
         }
 
         private void setReply(Msg msg) {
@@ -2493,7 +2504,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // A store tick can be presence, typing, another chat or a like. Rebuilding
             // and re-scrolling on every tick made the chat look like it was constantly
             // "loading" or re-sorting, so compare a cheap fingerprint first.
+            boolean channelComments = ChatStore.isChannel(peer)
+                    && com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, peer);
             StringBuilder fp = new StringBuilder(msgs.size() * 16 + 16);
+            fp.append(channelComments ? 1 : 0).append('\n');
             for (Msg m : msgs) {
                 fp.append(m.id).append(':').append(m.status).append(':')
                         .append(m.liked ? 1 : 0).append(':').append(m.uploadProgress).append(':')
@@ -2503,6 +2517,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         // so new reaction chips never appeared until a restart.
                         .append(m.reactionUsers).append(':').append(m.myReaction).append(':')
                         .append(m.repostUsers).append(':')
+                        .append(channelComments ? ChatStore.commentCount(peer, m.id) : 0).append(':')
                         .append(m.text == null ? 0 : m.text.hashCode())
                         .append('\n');
             }

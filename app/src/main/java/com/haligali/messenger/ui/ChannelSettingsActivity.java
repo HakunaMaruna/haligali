@@ -87,6 +87,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private SwitchCompat signatureSwitch;
     private View protectedCard;
     private SwitchCompat protectedSwitch;
+    private View commentsCard;
+    private SwitchCompat commentsSwitch;
+    private boolean bindingComments;
     private TextView autoDeleteLabel;
 
     private final ActivityResultLauncher<String> pickPhoto =
@@ -248,6 +251,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         signatureSwitch = findViewById(R.id.signatureSwitch);
         protectedCard = findViewById(R.id.protectedCard);
         protectedSwitch = findViewById(R.id.protectedSwitch);
+        commentsCard = findViewById(R.id.commentsCard);
+        commentsSwitch = findViewById(R.id.commentsSwitch);
         autoDeleteLabel = findViewById(R.id.autoDeleteLabel);
         if (signatureSwitch != null) {
             signatureSwitch.setChecked(ChannelSettings.signatureEnabled(this, roomJid));
@@ -258,6 +263,32 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             protectedSwitch.setChecked(ChannelSettings.protectedChannel(this, roomJid));
             protectedSwitch.setOnCheckedChangeListener((btn, checked) ->
                     ChannelSettings.setProtectedChannel(this, roomJid, checked));
+        }
+        if (commentsSwitch != null) {
+            styleSwitch(commentsSwitch);
+            commentsSwitch.setChecked(ChannelSettings.commentsEnabled(this, roomJid));
+            commentsSwitch.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingComments) return;
+                commentsSwitch.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.setChannelCommentsEnabled(roomJid, checked); }
+                    catch (Throwable t) { DiagLog.w("COMMENT", "toggle failed: " + t); }
+                    final boolean done = ok;
+                    runOnUiThread(() -> {
+                        commentsSwitch.setEnabled(true);
+                        if (done) {
+                            Toast.makeText(this, checked ? R.string.channel_comments_on : R.string.channel_comments_off,
+                                    Toast.LENGTH_SHORT).show();
+                        } else {
+                            bindingComments = true;
+                            commentsSwitch.setChecked(!checked);
+                            bindingComments = false;
+                            Toast.makeText(this, R.string.channel_comments_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "channel-comments").start();
+            });
         }
         bindAutoDelete();
         if (autoDeleteLabel != null) autoDeleteLabel.setOnClickListener(v -> showAutoDeleteDialog());
@@ -542,6 +573,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 }
                 if (signatureCard != null) signatureCard.setVisibility(admin ? View.VISIBLE : View.GONE);
                 if (protectedCard != null) protectedCard.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (commentsCard != null) commentsCard.setVisibility(admin ? View.VISIBLE : View.GONE);
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();

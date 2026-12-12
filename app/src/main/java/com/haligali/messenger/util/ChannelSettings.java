@@ -11,8 +11,39 @@ public final class ChannelSettings {
     private static SharedPreferences sp(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     private static String k(String peer, String key) { return (peer == null ? "" : peer) + "|" + key; }
 
-    public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), true); }
+    /** Comments are opt-in per channel: the owner/admin enables them in channel settings. */
+    public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
     public static void setCommentsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "comments"), on).apply(); }
+
+    /**
+     * Deterministic discussion room for a channel: the moderated channel room is
+     * read-only for subscribers, so comments live in an unmoderated sibling room
+     * whose localpart is {@code <channel>_comments}. Pure string helper (no prefs).
+     */
+    public static String discussionJid(String peer) {
+        if (peer == null) return "";
+        String bare = peer.trim();
+        int slash = bare.indexOf('/');
+        if (slash >= 0) bare = bare.substring(0, slash);
+        int at = bare.indexOf('@');
+        if (at <= 0 || at >= bare.length() - 1) return bare;
+        String local = bare.substring(0, at);
+        String domain = bare.substring(at + 1);
+        if (local.endsWith("_comments")) return bare;
+        return local + "_comments@" + domain;
+    }
+
+    public static boolean isDiscussionJid(String peer) {
+        if (peer == null) return false;
+        String bare = peer.trim();
+        int slash = bare.indexOf('/');
+        if (slash >= 0) bare = bare.substring(0, slash);
+        int at = bare.indexOf('@');
+        if (at <= 0) return false;
+        String local = bare.substring(0, at);
+        String domain = bare.substring(at + 1).toLowerCase(java.util.Locale.ROOT);
+        return local.endsWith("_comments") && domain.startsWith("conference.");
+    }
 
     public static boolean viewsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "views"), true); }
     public static void setViewsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "views"), on).apply(); }

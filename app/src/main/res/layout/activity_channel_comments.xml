@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="12dp">
+        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_back" android:background="@null" android:contentDescription="@string/back"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_vertical">
+            <TextView android:id="@+id/commentsTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/channel_comments_title" android:textColor="@color/text_primary"
+                android:textSize="18sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/commentsSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/text_secondary" android:textSize="12sp"
+                android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView android:id="@+id/postPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_card" android:padding="12dp"
+        android:textColor="@color/text_secondary" android:textSize="13sp"
+        android:maxLines="3" android:ellipsize="end" android:visibility="gone"/>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentsList"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:clipToPadding="false" android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:paddingTop="8dp" android:paddingBottom="12dp"/>
+        <TextView android:id="@+id/commentsEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:gravity="center"
+            android:text="@string/channel_comments_empty" android:textColor="@color/text_secondary"
+            android:textSize="14sp" android:visibility="gone"/>
+    </FrameLayout>
+
+    <include layout="@layout/composer_format_panel"/>
+
+    <LinearLayout android:id="@+id/commentComposer" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="bottom"
+        android:background="@color/screen_bg" android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="8dp" android:paddingBottom="12dp">
+        <com.haligali.messenger.ui.RichEditText android:id="@+id/commentInput"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:background="@drawable/bg_input" android:padding="12dp"
+            android:hint="@string/channel_comment_hint" android:textColorHint="@color/text_secondary"
+            android:textColor="@color/text_primary" android:textSize="15sp"
+            android:inputType="textCapSentences|textMultiLine" android:maxLines="5"/>
+        <ImageButton android:id="@+id/commentSend" android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_marginStart="8dp" android:src="@drawable/ic_send"
+            android:background="@drawable/bg_circle_blue" android:padding="12dp" android:scaleType="centerInside"
+            android:contentDescription="@string/send"/>
+    </LinearLayout>
+</LinearLayout>

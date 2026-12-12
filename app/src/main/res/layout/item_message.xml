@@ -375,6 +375,32 @@
             android:visibility="gone"
             android:contentDescription="@string/msg_favorite"
             android:importantForAccessibility="no"/>
+
+        <!-- Channel comment action: shown only when comments are enabled for the channel. -->
+        <View android:id="@+id/commentDivider"
+            android:layout_width="match_parent" android:layout_height="1dp"
+            android:layout_marginStart="@dimen/hg_bubble_padding_h"
+            android:layout_marginEnd="@dimen/hg_bubble_padding_h"
+            android:layout_marginTop="4dp"
+            android:background="@color/hg_outline" android:visibility="gone"/>
+        <LinearLayout android:id="@+id/commentActionRow"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingStart="@dimen/hg_bubble_padding_h"
+            android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingTop="8dp" android:paddingBottom="10dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true" android:focusable="true" android:visibility="gone">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp"
+                android:src="@drawable/ic_comment" android:contentDescription="@null"/>
+            <TextView android:id="@+id/commentActionText"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:text="@string/channel_comment_action"
+                android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Channel article: full card width, like a long post in the feed. -->
@@ -443,6 +469,28 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/text_secondary" android:textSize="11sp"/>
+        </LinearLayout>
+
+        <!-- Channel comment action for articles: same opt-in setting as regular posts. -->
+        <View android:id="@+id/articleCommentDivider"
+            android:layout_width="match_parent" android:layout_height="1dp"
+            android:layout_marginTop="6dp"
+            android:background="@color/hg_outline" android:visibility="gone"/>
+        <LinearLayout android:id="@+id/articleCommentActionRow"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingTop="8dp" android:paddingBottom="6dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true" android:focusable="true" android:visibility="gone">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp"
+                android:src="@drawable/ic_comment" android:contentDescription="@null"/>
+            <TextView android:id="@+id/articleCommentActionText"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:text="@string/channel_comment_action"
+                android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
         </LinearLayout>
     </LinearLayout>
     </FrameLayout>

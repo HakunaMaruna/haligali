@@ -470,6 +470,34 @@ public final class ChatStore {
         return out;
     }
 
+    /** Messages in {@code peer} that reply to {@code replyToId} (channel comments). */
+    public static synchronized List<Msg> messagesForReply(String peer, String replyToId) {
+        List<Msg> out = new ArrayList<>();
+        if (replyToId == null || replyToId.isEmpty()) return out;
+        for (Msg m : messagesFor(peer)) {
+            if (m != null && !m.deletedForAll && replyToId.equals(m.replyToId)) out.add(m);
+        }
+        return out;
+    }
+
+    /** Cheap reply/comment count without copying the whole thread. */
+    public static synchronized int countReplies(String peer, String replyToId) {
+        if (peer == null || replyToId == null || replyToId.isEmpty()) return 0;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return 0;
+        int count = 0;
+        for (Msg m : list) {
+            if (m != null && !m.deletedForAll && replyToId.equals(m.replyToId)) count++;
+        }
+        return count;
+    }
+
+    /** Comments under a channel post, stored in the channel's discussion room. */
+    public static synchronized int commentCount(String channelPeer, String postId) {
+        String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(channelPeer);
+        return countReplies(discussion, postId);
+    }
+
     /** Number of in-memory threads; used by chat-open diagnostics. */
     public static synchronized int threadCount() {
         init(appCtx);
@@ -614,6 +642,8 @@ public final class ChatStore {
         for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
             String peer = e.getKey();
             if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) continue;
+            // Discussion rooms are comment storage for a channel, not standalone chats.
+            if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
             List<Msg> list = e.getValue();
             Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
             String title = titles.getOrDefault(peer, peer);
@@ -1285,6 +1315,7 @@ public final class ChatStore {
                 if (m.text != null && (m.text.startsWith("HGREACT1:")
                         || m.text.startsWith("HGREPOST1:")
                         || m.text.startsWith("HGDEL1:")
+                        || m.text.startsWith("HGCHANCFG1:")
                         || m.text.startsWith("HGCLEAR1:"))) {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
                     continue;

@@ -46,6 +46,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onLike(Msg msg, View anchor);
         default void onQuickReply(Msg msg) { onMessageAction(msg, null); }
         default void onQuickForward(Msg msg) { onMessageAction(msg, null); }
+        default void onComment(Msg msg) {}
         default void onBotButton(Msg msg, String data) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
@@ -59,6 +60,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // The wall shows posts as wider cards than a one-to-one chat bubble.
     private boolean wallMode;
     public void setWallMode(boolean on) { this.wallMode = on; }
+    // Comments screen: hide reply-quote blocks and the comment action itself.
+    private boolean commentsMode;
+    public void setCommentsMode(boolean on) { this.commentsMode = on; }
+    private android.content.Context hostContext;
+    private final java.util.HashMap<String, Integer> footerState = new java.util.HashMap<>();
     private final List<Msg> items = new ArrayList<>();
     // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
     private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
@@ -160,6 +166,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         progressState.clear();
         progressState.putAll(nowState);
+        // Comment footers are derived from the discussion thread, not from the
+        // post Msg itself, so DiffUtil cannot see count/visibility changes.
+        java.util.HashMap<String, Integer> nowFooter = new java.util.HashMap<>();
+        for (int i = 0; i < next.size(); i++) {
+            Msg nm = next.get(i);
+            if (nm == null || !isStableId(nm.id)
+                    || !com.haligali.messenger.data.ChatStore.isChannel(nm.peer)) continue;
+            boolean enabled = hostContext != null
+                    && com.haligali.messenger.util.ChannelSettings.commentsEnabled(hostContext, nm.peer);
+            int st = (enabled ? 1000000 : 0)
+                    + (enabled ? com.haligali.messenger.data.ChatStore.commentCount(nm.peer, nm.id) : 0);
+            nowFooter.put(nm.id, st);
+            Integer was = footerState.get(nm.id);
+            if (was != null && was.intValue() != st) notifyItemChanged(i);
+        }
+        footerState.clear();
+        footerState.putAll(nowFooter);
     }
 
     private static boolean isStableId(String id) { return id != null && !id.isEmpty(); }
@@ -203,6 +226,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     @NonNull @Override public H onCreateViewHolder(@NonNull ViewGroup p, int vt) {
         View v = LayoutInflater.from(p.getContext()).inflate(R.layout.item_message, p, false);
         H h = new H(v);
+        hostContext = p.getContext().getApplicationContext();
         // Instagram-style double-tap to like, on both messages and photos.
         final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
@@ -276,6 +300,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.articleImage != null) h.articleImage.setOnTouchListener(articleTouch);
         if (h.articleMore != null) h.articleMore.setOnTouchListener(articleTouch);
         if (h.articleLock != null) h.articleLock.setOnTouchListener(articleTouch);
+        if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnTouchListener(articleTouch);
+        if (h.commentActionRow != null) h.commentActionRow.setOnTouchListener(likeTouch);
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
@@ -606,6 +632,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.image.setPadding(0, 0, 0, 0);
         h.voiceRow.setVisibility(View.GONE);
         if (h.btnRow != null) { h.btnRow.setVisibility(View.GONE); h.btnRow.removeAllViews(); }
+        if (h.commentActionRow != null) h.commentActionRow.setVisibility(View.GONE);
+        if (h.commentDivider != null) h.commentDivider.setVisibility(View.GONE);
+        if (h.articleCommentActionRow != null) h.articleCommentActionRow.setVisibility(View.GONE);
+        if (h.articleCommentDivider != null) h.articleCommentDivider.setVisibility(View.GONE);
         h.voiceSpeed.setVisibility(View.GONE);
         h.fileRow.setVisibility(View.GONE);
         h.imageAction.setVisibility(View.GONE);
@@ -640,8 +670,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         // Reply preview (XEP-0461-style local quote)
-        boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
-                || (m.replyPreview != null && !m.replyPreview.isEmpty());
+        boolean hasReply = !commentsMode && ((m.replyToId != null && !m.replyToId.isEmpty())
+                || (m.replyPreview != null && !m.replyPreview.isEmpty()));
         if (hasReply && h.replyBlock != null) {
             h.replyBlock.setVisibility(View.VISIBLE);
             // The quote needs to read as a separate card inside the bubble, and to
@@ -783,6 +813,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindPoll(h, m);
         bindButtons(h, m);
         bindReactions(h, m, h.reactionsRow);
+        bindCommentAction(h, m, h.commentActionRow, h.commentActionText, h.commentDivider);
         // The playing voice bubble and every selected row breathe instead of
         // carrying a blue outline or a blue tint.
         boolean voicePlaying = m.id != null && m.id.equals(playingId)
@@ -837,6 +868,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
+            if (h.commentActionRow != null) h.commentActionRow.setOnLongClickListener(actions);
+            if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
@@ -854,6 +887,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(null);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
+            if (h.commentActionRow != null) h.commentActionRow.setOnLongClickListener(null);
+            if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
         applyLock(h, m);
@@ -921,6 +956,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         bindReactions(h, m, h.articleReactionsRow);
         setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
+        bindCommentAction(h, m, h.articleCommentActionRow, h.articleCommentActionText, h.articleCommentDivider);
         if (h.articleLock != null) {
             h.articleLock.setVisibility(View.GONE);
             h.articleLock.setImageResource(m.encrypted ? R.drawable.ic_lock : R.drawable.ic_lock_off);
@@ -2154,6 +2190,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout replyBlock;
         final View replyLine;
         final View metaRow, imageMetaBar;
+        final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
+        final TextView commentActionText, articleCommentActionText;
         final ImageView selectCheck;
         final ImageView lockIcon;
         final ImageView articleLock;
@@ -2214,10 +2252,48 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             imageMetaBar = v.findViewById(R.id.imageMetaBar);
             imageMetaForward = v.findViewById(R.id.imageMetaForward);
             articleMetaForward = v.findViewById(R.id.articleMetaForward);
+            commentActionRow = v.findViewById(R.id.commentActionRow);
+            commentDivider = v.findViewById(R.id.commentDivider);
+            commentActionText = v.findViewById(R.id.commentActionText);
+            articleCommentActionRow = v.findViewById(R.id.articleCommentActionRow);
+            articleCommentDivider = v.findViewById(R.id.articleCommentDivider);
+            articleCommentActionText = v.findViewById(R.id.articleCommentActionText);
         }
     }
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
+
+    /** Telegram-style comment row under a channel post/article, when enabled. */
+    private void bindCommentAction(H h, Msg m, View row, TextView text, View divider) {
+        if (row == null) return;
+        Context ctx = h.itemView.getContext();
+        boolean show = !commentsMode && m != null && !m.deletedForAll
+                && com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, m.peer);
+        row.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (divider != null) divider.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) {
+            row.setOnClickListener(null);
+            return;
+        }
+        int count = com.haligali.messenger.data.ChatStore.commentCount(m.peer, m.id);
+        if (text != null) text.setText(commentLabel(ctx, count));
+        row.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+            if (actionListener != null) actionListener.onComment(m);
+        });
+    }
+
+    private static String commentLabel(Context ctx, int count) {
+        if (count <= 0) return ctx.getString(R.string.channel_comment_action);
+        int mod10 = count % 10;
+        int mod100 = count % 100;
+        if (mod10 == 1 && mod100 != 11) return ctx.getString(R.string.channel_comment_count_one, count);
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+            return ctx.getString(R.string.channel_comment_count_few, count);
+        }
+        return ctx.getString(R.string.channel_comment_count_many, count);
+    }
 
     /** Emoji reaction chips under a message: "emoji xN", own reaction highlighted. */
     private void bindReactions(H h, Msg m, android.widget.LinearLayout row) {

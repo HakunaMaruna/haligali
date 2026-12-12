@@ -52,6 +52,9 @@ public class XmppManager {
     public static final String REPOST_PREFIX = "HGREPOST1:";
     /** Control body: "HGEDIT1:{json id,text}" replaces the text of a sent message. */
     public static final String EDIT_PREFIX = "HGEDIT1:";
+    /** Control body: "HGCHANCFG1:comments=1|0;discussion=<jid>" toggles channel comments. */
+    public static final String COMMENTCFG_PREFIX = "HGCHANCFG1:";
+    private static final String CHANNEL_NS = "urn:haligali:channel:0";
 
     public interface XmppListener {
         void onConnected(String ownBareJid);
@@ -311,6 +314,17 @@ public class XmppManager {
                         com.haligali.messenger.util.DiagLog.i("CLEAR", "MUC clear control room=" + roomJid + " at=" + clearTs);
                         return;
                     }
+                    if (mucBody != null && mucBody.startsWith(COMMENTCFG_PREFIX)) {
+                        boolean enabled = mucBody.contains("comments=1");
+                        boolean mgr = isMucManagerSender(roomJid, msg);
+                        com.haligali.messenger.util.DiagLog.i("COMMENT", "MUC config room=" + roomJid
+                                + " enabled=" + enabled + " manager=" + mgr);
+                        if (mgr && ctx != null) {
+                            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled);
+                            try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+                        }
+                        return;
+                    }
                     if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
@@ -340,6 +354,8 @@ public class XmppManager {
                             if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
                         }
                     } catch (Throwable ignored) {}
+                    try { applyReplyMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
+                    try { applyChannelCommentMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
                     int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
                     if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
                     ChatStore.addMessage(m);
@@ -381,6 +397,17 @@ public class XmppManager {
             // A channel the user deleted/left must never be rejoined at startup.
             if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
             try { joinChannel(peer); } catch (Throwable ignored) {}
+        }
+        // Rejoin discussion rooms for channels whose comments are enabled here.
+        // Never create one at login: a subscriber must not become owner of a
+        // discussion room the channel owner has not created yet.
+        if (ctx != null) {
+            for (String peer : ChatStore.channelPeers()) {
+                try {
+                    if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer)) continue;
+                    ensureDiscussionRoom(peer, false);
+                } catch (Throwable ignored) {}
+            }
         }
     }
 
@@ -641,6 +668,14 @@ public class XmppManager {
             if (silent) {
                 try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
             }
+            try {
+                boolean commentsOn = ctx != null
+                        && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, roomJid);
+                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comments", CHANNEL_NS)
+                        .addAttribute("enabled", commentsOn ? "1" : "0")
+                        .addAttribute("discussion", com.haligali.messenger.util.ChannelSettings.discussionJid(roomJid))
+                        .build());
+            } catch (Throwable ignored) {}
             muc.sendMessage(mb);
             com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
             m.peer = roomJid;
@@ -923,6 +958,152 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.w("MUC", "admins-only toggle failed " + roomJid + ": " + t);
             return false;
         }
+    }
+
+    /** Create (as owner) or join the unmoderated discussion room for a channel. */
+    public synchronized boolean ensureDiscussionRoom(String channelJid) {
+        return ensureDiscussionRoom(channelJid, true);
+    }
+
+    private synchronized boolean ensureDiscussionRoom(String channelJid, boolean createIfMissing) {
+        if (conn == null || channelJid == null) return false;
+        ChatStore.init(ctx);
+        String discussionJid = com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
+        if (discussionJid.isEmpty()) return false;
+        String title;
+        try {
+            title = ctx != null
+                    ? ctx.getString(R.string.channel_comments_room_title, displayName(channelJid))
+                    : displayName(channelJid);
+        } catch (Throwable ignored) {
+            title = displayName(channelJid);
+        }
+        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
+        if (muc == null) return false;
+        try {
+            if (muc.isJoined()) {
+                ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
+                return true;
+            }
+            boolean exists = roomExists(discussionJid);
+            if (!exists && !createIfMissing) return false;
+            ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
+            if (!exists) {
+                String resource = (username == null || username.trim().isEmpty()) ? "user" : username;
+                muc.create(org.jxmpp.jid.parts.Resourcepart.from(resource));
+                try {
+                    org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
+                    form.setModerated(false);
+                    form.setPublic(false);
+                    form.setMembersOnly(false);
+                    form.setRoomName(title);
+                    form.submitConfigurationForm();
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("COMMENT", "discussion configure failed " + discussionJid + ": " + t);
+                }
+                mucRooms.put(discussionJid, muc);
+                ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
+                return muc.isJoined();
+            }
+            return joinChannel(discussionJid);
+        } catch (Throwable t) {
+            lastMucJoinError = String.valueOf(t);
+            com.haligali.messenger.util.DiagLog.w("COMMENT", "ensure discussion failed channel=" + channelJid + ": " + t);
+            try { return joinChannel(discussionJid); } catch (Throwable ignored) { return false; }
+        }
+    }
+
+    /** Owner/admin toggle: create the discussion room when enabling, broadcast the setting. */
+    public boolean setChannelCommentsEnabled(String roomJid, boolean enabled) {
+        if (roomJid == null || conn == null) return false;
+        ChatStore.init(ctx);
+        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        if (enabled && !ensureDiscussionRoom(roomJid, true)) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            if (!muc.isJoined()) return false;
+            String stanzaId = java.util.UUID.randomUUID().toString();
+            org.jivesoftware.smack.packet.MessageBuilder mb =
+                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
+                            .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+            mb.setBody(COMMENTCFG_PREFIX + "comments=" + (enabled ? "1" : "0")
+                    + ";discussion=" + com.haligali.messenger.util.ChannelSettings.discussionJid(roomJid));
+            muc.sendMessage(mb);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("COMMENT", "comments config broadcast failed " + roomJid + ": " + t);
+            return false;
+        }
+        if (ctx != null) {
+            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled);
+            try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+        }
+        com.haligali.messenger.util.DiagLog.i("COMMENT", "comments " + (enabled ? "enabled" : "disabled") + " room=" + roomJid);
+        return true;
+    }
+
+    /** Send one comment under a channel post into the discussion room. */
+    public boolean sendChannelComment(String channelJid, String postId, String postPreview, String text) {
+        if (channelJid == null || postId == null || postId.isEmpty() || text == null || text.trim().isEmpty()) return false;
+        ChatStore.init(ctx);
+        if (ctx != null && !com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, channelJid)) {
+            com.haligali.messenger.util.DiagLog.w("COMMENT", "comment blocked (disabled) channel=" + channelJid);
+            return false;
+        }
+        if (!ensureDiscussionRoom(channelJid, true)) return false;
+        String discussionJid = com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(discussionJid);
+            if (!muc.isJoined()) return false;
+            String stanzaId = java.util.UUID.randomUUID().toString();
+            org.jivesoftware.smack.packet.MessageBuilder mb =
+                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
+                            .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+            mb.setBody(text);
+            try {
+                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                        .addAttribute("id", postId)
+                        .addAttribute("to", channelJid)
+                        .build());
+            } catch (Throwable ignored) {}
+            try {
+                org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                        org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                .addAttribute("id", postId);
+                String safePreview = xmlSafe(postPreview == null ? "" : postPreview);
+                if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+                mb.addExtension(b.build());
+            } catch (Throwable ignored) {}
+            try {
+                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comment", CHANNEL_NS)
+                        .addAttribute("post", postId)
+                        .addAttribute("channel", channelJid)
+                        .build());
+            } catch (Throwable ignored) {}
+            muc.sendMessage(mb);
+            com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg(discussionJid, true, text, false);
+            m.id = stanzaId;
+            m.timestamp = System.currentTimeMillis();
+            m.status = 1;
+            m.replyToId = postId;
+            m.replyPreview = postPreview;
+            ChatStore.addMessage(m);
+            emitMessage(m);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("COMMENT", "send comment failed channel=" + channelJid + " post=" + postId + ": " + t);
+            return false;
+        }
+    }
+
+    /** Kick a user-archive MAM sync (used after joining a discussion room). */
+    public void syncArchiveNow() {
+        AbstractXMPPConnection c = conn;
+        if (c != null) syncMam(c);
     }
 
     /** Remove a member and BAN them (outcast affiliation): unlike a plain
@@ -3300,6 +3481,18 @@ public class XmppManager {
             return;
         }
 
+        // Channel comments switch (room path applies it in the MUC listener;
+        // archived copies can also arrive here through MAM).
+        if (body.startsWith(COMMENTCFG_PREFIX)) {
+            if (isConferenceJid(peer) && ctx != null && isMucManagerSender(peer, m)) {
+                boolean enabled = body.contains("comments=1");
+                com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, enabled);
+                try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
+                com.haligali.messenger.util.DiagLog.i("COMMENT", "config from archive peer=" + peer + " enabled=" + enabled);
+            }
+            return;
+        }
+
         // Synced emoji reaction / repost counters (1-1 path). Room reactions
         // arrive here too via the global stanza listener, but only the MUC
         // listener knows the occupant JID, so just swallow them here instead
@@ -3494,6 +3687,7 @@ public class XmppManager {
         } catch (Throwable ignored) {}
         // XEP-0461 reply + HG preview fallback
         applyReplyMetadata(m, msgObj, peer);
+        try { applyChannelCommentMetadata(m, msgObj, peer); } catch (Throwable ignored) {}
 
         // Send read marker for live incoming messages in active chat.
         if (!outgoing) {
@@ -3907,6 +4101,65 @@ public class XmppManager {
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    /** Meta for channel comments: post-level comments switch + comment->post link. */
+    private void applyChannelCommentMetadata(org.jivesoftware.smack.packet.Message stanza,
+                                             Msg msgObj, String peer) {
+        if (stanza == null || msgObj == null) return;
+        try {
+            org.jivesoftware.smack.packet.XmlElement comments =
+                    stanza.getExtensionElement("comments", CHANNEL_NS);
+            if (comments instanceof org.jivesoftware.smack.packet.StandardExtensionElement
+                    && ctx != null && peer != null) {
+                String enabled = ((org.jivesoftware.smack.packet.StandardExtensionElement) comments)
+                        .getAttributeValue("enabled");
+                if (enabled != null) {
+                    boolean on = "1".equals(enabled) || "true".equalsIgnoreCase(enabled);
+                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, on);
+                }
+            }
+            org.jivesoftware.smack.packet.XmlElement comment =
+                    stanza.getExtensionElement("comment", CHANNEL_NS);
+            if (comment instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                String post = ((org.jivesoftware.smack.packet.StandardExtensionElement) comment)
+                        .getAttributeValue("post");
+                if (post != null && !post.trim().isEmpty()) msgObj.replyToId = post.trim();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** Real bare JID of a MUC sender, from the muc#user item extension when present. */
+    private String mucSenderBare(org.jivesoftware.smack.packet.Message stanza) {
+        try {
+            org.jivesoftware.smackx.muc.packet.MUCUser mucUser =
+                    org.jivesoftware.smackx.muc.packet.MUCUser.getFrom(stanza);
+            if (mucUser != null && mucUser.getItem() != null && mucUser.getItem().getJid() != null) {
+                return mucUser.getItem().getJid().asBareJid().toString();
+            }
+        } catch (Throwable ignored) {}
+        try {
+            return stanza.getFrom() != null ? stanza.getFrom().asBareJid().toString() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /** True when the MUC sender currently holds the moderator role or a manager affiliation. */
+    private boolean isMucManagerSender(String roomJid, org.jivesoftware.smack.packet.Message stanza) {
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc != null && stanza.getFrom() instanceof org.jxmpp.jid.EntityFullJid) {
+                org.jivesoftware.smackx.muc.Occupant occupant =
+                        muc.getOccupant((org.jxmpp.jid.EntityFullJid) stanza.getFrom());
+                if (occupant != null
+                        && occupant.getRole() == org.jivesoftware.smackx.muc.MUCRole.moderator) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        String senderBare = mucSenderBare(stanza);
+        return senderBare != null && !senderBare.isEmpty() && isRoomManager(roomJid, senderBare);
     }
 
     private String buildReplyPreview(Msg ref, String peer) {
