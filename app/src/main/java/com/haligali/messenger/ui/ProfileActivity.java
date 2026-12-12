@@ -60,6 +60,12 @@ public class ProfileActivity extends AppCompatActivity {
 
         TextView avatar = findViewById(R.id.avatar);
         ImageView photo = findViewById(R.id.avatarPhoto);
+        photo.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(android.view.View view, android.graphics.Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        photo.setClipToOutline(true);
         String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase();
         avatar.setText(letter);
         // Your own profile shows the photo you picked in Settings, not a contact cache entry.

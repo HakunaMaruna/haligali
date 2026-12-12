@@ -109,6 +109,20 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
         avatarPhoto = findViewById(R.id.avatarPhoto);
         avatarLetter = findViewById(R.id.avatar);
+        // Force a true oval clip: relying on the background shape's outline
+        // left square photo corners sticking out past the ring on some OEMs.
+        android.view.ViewOutlineProvider ovalClip = new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(android.view.View view, android.graphics.Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        };
+        avatarPhoto.setOutlineProvider(ovalClip);
+        avatarPhoto.setClipToOutline(true);
+        android.view.View changePhoto = findViewById(R.id.changePhoto);
+        if (changePhoto != null) {
+            changePhoto.setOutlineProvider(ovalClip);
+            changePhoto.setClipToOutline(true);
+        }
         descriptionField = findViewById(R.id.channelDescription);
         omemoSwitch = findViewById(R.id.omemoSwitch);
         memberCount = findViewById(R.id.memberCount);
