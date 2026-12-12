@@ -344,11 +344,15 @@
     <string name="err_password_short">Пароль слишком короткий (минимум 6 символов)</string>
     <string name="err_login_taken">Этот логин уже занят. Выберите другой.</string>
     <string name="err_username_empty">Введите логин</string>
-    <string name="err_username_short">Логин слишком короткий (минимум 5 символов, короткие имена из 4 букв запрещены)</string>
+    <string name="err_username_short">Логин слишком короткий (минимум 3 символа)</string>
     <string name="err_username_long">Логин слишком длинный</string>
     <string name="err_username_chars">Буквы, цифры, точка, _, + или -</string>
     <string name="err_username_start">Логин не может начинаться с символа</string>
     <string name="err_username_reserved">Это имя зарезервировано</string>
+    <string name="err_username_bot_suffix">Обычный логин не должен заканчиваться на _bot — это суффикс ботов</string>
+    <string name="username_invalid">Недопустимое имя: с буквы, латиница/цифры/_, 3–30 символов</string>
+    <string name="username_taken">Это имя уже занято</string>
+    <string name="room_username_hint">@username канала или группы</string>
     <string name="logs_saved">Логи сохранены</string>
     <string name="logs_save_failed">Не удалось сохранить: %1$s</string>
     <string name="logs_menu_send">Отправить логи</string>

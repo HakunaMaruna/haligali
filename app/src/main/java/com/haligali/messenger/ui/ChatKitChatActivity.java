@@ -101,6 +101,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     private Msg editingMsg = null;
+    private final java.util.List<String> mentionCandidates = new java.util.ArrayList<>();
     /** Fingerprint of the rendered thread: store ticks that change nothing skip the diff. */
     private String lastRenderedSignature = null;
     private String lastRenderedLastId = null;
@@ -203,7 +204,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
-        ((TextView) findViewById(R.id.title)).setText(titleBase);
+        String shownTitle = titleBase;
+        try {
+            boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
+            boolean shop = com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.SHOP;
+            if (!fav && !shop) {
+                String at = com.haligali.messenger.util.Usernames.atName(peer);
+                if (!at.isEmpty()) shownTitle = at;
+            }
+        } catch (Throwable ignored) {}
+        ((TextView) findViewById(R.id.title)).setText(shownTitle);
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
@@ -438,7 +448,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 updateSendIcon();
                 if (s != null && s.length() > 0) maybeSendComposing();
             }
-            @Override public void afterTextChanged(Editable s) {}
+            @Override public void afterTextChanged(Editable s) { updateMentionBar(s); }
         });
 
         // Restore an unsent draft so closing/reopening the chat never loses typing.
@@ -476,6 +486,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
 
         ChatStore.ensureThread(peer, title);
+        loadMentionCandidates();
         handleIncomingShare(getIntent());
         refresh();
         // Opened from the wall: land on the exact post, not on the newest one.
@@ -1028,6 +1039,113 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
             if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
             menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+        }
+
+        private void loadMentionCandidates() {
+            new Thread(() -> {
+                try {
+                    java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+                    String own = "";
+                    try { own = xmpp.ownLocalpart(); } catch (Throwable ignored) {}
+                    if (XmppManager.isConferenceJid(peer)) {
+                        for (String u : xmpp.roomOccupants(peer)) {
+                            if (u != null && !u.isEmpty()) set.add(u);
+                        }
+                    } else {
+                        String pl = com.haligali.messenger.util.Usernames.localpart(peer);
+                        if (!pl.isEmpty()) set.add(pl);
+                        try {
+                            for (String fj : com.haligali.messenger.util.FriendsStore.list(this)) {
+                                set.add(com.haligali.messenger.util.Usernames.localpart(fj));
+                            }
+                        } catch (Throwable ignored) {}
+                        try {
+                            for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                                if (c.type == com.haligali.messenger.model.ChatType.DIRECT
+                                        || c.type == com.haligali.messenger.model.ChatType.SHOP) {
+                                    set.add(com.haligali.messenger.util.Usernames.localpart(c.peer));
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    set.remove("");
+                    if (own != null && !own.isEmpty()) set.remove(own.toLowerCase(java.util.Locale.ROOT));
+                    synchronized (mentionCandidates) {
+                        mentionCandidates.clear();
+                        mentionCandidates.addAll(set);
+                    }
+                } catch (Throwable ignored) {}
+            }, "mention-cands").start();
+        }
+
+        private static boolean isMentionChar(char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        }
+
+        private void updateMentionBar(android.text.Editable s) {
+            View bar = findViewById(R.id.mentionBar);
+            android.widget.LinearLayout list = findViewById(R.id.mentionList);
+            if (bar == null || list == null || s == null) return;
+            int cursor = input.getSelectionStart();
+            if (cursor < 0 || cursor > s.length()) cursor = s.length();
+            int at = -1;
+            for (int i = cursor - 1; i >= 0; i--) {
+                char ch = s.charAt(i);
+                if (ch == '@') { at = i; break; }
+                if (!isMentionChar(ch)) break;
+            }
+            if (at < 0 || (at > 0 && !Character.isWhitespace(s.charAt(at - 1)))) {
+                bar.setVisibility(View.GONE);
+                return;
+            }
+            String q = s.subSequence(at + 1, cursor).toString().toLowerCase(java.util.Locale.ROOT);
+            if (q.isEmpty()) {
+                bar.setVisibility(View.GONE);
+                return;
+            }
+            java.util.List<String> matches = new java.util.ArrayList<>();
+            synchronized (mentionCandidates) {
+                for (String cand : mentionCandidates) {
+                    if (cand.startsWith(q)) {
+                        matches.add(cand);
+                        if (matches.size() >= 8) break;
+                    }
+                }
+            }
+            if (matches.isEmpty()) {
+                bar.setVisibility(View.GONE);
+                return;
+            }
+            final int atPos = at;
+            final int curPos = cursor;
+            list.removeAllViews();
+            for (final String cand : matches) {
+                TextView chip = new TextView(this);
+                chip.setText("@" + cand);
+                chip.setTextColor(getColor(R.color.text_primary));
+                chip.setTextSize(14);
+                chip.setPadding(dp(12), dp(7), dp(12), dp(7));
+                chip.setBackgroundResource(R.drawable.bg_fmt_button);
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(dp(6));
+                chip.setLayoutParams(lp);
+                chip.setOnClickListener(v -> {
+                    try {
+                        android.text.Editable et = input.getText();
+                        int st = Math.min(atPos, et.length());
+                        int en = Math.min(curPos, et.length());
+                        if (st <= en) {
+                            et.replace(st, en, "@" + cand + " ");
+                            input.setSelection(st + cand.length() + 2);
+                        }
+                    } catch (Throwable ignored) {}
+                    bar.setVisibility(View.GONE);
+                });
+                list.addView(chip);
+            }
+            bar.setVisibility(View.VISIBLE);
         }
 
         private void startEdit(Msg msg) {

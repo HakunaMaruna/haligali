@@ -156,7 +156,7 @@ def raw_lines(s):
 import re
 
 BOTS_FILE = "/opt/botfather/bots.json"
-BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
+BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
 
 def bots_load():
@@ -902,6 +902,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/rooms":
                 name=(body.get("name") or "").strip().lower(); title=(body.get("title") or name).strip(); desc=(body.get("description") or "").strip()
                 if not safe_name(name): return self.send_json({"error":"bad_room_name"},400)
+                if not re.fullmatch(r"[a-z][a-z0-9_]{2,29}", name): return self.send_json({"error":"bad_room_name"},400)
                 ej(["create_room", name, MUC_SERVICE, DOMAIN])
                 for k,v in [("title",title[:255]),("description",desc[:2000]),("public","true" if body.get("public",True) else "false"),("members_only","true" if body.get("membersOnly") else "false"),("persistent","true" if body.get("persistent",True) else "false"),("moderated","true" if body.get("moderated",True) else "false"),("mam","true" if body.get("mam",True) else "false")]:
                     ej(["change_room_option", name, MUC_SERVICE, k, v])
@@ -932,6 +933,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/users":
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                if user.endswith("_bot"): return self.send_json({"error":"bot_suffix_reserved"},400)
                 if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
                 ej(["register", user, DOMAIN, password]); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
             parts = [x for x in path.split("/") if x]

@@ -245,14 +245,16 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge,
                     ChannelCatalogActivity.this, ch.jid, ChatStore.typeOf(ch.jid));
             String d = ch.description == null ? "" : ch.description.trim();
+            String at = com.haligali.messenger.util.Usernames.atName(ch.jid);
             if (d.isEmpty()) {
-                desc.setText(getString(R.string.channel_description_hint));
+                desc.setText(at.isEmpty() ? getString(R.string.channel_description_hint) : at);
             } else {
                 String html = d;
                 if (html.contains("&lt;")) {
                     html = html.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
                 }
-                desc.setText(android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY));
+                desc.setText((at.isEmpty() ? "" : at + "\n")
+                        + android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY));
             }
             desc.setVisibility(View.VISIBLE);
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;

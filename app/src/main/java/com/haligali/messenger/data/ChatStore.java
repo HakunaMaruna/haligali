@@ -326,8 +326,22 @@ public final class ChatStore {
 
     private static boolean isMention(String text) {
         if (text == null || ownLocal == null || ownLocal.isEmpty()) return false;
-        String t = text.toLowerCase();
-        return t.contains("@" + ownLocal);
+        // Word-boundary match: "@alice" inside "@alice2" or an email must not count.
+        String t = text.toLowerCase(java.util.Locale.ROOT);
+        String needle = "@" + ownLocal.toLowerCase(java.util.Locale.ROOT);
+        int i = t.indexOf(needle);
+        while (i >= 0) {
+            int after = i + needle.length();
+            boolean badBefore = i > 0 && isUsernameChar(t.charAt(i - 1));
+            boolean badAfter = after < t.length() && isUsernameChar(t.charAt(after));
+            if (!badBefore && !badAfter) return true;
+            i = t.indexOf(needle, i + 1);
+        }
+        return false;
+    }
+
+    private static boolean isUsernameChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
     }
 
     public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); persistAll(); } }

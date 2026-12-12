@@ -384,22 +384,39 @@ public class XmppManager {
         }
     }
 
-    public String createChannel(String name) { return createRoom(name, false); }
+    public String createChannel(String name) { return createRoom(name, false, null); }
+
+    /** Create a channel with an explicit @username (room localpart), or null when taken/invalid. */
+    public String createChannel(String name, String username) { return createRoom(name, false, username); }
 
     /** Group chat: same MUC room without moderation, so every member can post. */
-    public String createGroup(String name) { return createRoom(name, true); }
+    public String createGroup(String name) { return createRoom(name, true, null); }
 
-    private String createRoom(String name, boolean group) {
+    /** Create a group chat with an explicit @username (room localpart), or null when taken/invalid. */
+    public String createGroup(String name, String username) { return createRoom(name, true, username); }
+
+    private String createRoom(String name, boolean group, String explicitUsername) {
         if (conn == null || name == null || name.trim().isEmpty()) return null;
         ChatStore.init(ctx);
         try {
-            String slug = name.toLowerCase().replaceAll("[^a-z0-9]", "");
-            if (slug.isEmpty()) slug = "ch" + System.currentTimeMillis();
+            boolean explicit = explicitUsername != null && !explicitUsername.trim().isEmpty();
+            String slug;
+            if (explicit) {
+                slug = com.haligali.messenger.util.Usernames.normalize(explicitUsername)
+                        .replaceAll("[^a-z0-9_]", "");
+                if (slug.isEmpty()) return null;
+            } else {
+                slug = name.toLowerCase().replaceAll("[^a-z0-9]", "");
+                if (slug.isEmpty()) slug = "ch" + System.currentTimeMillis();
+            }
             String roomJid = slug + "@conference." + domain;
             // Avoid colliding with an existing room (channel vs group slug clash).
+            // An explicitly chosen username is never silently suffixed: the
+            // caller validates availability up front and must retry differently.
             try {
                 for (String existing : listChannels()) {
                     if (roomJid.equalsIgnoreCase(existing)) {
+                        if (explicit) return null;
                         slug = slug + (System.currentTimeMillis() % 100000);
                         roomJid = slug + "@conference." + domain;
                         break;
@@ -1118,6 +1135,12 @@ public class XmppManager {
     public String ownLocalpart() { return localpart(ownBareJid(), domain); }
 
     /** Display name for a JID: just the localpart (domain hidden). */
+    /** "@localpart" for display, falling back to the plain localpart. */
+    public static String atNameOrDisplay(String jid) {
+        String at = com.haligali.messenger.util.Usernames.atName(jid);
+        return at.isEmpty() ? displayName(jid) : at;
+    }
+
     public static String displayName(String jid) {
         if (jid == null) return "";
         String b = bare(jid);
@@ -3637,6 +3660,74 @@ public class XmppManager {
      * evidence: it is us, it is in our friends/roster, or its vCard actually
      * carries data (avatar/photo/name).
      */
+    /** True when a MUC room with this JID exists (disco#info muc identity/feature). */
+    public boolean roomExists(String roomJid) {
+        if (conn == null || roomJid == null || roomJid.trim().isEmpty()) return false;
+        try {
+            org.jxmpp.jid.EntityBareJid e = org.jxmpp.jid.impl.JidCreate.entityBareFrom(normalizeJid(roomJid.trim()));
+            org.jivesoftware.smackx.disco.ServiceDiscoveryManager sdm =
+                    org.jivesoftware.smackx.disco.ServiceDiscoveryManager.getInstanceFor(conn);
+            Object infoObj = sdm.discoverInfo(e);
+            if (infoObj == null) return false;
+            org.jivesoftware.smackx.disco.packet.DiscoverInfo info =
+                    (org.jivesoftware.smackx.disco.packet.DiscoverInfo) infoObj;
+            for (org.jivesoftware.smackx.disco.packet.DiscoverInfo.Identity id : info.getIdentities()) {
+                String cat = id.getCategory();
+                if ("conference".equals(cat) || "muc".equals(cat)) return true;
+            }
+            return info.getFeatures().contains("http://jabber.org/protocol/muc");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Best-effort global @username availability across users and rooms.
+     * ejabberd exposes no user search, so user detection relies on positive
+     * evidence (see userExists); room detection via disco is authoritative.
+     */
+    public boolean usernameTaken(String username) {
+        String u = com.haligali.messenger.util.Usernames.normalize(username);
+        if (u.isEmpty()) return true;
+        try {
+            if (userExists(u + "@" + domain)) return true;
+        } catch (Throwable ignored) {}
+        try {
+            for (String f : com.haligali.messenger.util.FriendsStore.list(ctx)) {
+                if (u.equals(com.haligali.messenger.util.Usernames.localpart(f))) return true;
+            }
+        } catch (Throwable ignored) {}
+        return roomExists(u + "@conference." + domain);
+    }
+
+    /** Usernames (nicks) of current room occupants, for @mention autocomplete. */
+    public java.util.List<String> roomOccupants(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null || roomJid == null) return out;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return out;
+            for (org.jxmpp.jid.Jid j : muc.getOccupants()) {
+                try {
+                    String full = j.toString();
+                    int slash = full.lastIndexOf('/');
+                    String nick = slash >= 0 ? full.substring(slash + 1) : full;
+                    String u = com.haligali.messenger.util.Usernames.localpart(nick);
+                    if (!u.isEmpty()) out.add(u);
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "occupants failed " + roomJid + ": " + t);
+        }
+        if (out.isEmpty()) {
+            for (String bare : channelMembers(roomJid)) {
+                String u = com.haligali.messenger.util.Usernames.localpart(bare);
+                if (!u.isEmpty()) out.add(u);
+            }
+        }
+        return out;
+    }
+
     public boolean userExists(String jid) {
         String normalized = normalizeJid(jid);
         if (normalized == null || normalized.isEmpty()) return false;
@@ -3804,7 +3895,7 @@ public class XmppManager {
 
     private String buildReplyPreview(Msg ref, String peer) {
         if (ref == null) return "Ответ\u241FСообщение";
-        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
+        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
         String text;
         if (ref.deletedForAll) {
             text = "Сообщение";
@@ -3835,7 +3926,7 @@ public class XmppManager {
         // Sender encoded from its own perspective: "Вы" means "original was mine".
         // For an incoming reply, "mine" (sender's own) should be shown as sender name.
         if (!outgoingMsg && "Вы".equals(author)) {
-            author = com.haligali.messenger.XmppManager.displayName(peer);
+            author = com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
         }
         // For outgoing synced copy (rare), keep as-is.
         if (author == null || author.trim().isEmpty()) author = "Ответ";

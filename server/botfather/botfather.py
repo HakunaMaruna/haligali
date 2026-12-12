@@ -37,8 +37,12 @@ RESERVED = {
     "admin", "alice", "bob", "botfather", "support", "system", "root", "xmpp",
     "server", "official", "help", "test", "null", "webmaster", "postmaster",
     "haligali", "hali", "gali", "hydra", "moderator", "mod", "owner", "api",
+    "users", "user", "channels", "channel", "groups", "group", "chat", "chats",
+    "search", "catalog", "settings", "profile", "news", "info", "about",
+    "login", "register", "home", "welcome", "security", "abuse", "service",
+    "staff", "team", "mail", "press", "office",
 }
-NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
 HELP_TEXT = """Я BotFather — выдаю токены ботам HaliGali.
 
@@ -282,7 +286,7 @@ class BotFather(slixmpp.ClientXMPP):
             return
         name = parts[1].strip().lower().lstrip("@")
         if not NAME_RE.match(name):
-            self.send_text(bare, "❌ Имя не подходит: только латинские буквы/цифры/_ , начинается с буквы, длина 3-30. Пример: /newbot echo_bot")
+            self.send_text(bare, "❌ Имя не подходит: имя бота обязательно должно заканчиваться на _bot (латиница с буквы, цифры и _, всего до 30 символов). Пример: /newbot echo_bot")
             return
         if name in RESERVED:
             self.send_text(bare, "❌ Это имя занято системой, выберите другое.")

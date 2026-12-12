@@ -492,6 +492,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
         final EditText input = menu.findViewById(R.id.inputJid);
+        View unameField = menu.findViewById(R.id.inputUsername);
+        if (unameField != null) unameField.setVisibility(View.GONE);
         menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
         menu.findViewById(R.id.btnOk).setOnClickListener(v -> {
             String raw = input.getText().toString().trim();
@@ -543,6 +545,30 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         PopupKit.close(menu, popup::dismiss);
         final EditText input = menu.findViewById(R.id.inputJid);
         input.setHint(R.string.group_name_hint);
+        final EditText unameInput = menu.findViewById(R.id.inputUsername);
+        final boolean[] unameTouched = {false};
+        final boolean[] applyingSuggestion = {false};
+        if (unameInput != null) {
+            unameInput.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+                @Override public void onTextChanged(CharSequence s, int st, int b, int c) {
+                    if (!applyingSuggestion[0]) unameTouched[0] = true;
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+            input.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+                @Override public void onTextChanged(CharSequence s, int st, int b, int c) {
+                    if (!unameTouched[0]) {
+                        applyingSuggestion[0] = true;
+                        unameInput.setText(com.haligali.messenger.util.Usernames.suggestSlug(s.toString()));
+                        unameInput.setSelection(unameInput.getText().length());
+                        applyingSuggestion[0] = false;
+                    }
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
         TextView titleTv = menu.findViewById(R.id.dialogTitle);
         if (titleTv != null) titleTv.setText(R.string.new_group);
         final boolean[] groupSel = {startAsGroup};
@@ -607,8 +633,21 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             String name = input.getText().toString().trim();
             if (name.isEmpty()) return;
             new Thread(() -> {
-                String roomJid = groupSel[0] ? XmppManager.get(this).createGroup(name)
-                        : XmppManager.get(this).createChannel(name);
+                String uname = unameInput == null ? ""
+                        : com.haligali.messenger.util.Usernames.normalize(unameInput.getText().toString());
+                if (!uname.isEmpty()) {
+                    if (!com.haligali.messenger.util.Usernames.isValid(uname)) {
+                        ui.post(() -> Toast.makeText(this, R.string.username_invalid, Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                    if (XmppManager.get(this).usernameTaken(uname)) {
+                        ui.post(() -> Toast.makeText(this, R.string.username_taken, Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                }
+                String roomJid = groupSel[0]
+                        ? XmppManager.get(this).createGroup(name, uname.isEmpty() ? null : uname)
+                        : XmppManager.get(this).createChannel(name, uname.isEmpty() ? null : uname);
                 if (groupSel[0] && roomJid != null && !roomJid.isEmpty()) {
                     for (String inv : pickedMembers) {
                         try { XmppManager.get(this).inviteToChannel(roomJid, inv); } catch (Throwable ignored) {}
@@ -691,7 +730,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         List<Conversation> convs = ChatStore.conversations();
         BottomIsland.updateBadges(this);
         java.util.ArrayList<Conversation> filtered = new java.util.ArrayList<>();
-        String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.getDefault());
+        final java.util.Map<String, Integer> searchScores = new java.util.HashMap<>();
+        String q = com.haligali.messenger.util.Usernames.normalizeQuery(searchQuery);
         boolean foldersOn = com.haligali.messenger.util.ChatFolders.isEnabled(this);
         for (Conversation c : convs) {
             // "Избранное" is not a list item: it opens from the star button only.
@@ -708,14 +748,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
             }
             if (q.isEmpty()) { filtered.add(c); continue; }
-            String hay = ((c.title==null?"":c.title) + " " + (c.peer==null?"":c.peer)).toLowerCase(Locale.getDefault());
-            if (hay.contains(q)) filtered.add(c);
+            String local = com.haligali.messenger.util.Usernames.localpart(c.peer);
+            String titleLower = (c.title==null?"":c.title).toLowerCase(Locale.getDefault());
+            String hay = titleLower + " " + (c.peer==null?"":c.peer.toLowerCase(Locale.getDefault())) + " @" + local;
+            int score;
+            if (local.equals(q)) score = 0;
+            else if (local.startsWith(q)) score = 1;
+            else if (titleLower.startsWith(q)) score = 2;
+            else if (hay.contains(q)) score = 3;
+            else continue;
+            searchScores.put(c.peer, score);
+            filtered.add(c);
         }
         // Pinned chats stay on top, everything else is newest-first.
         java.util.Collections.sort(filtered, (a, b) -> {
             boolean pa = com.haligali.messenger.util.ChatPins.isPinned(this, a.peer);
             boolean pb = com.haligali.messenger.util.ChatPins.isPinned(this, b.peer);
             if (pa != pb) return pa ? -1 : 1;
+            int sa = searchScores.getOrDefault(a.peer, 3);
+            int sb = searchScores.getOrDefault(b.peer, 3);
+            if (sa != sb) return Integer.compare(sa, sb);
             return Long.compare(b.lastTimestamp, a.lastTimestamp);
         });
         // Rebuilding the whole ListView on every store tick (presence, typing,
@@ -1018,6 +1070,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
+            if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
+                String at = com.haligali.messenger.util.Usernames.atName(c.peer);
+                if (!at.isEmpty()) titleText = at;
+            }
             String previewText = c.lastMessage == null ? "" : RichText.toPlain(c.lastMessage).replace('\n', ' ');
             boolean typing = com.haligali.messenger.data.ChatStore.isTyping(c.peer);
             if (typing) previewText = getString(R.string.chat_typing_subtitle);
@@ -1066,7 +1122,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         String lp = peer == null ? "" : peer.toLowerCase(Locale.getDefault());
         int at = lp.indexOf('@');
         if (at > 0) lp = lp.substring(0, at);
-        if (lp.equals("botfather") || lp.endsWith("bot")) {
+        if (com.haligali.messenger.util.Usernames.isBot(peer)) {
             tag.setText(getString(R.string.tag_bot));
             tag.setTextColor(getResources().getColor(R.color.white, null));
             tag.setBackgroundResource(R.drawable.tag_bot);

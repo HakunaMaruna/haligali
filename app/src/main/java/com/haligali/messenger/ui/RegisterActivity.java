@@ -81,20 +81,14 @@ public class RegisterActivity extends AppCompatActivity {
 
     private String validateUsername(String user) {
         if (user == null || user.trim().isEmpty()) return getString(R.string.err_username_empty);
-        String u = user.trim().toLowerCase(Locale.ROOT);
-        if (u.length() < 5) return getString(R.string.err_username_short);
-        if (u.length() > 32) return getString(R.string.err_username_long);
-        if (!u.matches("[\\p{L}0-9._+\\-]+")) return getString(R.string.err_username_chars);
-        if (u.startsWith(".") || u.startsWith("-") || u.startsWith("_")) return getString(R.string.err_username_start);
-        String[] banned = {"admin","administrator","moderator","moder","support","system","root","owner","haligali",
-                "server","xmpp","jabber","postmaster","hostmaster","webmaster","abuse","security","info","help",
-                "contact","official","staff","team","service","bot","null","test","guest","user",
-                "api","app","mail","news","channel","channels","group","groups","chat","chats",
-                "message","messages","media","auth","login","register","account","accounts",
-                "settings","profile","store","pay","payment","advertising","ads","press","office","company"};
-        for (String b : banned) {
-            if (u.equals(b)) return getString(R.string.err_username_reserved);
-        }
+        String u = com.haligali.messenger.util.Usernames.normalize(user);
+        // The _bot suffix is reserved for BotFather-issued bot accounts.
+        if (u.endsWith("_bot")) return getString(R.string.err_username_bot_suffix);
+        if (u.length() < 3) return getString(R.string.err_username_short);
+        if (u.length() > 30) return getString(R.string.err_username_long);
+        if (!u.matches("[a-z0-9_]+")) return getString(R.string.err_username_chars);
+        if (!u.matches("[a-z][a-z0-9_]*")) return getString(R.string.err_username_start);
+        if (com.haligali.messenger.util.Usernames.isReserved(u)) return getString(R.string.err_username_reserved);
         return null;
     }
 

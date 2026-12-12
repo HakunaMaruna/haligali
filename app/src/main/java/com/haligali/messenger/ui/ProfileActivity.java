@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -28,7 +29,15 @@ public class ProfileActivity extends AppCompatActivity {
         if (jid == null) jid = "";
 
         ((TextView) findViewById(R.id.name)).setText(title);
-        ((TextView) findViewById(R.id.jid)).setText(XmppManager.displayName(jid));
+        TextView jidView = findViewById(R.id.jid);
+        String atName = com.haligali.messenger.util.Usernames.atName(jid);
+        jidView.setText(atName.isEmpty() ? XmppManager.displayName(jid) : atName);
+        final String profileJid = jid;
+        jidView.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("jid", profileJid));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        });
 
         String own = XmppManager.get(this).ownBareJid();
         boolean self = bare(own).equalsIgnoreCase(bare(jid));

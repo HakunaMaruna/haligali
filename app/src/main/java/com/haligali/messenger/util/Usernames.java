@@ -1,0 +1,94 @@
+package com.haligali.messenger.util;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Canonical @username rules for every account kind. The XMPP localpart IS the
+ * username (user@domain, bot@domain, room@conference.domain), so display,
+ * search, mentions and deep links all derive from it — no extra registry.
+ *
+ * <ul>
+ *   <li>user:   {@code ^[a-z][a-z0-9_]{2,29}$}</li>
+ *   <li>bot:    {@code ^[a-z][a-z0-9_]{1,25}_bot$} (mandatory _bot suffix)</li>
+ *   <li>room:   same as user (channel/group MUC localpart)</li>
+ * </ul>
+ * BotFather (server) enforces the same patterns; keep them in sync.
+ */
+public final class Usernames {
+    public static final Pattern USERNAME_RE = Pattern.compile("^[a-z][a-z0-9_]{2,29}$");
+    public static final Pattern BOT_RE = Pattern.compile("^[a-z][a-z0-9_]{1,25}_bot$");
+    /** Word-boundary @mention in message text (group 1 = username without @). */
+    public static final Pattern MENTION_RE =
+            Pattern.compile("(?<![a-z0-9_])@([a-z][a-z0-9_]{2,29})(?![a-z0-9_])", Pattern.CASE_INSENSITIVE);
+
+    public static final Set<String> RESERVED = new HashSet<>(Arrays.asList(
+            "admin", "administrator", "botfather", "support", "system", "root", "owner",
+            "xmpp", "server", "official", "help", "test", "null", "webmaster", "postmaster",
+            "haligali", "hydra", "moderator", "mod", "api", "users", "user", "channels",
+            "channel", "groups", "group", "chat", "chats", "search", "catalog", "settings",
+            "profile", "news", "info", "about", "login", "register", "home", "welcome",
+            "security", "abuse", "service", "staff", "team", "mail", "press", "office"));
+
+    private Usernames() {}
+
+    /** Lowercased bare localpart of a JID/username, leading '@' stripped. */
+    public static String localpart(String jid) {
+        if (jid == null) return "";
+        String s = jid.trim().toLowerCase(Locale.ROOT);
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        int at = s.indexOf('@');
+        if (at >= 0) s = s.substring(0, at);
+        if (s.startsWith("@")) s = s.substring(1);
+        return s.trim();
+    }
+
+    /** "@alice" for any user/bot/room JID, or "" when unusable. */
+    public static String atName(String jid) {
+        String lp = localpart(jid);
+        return lp.isEmpty() ? "" : "@" + lp;
+    }
+
+    public static String normalize(String candidate) {
+        return localpart(candidate);
+    }
+
+    public static boolean isValid(String candidate) {
+        String u = normalize(candidate);
+        return USERNAME_RE.matcher(u).matches() && !RESERVED.contains(u);
+    }
+
+    public static boolean isValidBot(String candidate) {
+        String u = normalize(candidate);
+        return BOT_RE.matcher(u).matches() && !RESERVED.contains(u);
+    }
+
+    public static boolean isReserved(String candidate) {
+        return RESERVED.contains(normalize(candidate));
+    }
+
+    /** Bot accounts: mandatory _bot suffix (system botfather account exempt). */
+    public static boolean isBot(String jid) {
+        String lp = localpart(jid);
+        return lp.equals("botfather") || lp.endsWith("_bot");
+    }
+
+    /** Search query normalization: trim, lowercase, drop leading '@'. */
+    public static String normalizeQuery(String q) {
+        if (q == null) return "";
+        String s = q.trim().toLowerCase(Locale.ROOT);
+        if (s.startsWith("@")) s = s.substring(1).trim();
+        return s;
+    }
+
+    /** Slug suggestion for a room username from a human title ("Мой Канал!" -> "мойканал" filtered to [a-z0-9_]). */
+    public static String suggestSlug(String title) {
+        if (title == null) return "";
+        String s = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "");
+        return s;
+    }
+}

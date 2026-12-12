@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.util.Usernames;
 import com.haligali.messenger.util.VoicePlayer;
 
 import java.io.File;
@@ -421,6 +422,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     if (cs >= 0 && ce > cs) spanned.setSpan(new RichText.Spoiler(), cs, ce, cf);
                 }
             }
+            // @username mentions: accent-bold highlight (word-boundary aware).
+            try {
+                java.util.regex.Matcher mm = Usernames.MENTION_RE.matcher(spanned);
+                while (mm.find()) {
+                    int s = mm.start(), e = mm.end();
+                    if (s >= 0 && e > s && e <= spanned.length()) {
+                        spanned.setSpan(new ForegroundColorSpan(0xFF7FC4FF), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        spanned.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                }
+            } catch (Throwable ignored) {}
             return spanned;
         } catch (Throwable t) {
             // Keep the old rendered text if linkification is unavailable; the
@@ -1720,7 +1732,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static String fullReplyPreview(Msg ref, String peer) {
         if (ref == null) return null;
-        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.displayName(peer);
+        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
         String text;
         if (ref.deletedForAll) {
             text = "Сообщение";

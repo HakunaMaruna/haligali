@@ -175,7 +175,7 @@
       </table></div></div>`;
     const nb=document.getElementById('newBot');
     if(nb) nb.addEventListener('click', async()=>{
-      const name=prompt('Имя бота (латиница строчная, 3-30 символов, напр. echo_bot)'); if(!name) return;
+      const name=prompt('Имя бота (латиница с буквы, обязательно окончание _bot, напр. echo_bot)'); if(!name) return;
       const owner=prompt('Владелец (JID)','alice@localhost')||'alice@localhost';
       const r=await apiFetch('/api/bots',{method:'POST',body:JSON.stringify({name:name.trim().toLowerCase(),owner:owner.trim().toLowerCase()})});
       if(r&&r.token) prompt('Токен бота — сохраните, больше не покажется:', r.token);
