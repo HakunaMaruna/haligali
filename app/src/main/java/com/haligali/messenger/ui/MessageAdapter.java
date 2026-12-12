@@ -1802,6 +1802,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // padding, which other bind paths reset): quote, player and meta
             // all share the same left/right/top/bottom inset from the plate.
             h.bubble.setPadding(0, 0, 0, 0);
+            // Size the bubble to the player (not the fixed bubbleMax width):
+            // short voices get a compact bubble centered on the player instead
+            // of a capsule stretched flush to the plate's right edge.
+            ViewGroup.LayoutParams blp = h.bubble.getLayoutParams();
+            if (blp != null) {
+                blp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.bubble.setLayoutParams(blp);
+            }
             if (h.replyBlock != null) {
                 setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 6);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
@@ -1811,7 +1819,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) {
                 setChildMarginsDp(h, h.voiceRow, 12, 0, 12, 0);
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
-                vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                int durSec = (int) Math.max(0, m.durationMs / 1000);
+                vlp.width = dp(h, 210 + Math.min(110, durSec * 3));
                 h.voiceRow.setLayoutParams(vlp);
             }
             setChildMarginsDp(h, h.metaRow, 12, 0, 12, 12);
