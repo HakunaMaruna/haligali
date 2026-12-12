@@ -663,6 +663,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // burst; grouping only tightens the spacing between bubbles.
         h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
+        if (h.authorRow != null) h.authorRow.setVisibility(View.GONE);
+        bindAuthorHeader(h, m);
 
         // Article: a full-width card instead of a narrow bubble. Rendered in
         // every thread (forwarded copies in Favorites/DMs keep HGART1 markup
@@ -2259,6 +2261,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final View replyLine;
+        final View authorRow;
+        final TextView authorAvatar, authorName;
+        final ImageView authorPhoto;
         final View metaRow, imageMetaBar;
         final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
         final TextView commentActionText, articleCommentActionText;
@@ -2292,6 +2297,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             fileAction = v.findViewById(R.id.fileAction);
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
+            authorRow = v.findViewById(R.id.authorRow);
+            authorAvatar = v.findViewById(R.id.authorAvatar);
+            authorPhoto = v.findViewById(R.id.authorPhoto);
+            authorName = v.findViewById(R.id.authorName);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
             replyLine = v.findViewById(R.id.replyLine);
@@ -2332,6 +2341,41 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
+
+    /** Author header (photo + name) inside a comment bubble for other people's comments. */
+    private void bindAuthorHeader(H h, Msg m) {
+        if (h.authorRow == null || !commentsMode || m == null || m.outgoing) return;
+        String authorJid = authorJidOf(m);
+        if (authorJid == null) return;
+        Context ctx = h.itemView.getContext();
+        String at = com.haligali.messenger.util.Usernames.atName(authorJid);
+        String name = at.isEmpty() ? com.haligali.messenger.XmppManager.displayName(authorJid) : at;
+        if (h.authorName != null) h.authorName.setText(name);
+        android.graphics.Bitmap bmp = com.haligali.messenger.util.AvatarStore.load(ctx, authorJid);
+        if (bmp != null && h.authorPhoto != null) {
+            h.authorPhoto.setImageBitmap(bmp);
+            h.authorPhoto.setVisibility(View.VISIBLE);
+            if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
+        } else {
+            if (h.authorPhoto != null) h.authorPhoto.setVisibility(View.GONE);
+            if (h.authorAvatar != null) {
+                h.authorAvatar.setVisibility(View.VISIBLE);
+                String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.getDefault());
+                h.authorAvatar.setText(authorJid.toLowerCase(Locale.ROOT).startsWith("botfather@") ? "🤖" : letter);
+            }
+        }
+        h.authorRow.setVisibility(View.VISIBLE);
+    }
+
+    private static String authorJidOf(Msg m) {
+        if (m == null || m.author == null || m.author.trim().isEmpty()) return null;
+        String a = m.author.trim();
+        if (a.contains("@")) {
+            int slash = a.indexOf('/');
+            return slash >= 0 ? a.substring(0, slash) : a;
+        }
+        return a + "@localhost";
+    }
 
     /** Telegram-style comment row under a channel post/article, when enabled. */
     private void bindCommentAction(H h, Msg m, View row, TextView text, View divider) {

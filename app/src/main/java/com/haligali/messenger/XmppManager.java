@@ -1100,6 +1100,87 @@ public class XmppManager {
         }
     }
 
+    /** Send a media comment (photo/voice/video/audio/file) under a channel post. */
+    public boolean sendChannelCommentMedia(String channelJid, String postId, String postPreview,
+                                           android.net.Uri source, String kind, String caption,
+                                           long durationMs, String waveform) {
+        if (channelJid == null || postId == null || postId.isEmpty() || source == null || kind == null) return false;
+        ChatStore.init(ctx);
+        if (ctx != null && !com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, channelJid)) {
+            com.haligali.messenger.util.DiagLog.w("COMMENT", "media comment blocked (disabled) channel=" + channelJid);
+            return false;
+        }
+        if (!ensureDiscussionRoom(channelJid, true)) return false;
+        String discussionJid = com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
+        String stanzaId = java.util.UUID.randomUUID().toString();
+        com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg(
+                discussionJid, true, caption == null ? "" : caption, true);
+        m.id = stanzaId;
+        m.timestamp = System.currentTimeMillis();
+        m.status = 1;
+        m.mediaKind = kind;
+        m.mime = com.haligali.messenger.util.MediaStore.guessMime(ctx, source, null);
+        m.fileName = com.haligali.messenger.util.MediaStore.guessName(ctx, source, kind);
+        m.durationMs = durationMs;
+        m.waveform = waveform;
+        m.mediaLocalPath = source.toString();
+        if ("image".equals(kind)) m.imageUri = source.toString();
+        if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
+        m.replyToId = postId;
+        m.replyPreview = postPreview;
+        ChatStore.addMessage(m);
+        ChatStore.updateUploadProgress(m.id, 0, true);
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(discussionJid);
+            if (!muc.isJoined()) return false;
+            com.haligali.messenger.util.MediaStore.UploadResult up = uploadEncryptedMedia(source,
+                    pct -> ChatStore.updateUploadProgress(stanzaId, pct, true));
+            m.mediaUrl = up.url;
+            m.mediaKey = up.keyB64;
+            ChatStore.updateUploadProgress(m.id, 100, false);
+            String body = com.haligali.messenger.util.MediaStore.buildMediaBody(
+                    kind, up, m.mime, m.fileName, durationMs, waveform,
+                    caption == null ? "" : caption, false);
+            org.jivesoftware.smack.packet.MessageBuilder mb =
+                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
+                            .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+            mb.setBody(body);
+            try {
+                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                        .addAttribute("id", postId)
+                        .addAttribute("to", channelJid)
+                        .build());
+            } catch (Throwable ignored) {}
+            try {
+                org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                        org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                .addAttribute("id", postId);
+                String safePreview = xmlSafe(postPreview == null ? "" : postPreview);
+                if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+                mb.addExtension(b.build());
+            } catch (Throwable ignored) {}
+            try {
+                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comment", CHANNEL_NS)
+                        .addAttribute("post", postId)
+                        .addAttribute("channel", channelJid)
+                        .build());
+            } catch (Throwable ignored) {}
+            muc.sendMessage(mb);
+            ChatStore.updateMediaLocal(m.id, m.mediaLocalPath, m.imageUri);
+            emitMessage(m);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("COMMENT", "media comment failed channel=" + channelJid + " post=" + postId + ": " + t);
+            try {
+                ChatStore.updateUploadProgress(m.id, -1, false);
+                ChatStore.updateMessageStatus(discussionJid, m.id, -1);
+            } catch (Throwable ignored) {}
+            return false;
+        }
+    }
+
     /** Kick a user-archive MAM sync (used after joining a discussion room). */
     public void syncArchiveNow() {
         AbstractXMPPConnection c = conn;
