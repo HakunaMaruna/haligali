@@ -1047,6 +1047,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.setElevation(dp(8));
             PopupKit.close(menu, popup::dismiss);
             ReactionPanel.attach(menu, popup, msg, emoji -> xmpp.setMyReaction(msg.peer, msg.id, emoji));
+            // Hide the keyboard first: with the IME open the centered popup lands
+            // behind the keyboard and only its dark window background is visible.
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
+            } catch (Throwable ignored) {}
+            com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id);
             popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
             View save = menu.findViewById(R.id.actionSave);

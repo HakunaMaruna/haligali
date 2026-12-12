@@ -3132,6 +3132,7 @@ public class XmppManager {
         if (peer == null || msgId == null || msgId.isEmpty()) return;
         String normalized = normalizeJid(peer);
         String clean = emoji == null ? "" : emoji.trim();
+        com.haligali.messenger.util.DiagLog.i("REACT", "set peer=" + normalized + " id=" + msgId + " emoji=" + clean);
         String myKey = myReactionKey(normalized);
         com.haligali.messenger.data.ChatStore.applyReaction(normalized, msgId, myKey, clean, myKey);
         sendControlReliableAsync(normalized, REACT_PREFIX + msgId + ":" + clean, "REACT");
