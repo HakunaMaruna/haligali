@@ -30,6 +30,7 @@
             android:background="@drawable/bg_fmt_button"
             android:focusable="false"
             android:clickable="true"
+            android:visibility="gone"
             android:contentDescription="@string/format_expand"/>
     </LinearLayout>
 

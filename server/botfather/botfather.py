@@ -292,7 +292,10 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, "❌ Это имя занято системой, выберите другое.")
             return
         if name in registered_users():
-            self.send_text(bare, "❌ Пользователь с таким именем уже существует на сервере.")
+            if name in self.bots and self.bots[name].get("owner") == bare:
+                self.send_text(bare, "ℹ️ Бот с таким именем уже существует и принадлежит вам. Используйте /token " + name + " чтобы получить новый токен, или /mybots для списка.")
+            else:
+                self.send_text(bare, "❌ Пользователь с таким именем уже существует на сервере.")
             return
         token = secrets.token_urlsafe(32)
         _rc, out = ejabberdctl("register", name, DOMAIN, token)
@@ -318,7 +321,7 @@ class BotFather(slixmpp.ClientXMPP):
             "Шифрование с приложением HaliGali: бот объявляет ключ сообщением HGKEY1:<base64 SPKI DER P-256>, "
             "получает ключ собеседника таким же сообщением, дальше AES-256-GCM (ключ = SHA-256 от ECDH), "
             "тело сообщения: HGENC1:<base64 iv12+шифротекст>. Открытый текст тоже работает."
-            "\n\nВ приложении боты с именем, заканчивающимся на bot (напр. echo_bot), помечаются чёрным тегом «Бот»."
+            "\n\nВ приложении боты с именем, заканчивающимся на _bot (напр. echo_bot), помечаются тегом «Бот»."
         )
         self.send_text(bare, reply)
 

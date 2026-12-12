@@ -76,9 +76,22 @@ public final class RichTextPanel {
         toggle.setOnClickListener(v -> setExpanded(!expanded));
         toggle.setContentDescription(toggle.getContext().getString(R.string.format_expand));
 
+        // Show the toolbar only while a text range is selected (so formatting
+        // can be applied to it). For plain typing keep the toolbar and the Aa
+        // toggle hidden to avoid stray UI (e.g. the pill rendering oddly on
+        // some OEMs). Selection formatting is still offered on select.
+        toggle.setVisibility(View.GONE);
+        scroll.setVisibility(View.GONE);
         input.setSelectionListener((start, end) -> {
             refresh();
-            if (end > start && !expanded) setExpanded(true);
+            boolean hasSelection = end > start;
+            if (!hasSelection) {
+                if (expanded) collapse();
+                toggle.setVisibility(View.GONE);
+            } else {
+                toggle.setVisibility(View.VISIBLE);
+                if (!expanded) setExpanded(true);
+            }
         });
         input.setShortcutListener(new RichEditText.ShortcutListener() {
             @Override public void onStyleShortcut(RichText.Style style) {
