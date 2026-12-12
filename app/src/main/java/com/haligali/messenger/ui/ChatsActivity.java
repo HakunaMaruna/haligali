@@ -1190,7 +1190,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                             joined ? R.string.channel_joined : R.string.deeplink_join_failed,
                             Toast.LENGTH_SHORT).show());
                 }, "deeplink-join").start();
-            } else if (("chat".equals(section) || "u".equals(section)) && !arg.isEmpty()) {
+            } else if (("chat".equals(section) || "u".equals(section) || "b".equals(section)) && !arg.isEmpty()) {
                 String user = arg.split("@")[0].toLowerCase(java.util.Locale.ROOT);
                 Intent i = new Intent(this, chatActivityClass());
                 i.putExtra(ChatActivity.EXTRA_PEER, user + "@localhost");

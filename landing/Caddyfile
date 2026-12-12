@@ -1,5 +1,14 @@
 hydra.h2onetwork.pro {
-    root * /srv
-    file_server
-    encode zstd gzip
+	encode zstd gzip
+	root * /srv/landing
+
+	@link path /c/* /join/* /chat/* /u/* /b/* /share
+	handle @link {
+		rewrite * /link.html
+		file_server
+	}
+
+	handle {
+		file_server
+	}
 }

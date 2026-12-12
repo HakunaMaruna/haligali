@@ -329,6 +329,36 @@ def public_bots_snapshot():
     return {"generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "bots": out}
 
 
+def public_rooms_snapshot():
+    """Sanitized public rooms for landing pages (private rooms are never listed)."""
+    def load():
+        out = []
+        for r in rooms():
+            if not r.get("public"):
+                continue
+            out.append({
+                "jid": r.get("jid"), "name": r.get("name"), "title": r.get("title"),
+                "description": r.get("description") or "", "occupants": r.get("occupants"),
+                "membersOnly": bool(r.get("membersOnly")), "moderated": bool(r.get("moderated")),
+            })
+        return out
+    return {"generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "rooms": cached("public-rooms", 30, load)}
+
+
+def bot_avatar_bytes(name):
+    """(mime, bytes) for a bot vCard PHOTO, or None. Used by public landing pages."""
+    import base64 as _b64
+    try:
+        mime = (lines(ej(["get_vcard2", name, DOMAIN, "PHOTO", "TYPE"])) or [""])[-1].strip()
+        b64 = "".join((lines(ej(["get_vcard2", name, DOMAIN, "PHOTO", "BINVAL"])) or [""])).strip()
+        if mime not in ("image/png", "image/jpeg") or not b64:
+            return None
+        return mime, _b64.b64decode(b64)
+    except Exception:
+        return None
+
+
 def int_or_none(value):
     try:
         return int(str(value).strip())
@@ -853,7 +883,10 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
-        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+        self.send_header("Cache-Control","no-store")
+        if getattr(self, "path", "").startswith("/api/public/"):
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers(); self.wfile.write(body)
     def _auth_session(self):
         token = _cookie_token(self.headers.get("Cookie"), COOKIE_NAME)
         return token, _session(token)
@@ -867,6 +900,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         public = {"/api/health", "/api/login", "/api/session", "/api/public/bots"}
         if path in public and method == "GET":
+            return True
+        if method == "GET" and path.startswith("/api/public/"):
             return True
         if path == "/api/login" and method == "POST":
             return True
@@ -902,6 +937,23 @@ class Handler(BaseHTTPRequestHandler):
         if REQUIRE_SECURE_COOKIE:
             parts.append("Secure")
         return "; ".join(parts)
+
+    def send_bot_avatar(self, path):
+        parts = [p for p in path.split("/") if p]
+        name = parts[3].strip().lower() if len(parts) >= 5 else ""
+        known = set(bots_load().keys()) | {"botfather", "hydra_updates_bot"}
+        if not re.fullmatch(r"[a-z0-9_]+", name or "") or name not in known:
+            return self.send_json({"error": "not_found"}, 404)
+        got = bot_avatar_bytes(name)
+        if not got:
+            return self.send_json({"error": "not_found"}, 404)
+        mime, data = got
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def serve_static(self, path):
         if not SERVE_STATIC:
@@ -954,6 +1006,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
             elif path == "/api/public/bots": self.send_json(public_bots_snapshot())
+            elif path == "/api/public/rooms": self.send_json(public_rooms_snapshot())
+            elif path.startswith("/api/public/bots/") and path.endswith("/avatar"):
+                self.send_bot_avatar(path)
             elif path == "/api/services": self.send_json(cached("services", 10, services_snapshot))
             elif path == "/api/health": self.send_json({"ok": True})
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)

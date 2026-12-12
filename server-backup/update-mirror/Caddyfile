@@ -14,6 +14,7 @@ backup.h2onetwork.pro {
     }
 
     handle_path /bots/* {
+        header Access-Control-Allow-Origin "*"
         root * /srv/bots
         try_files {path} =404
         file_server

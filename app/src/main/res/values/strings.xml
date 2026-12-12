@@ -18,6 +18,8 @@
     <string name="bots_stats_index">Индекс %1$d</string>
     <string name="botfather_fallback_desc">Создаёт ботов Hydra и помогает ими управлять.</string>
     <string name="bot_open_chat">Открыть чат</string>
+    <string name="bot_address_copied">Адрес бота скопирован</string>
+    <string name="bot_link_copied">Ссылка на бота скопирована</string>
     <string name="bot_change_photo">Сменить фото</string>
     <string name="bot_display_name">Название</string>
     <string name="bot_username_label">Username</string>

@@ -37,9 +37,26 @@
                     android:text="@string/bot_change_photo" android:textColor="@color/hg_primary_text"
                     android:textStyle="bold" android:textSize="14sp"
                     android:background="?attr/selectableItemBackgroundBorderless" android:visibility="gone"/>
-                <TextView android:id="@+id/botUsername" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal" android:layout_marginTop="4dp"
-                    android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                <LinearLayout android:id="@+id/botAddressPill" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal" android:layout_marginTop="10dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/bg_bot_address_pill"
+                    android:paddingStart="14dp" android:paddingEnd="12dp" android:paddingTop="7dp" android:paddingBottom="7dp"
+                    android:clickable="true" android:focusable="true">
+                    <ImageView android:layout_width="16dp" android:layout_height="16dp"
+                        android:src="@drawable/ic_bot" android:contentDescription="@null"/>
+                    <TextView android:id="@+id/botUsername" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="7dp"
+                        android:textColor="@color/hg_primary_text" android:textSize="14sp" android:textStyle="bold"/>
+                    <ImageView android:layout_width="15dp" android:layout_height="15dp" android:layout_marginStart="8dp"
+                        android:src="@drawable/ic_copy" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                </LinearLayout>
+                <TextView android:id="@+id/botExternalText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal" android:layout_marginTop="8dp" android:padding="6dp"
+                    android:textColor="@color/hg_primary_text" android:textSize="12sp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true" android:focusable="true"
+                    android:maxLines="1" android:ellipsize="middle"/>
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

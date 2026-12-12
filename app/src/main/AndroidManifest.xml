@@ -63,6 +63,7 @@
                 <data android:scheme="hydra" android:pathPrefix="/join/"/>
                 <data android:scheme="hydra" android:pathPrefix="/chat/"/>
                 <data android:scheme="hydra" android:pathPrefix="/u/"/>
+                <data android:scheme="hydra" android:pathPrefix="/b/"/>
                 <data android:scheme="hydra" android:host="download"/>
             </intent-filter>
             <intent-filter android:autoVerify="true">
@@ -73,6 +74,7 @@
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/join/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/chat/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/u/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/b/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/share"/>
             </intent-filter>
         </activity>

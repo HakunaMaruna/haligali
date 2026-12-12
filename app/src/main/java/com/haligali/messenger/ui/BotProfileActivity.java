@@ -23,6 +23,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelAddress;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.Usernames;
 
@@ -108,7 +109,28 @@ public class BotProfileActivity extends AppCompatActivity {
             avatarPhoto.setClipToOutline(true);
         }
         TextView username = findViewById(R.id.botUsername);
-        if (username != null) username.setText(at.isEmpty() ? botJid : at);
+        final String address = at.isEmpty() ? botJid : at;
+        if (username != null) username.setText(address);
+        View addressPill = findViewById(R.id.botAddressPill);
+        if (addressPill != null) {
+            addressPill.setOnClickListener(v -> copyText(address, getString(R.string.bot_address_copied)));
+        }
+        final String externalLink = ChannelAddress.botLink(botJid);
+        TextView external = findViewById(R.id.botExternalText);
+        if (external != null) {
+            external.setText(externalLink);
+            external.setVisibility(externalLink.isEmpty() ? View.GONE : View.VISIBLE);
+            external.setOnClickListener(v -> copyText(externalLink, getString(R.string.bot_link_copied)));
+            external.setOnLongClickListener(v -> {
+                if (externalLink.isEmpty()) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(externalLink)));
+                    return true;
+                } catch (Throwable ignored) {
+                    return false;
+                }
+            });
+        }
         View changePhoto = findViewById(R.id.changePhoto);
         if (changePhoto != null) {
             changePhoto.setVisibility(mine ? View.VISIBLE : View.GONE);
@@ -179,6 +201,18 @@ public class BotProfileActivity extends AppCompatActivity {
         ui.postDelayed(() -> { if (!isFinishing() && !isDestroyed()) bindAvatar(); }, 1500);
 
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
+    }
+
+    private void copyText(String text, String toast) {
+        if (text == null || text.isEmpty()) return;
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("hydra", text));
+                Toast.makeText(this, toast, Toast.LENGTH_SHORT).show();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static String extra(Intent in, String key) {

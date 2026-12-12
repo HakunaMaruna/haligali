@@ -42,6 +42,18 @@ public final class ChannelAddress {
         return u.isEmpty() ? "" : "hydra://c/" + u;
     }
 
+    /** External (web) link to a bot or user profile: https://host/b/<username>. */
+    public static String botLink(String jidOrName) {
+        String u = username(jidOrName);
+        return u.isEmpty() ? "" : BASE + "/b/" + u;
+    }
+
+    /** In-app deeplink to a bot/user chat: hydra://b/<username>. */
+    public static String botDeeplink(String jidOrName) {
+        String u = username(jidOrName);
+        return u.isEmpty() ? "" : "hydra://b/" + u;
+    }
+
     /** In-app invite deeplink with token (second variant for shares). */
     public static String inviteDeeplink(String roomJid, String token) {
         String u = username(roomJid);
