@@ -2089,11 +2089,23 @@ public class XmppManager {
                 if (img != null && img.length > 0) {
                     com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
                     com.haligali.messenger.util.DiagLog.i("AVATAR", "cached from " + peerBare + " bytes=" + img.length);
+                    // Nudge store listeners so chat/catalog rows rebind and show the photo.
+                    try {
+                        com.haligali.messenger.data.ChatStore.setStatus(
+                                peerBare, com.haligali.messenger.data.ChatStore.getStatus(peerBare));
+                    } catch (Throwable ignored) {}
                 } else {
                     // No server photo: drop any stale cached image (e.g. left from
                     // an old install's server vCard) so contacts show initials.
+                    boolean hadCached = com.haligali.messenger.util.AvatarStore.lastModified(ctx, peerBare) > 0;
                     com.haligali.messenger.util.AvatarStore.delete(ctx, peerBare);
                     com.haligali.messenger.util.DiagLog.i("AVATAR", "no server avatar for " + peerBare + ", cleared stale cache");
+                    if (hadCached) {
+                        try {
+                            com.haligali.messenger.data.ChatStore.setStatus(
+                                    peerBare, com.haligali.messenger.data.ChatStore.getStatus(peerBare));
+                        } catch (Throwable ignored) {}
+                    }
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "fetch failed for " + peerBare + ": " + t);

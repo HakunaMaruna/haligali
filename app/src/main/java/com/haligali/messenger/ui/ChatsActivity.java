@@ -698,6 +698,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         renderedSignature = null;
         refresh();
+        // Bot logos live in vCard photos; re-fetch them so rows pick up new photos.
+        try {
+            for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                if (c != null && com.haligali.messenger.util.Usernames.isBot(c.peer)) {
+                    x.fetchAvatar(c.peer);
+                }
+            }
+        } catch (Throwable ignored) {}
         BottomIsland.updateBadges(this);
         com.haligali.messenger.util.Notifier.refreshSummary(this);
     }

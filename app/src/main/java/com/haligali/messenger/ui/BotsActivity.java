@@ -173,6 +173,14 @@ public class BotsActivity extends AppCompatActivity {
                 all.clear();
                 all.addAll(result);
                 applyFilter(search.getText() == null ? "" : search.getText().toString());
+                // Pull vCard photos for catalog rows (cached locally afterwards).
+                try {
+                    for (BotEntry b : result) {
+                        if (b != null && b.jid != null && !b.jid.isEmpty()) {
+                            XmppManager.get(this).fetchAvatar(b.jid);
+                        }
+                    }
+                } catch (Throwable ignored) {}
             });
         }, "bots-catalog-load").start();
     }
