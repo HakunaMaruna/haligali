@@ -170,7 +170,7 @@
     const updatedAt = (hist && hist.updatedAt) || d.generatedAt || 0;
     const sourceLabel = hist && hist.source === 'memory' ? ' · память' : '';
     const rangeBtns = METRICS_RANGES.map(r=>`<button class="btn${metricsRange===r.key?' btnPrimary':''}" data-range="${r.key}">${r.label}</button>`).join('');
-    const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${title}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${value}</div><div class="sub">${sub||''}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
+    const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${esc(title)}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${esc(value)}</div><div class="sub">${esc(sub||'')}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
     // update header
     const hdrStatus = document.getElementById('hdrStatus');
     if(hdrStatus){ const on = !!(d.server&&d.server.online); hdrStatus.textContent = on ? 'online' : 'offline'; hdrStatus.className = 'pill ' + (on ? 'pillGreen' : 'pillRed'); }
@@ -214,7 +214,7 @@
         <div class="panel"><div class="panelHead"><h2>Трафик сети (реальный)</h2><span class="muted">RX/TX</span></div><div class="card"><div class="muted" style="margin-bottom:8px">↓ ${esc(rxRate)} · ↑ ${esc(txRate)}</div>${spark(h,'rxBps','#4ad8ff')}${spark(h,'txBps','#8ff0b4')}</div></div>
       </div>
       <div class="grid2">
-        <div class="panel"><div class="panelHead"><h2>XMPP</h2></div><div class="card">MAM ${xmpp.mamCount||0} · Offline ${xmpp.offline||0} · Occupants ${xmpp.mucOccupants||0}${spark(h,'mamCount','#d4b7ff')}</div></div>
+        <div class="panel"><div class="panelHead"><h2>XMPP</h2></div><div class="card">MAM ${esc(xmpp.mamCount||0)} · Offline ${esc(xmpp.offline||0)} · Occupants ${esc(xmpp.mucOccupants||0)}${spark(h,'mamCount','#d4b7ff')}</div></div>
         <div class="panel"><div class="panelHead"><h2>Сервер бэкапов / хранилище</h2>${pill((bkp.count||0)+' файлов',(bkp.count>0?'pillGreen':'pillYellow'))}</div>
           <div class="card" style="display:flex;flex-direction:column;gap:8px">
             <div><span class="muted">Путь:</span> <span class="mono">${esc(bkp.path||'/var/lib/hg-server-admin/backups')}</span></div>

@@ -14,6 +14,7 @@ import urllib.parse
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
+MAX_JSON_BODY = 1 << 20  # 1 MiB: cap request bodies (DoS)
 DOMAIN = os.environ.get("EJABBERD_DOMAIN", "localhost")
 MUC_SERVICE = os.environ.get("EJABBERD_MUC", "conference." + DOMAIN)
 CONTAINER = os.environ.get("EJABBERD_CONTAINER", "haligali-ejabberd")
@@ -1618,6 +1619,7 @@ def _record_audit(action, target):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 60  # drop connections that stall (slowloris)
     def log_message(self, fmt, *args): pass
     def send_json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
@@ -1718,9 +1720,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
 
     def client_ip(self):
-        xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        # X-Forwarded-For may be spoofed by the client. The rightmost entry is
+        # the one added by the closest proxy (Caddy), so it is the trustworthy one.
+        xff = (self.headers.get("X-Forwarded-For") or "").strip()
         if xff:
-            return xff
+            entries = [x.strip() for x in xff.split(",") if x.strip()]
+            if entries:
+                return entries[-1]
         return self.client_address[0] if self.client_address else ""
     def _auth_session(self):
         token = _cookie_token(self.headers.get("Cookie"), COOKIE_NAME)
@@ -1974,9 +1980,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: self.send_json({"error": str(e)},500)
 
     def read_json(self):
+        n = int(self.headers.get("Content-Length", "0") or "0")
+        if n < 0 or n > MAX_JSON_BODY:
+            raise ValueError("body_too_large")
         try:
-            n = int(self.headers.get("Content-Length", "0")); raw = self.rfile.read(n); return json.loads(raw.decode("utf-8") or "{}")
-        except Exception: return {}
+            raw = self.rfile.read(n) if n > 0 else b""
+            return json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            return {}
 
     def audit(self, action, target="", result="ok", details="", user=None):
         ip = self.client_ip()
@@ -1989,7 +2000,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
-        body = self.read_json(); 
+        try:
+            body = self.read_json()
+        except ValueError:
+            return self.send_json({"error": "body_too_large"}, 413)
         try:
             if path == "/api/login":
                 ip = self.client_ip()
@@ -2138,6 +2152,8 @@ class Handler(BaseHTTPRequestHandler):
                 owner=(body.get("owner") or "").strip().lower()
                 if owner:
                     user, host = (owner.split("@",1)+[DOMAIN])[:2] if "@" in owner else (owner,DOMAIN)
+                    if not valid_localpart(user) or not valid_host(host):
+                        return self.send_json({"error":"bad_owner"},400)
                     ej(["set_room_affiliation", name, MUC_SERVICE, user, host, "owner"])
                 self.audit("room.create", name); return self.send_json({"ok":True,"jid":name+"@"+MUC_SERVICE})
             if path == "/api/bots":
@@ -2150,6 +2166,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "bot_exists"}, 409)
                 if name in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "user_exists"}, 409)
+                owner = (body.get("owner") or "alice@localhost").strip().lower()
+                if "@" in owner:
+                    _ou, ohost = owner.split("@", 1)
+                    if not valid_localpart(_ou) or not valid_host(ohost):
+                        return self.send_json({"error": "bad_owner"}, 400)
+                elif not valid_localpart(owner):
+                    return self.send_json({"error": "bad_owner"}, 400)
                 token = secrets.token_urlsafe(32)
                 ej(["register", name, DOMAIN, token], timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
@@ -2239,8 +2262,10 @@ class Handler(BaseHTTPRequestHandler):
                 room=(parts[2] or "").strip().lower(); jid=(body.get("jid") or "").strip().lower(); aff=(body.get("affiliation") or "").strip().lower()
                 if aff=="subscriber": aff="member"
                 if aff not in ("owner","admin","member","none","outcast"): return self.send_json({"error":"bad_affiliation"},400)
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
                 user, host=(jid.split("@",1)+[DOMAIN])[:2] if "@" in jid else (jid,DOMAIN)
                 if not valid_localpart(user): return self.send_json({"error":"bad_user"},400)
+                if not valid_host(host): return self.send_json({"error":"bad_host"},400)
                 ej(["set_room_affiliation",room,MUC_SERVICE,user,host,aff]); self.audit("room.affiliation",room+":"+jid+":"+aff); return self.send_json({"ok":True})
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
                 user=(parts[2] or "").strip().lower(); 
@@ -2281,7 +2306,12 @@ class Handler(BaseHTTPRequestHandler):
                 bots = bots_load()
                 if name not in bots:
                     return self.send_json({"error": "bot_not_found"}, 404)
-                bots[name]["webhook_url"] = (body.get("url") or "").strip() or None
+                url = (body.get("url") or "").strip()
+                if url:
+                    pu = urllib.parse.urlparse(url)
+                    if pu.scheme not in ("http", "https") or not pu.netloc:
+                        return self.send_json({"error": "bad_url"}, 400)
+                bots[name]["webhook_url"] = url or None
                 bots[name]["webhook_secret"] = (body.get("secret") or "").strip() or None
                 bots_save(bots)
                 self.audit("bot.webhook", name)
@@ -2316,6 +2346,8 @@ class Handler(BaseHTTPRequestHandler):
                 ej(["unregister", user, DOMAIN]); self.audit("user.delete", user); return self.send_json({"ok": True})
             if len(parts) == 3 and parts[:2] == ["api", "bots"]:
                 name = (parts[2] or "").strip().lower()
+                if not BOT_NAME_RE.match(name):
+                    return self.send_json({"error": "bad_bot_name"}, 400)
                 bots = bots_load()
                 ej(["unregister", name, DOMAIN])
                 bots.pop(name, None)
