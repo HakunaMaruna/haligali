@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master, feature/channels-full, feature-channels-green, feature/remove-media-border, feature/unified-modals-menu ]
+    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu ]
   pull_request:
   workflow_dispatch:
 
@@ -66,7 +66,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('*/*.gradle*', '*/*/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
       - name: Build debug APK (retry on transient Maven 429 / network)
@@ -82,7 +82,6 @@ jobs:
 
       - name: Publish build log on failure
         if: failure()
-        shell: bash
         run: |
           [ -f /tmp/gradle-build.log ] || exit 0
           tail -c 400000 /tmp/gradle-build.log > ci-build-log.txt
@@ -96,19 +95,35 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: haligali-apks
+          name: haligali-apks-${{ github.run_number }}
           path: app/build/outputs/apk/**/*.apk
 
       - name: Publish direct APK download
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euxo pipefail
+          echo "gh version: $(gh --version | head -1)"
           gh release view apk-latest >/dev/null 2>&1 || \
             gh release create apk-latest --title "Latest test APK" --prerelease \
               --notes "Auto-updated test builds for alice and bob"
+          mkdir -p numbered
+          cp app/build/outputs/apk/alice/debug/app-alice-debug.apk numbered/app-alice-${{ github.run_number }}.apk
+          cp app/build/outputs/apk/bob/debug/app-bob-debug.apk numbered/app-bob-${{ github.run_number }}.apk
+          gh release view build-${{ github.run_number }} >/dev/null 2>&1 || \
+            gh release create build-${{ github.run_number }} \
+              --target ${{ github.sha }} \
+              --title "Build ${{ github.run_number }} · ${{ github.ref_name }}" \
+              --prerelease \
+              --notes "Build ${{ github.run_number }} from ${{ github.ref_name }} (${{ github.sha }}). Files: app-alice-${{ github.run_number }}.apk, app-bob-${{ github.run_number }}.apk. In-app version: 1.0-${{ github.run_number }}-alice/bob (Settings shows сборка ${{ github.run_number }})."
+          gh release upload build-${{ github.run_number }} \
+            numbered/app-alice-${{ github.run_number }}.apk \
+            numbered/app-bob-${{ github.run_number }}.apk \
+            --clobber
           gh release upload apk-latest \
+            numbered/app-alice-${{ github.run_number }}.apk \
+            numbered/app-bob-${{ github.run_number }}.apk \
             app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/bob/debug/app-bob-debug.apk \
             --clobber

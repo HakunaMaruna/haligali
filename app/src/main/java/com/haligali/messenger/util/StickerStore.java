@@ -1,6 +1,8 @@
 package com.haligali.messenger.util;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -9,29 +11,126 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Emoji/sticker packs. A pack is a named list of emoji characters that are
- * inserted like a normal smiley but shown large when picked from "Стикеры".
- * Users can install their own packs from a link (JSON or plain text).
+ * Sticker packs.
+ *
+ * <p>A pack contains {@link Sticker} items of three kinds:
+ * <ul>
+ *   <li>{@code emoji} — a single emoji character (shown large),</li>
+ *   <li>{@code image} — an image sticker (bundled drawable name or remote
+ *       encrypted-media URL + key),</li>
+ *   <li>{@code video} — a short video sticker.</li>
+ * </ul>
+ *
+ * <p>Users can install packs from a link (JSON manifest) and share their own
+ * packs as a {@code haligali://stickerpack?d=...} deep link.
  */
 public final class StickerStore {
     private static final String PREFS = "sticker_packs";
     private StickerStore() {}
 
-    public static final String[] BUILTIN_STICKERS = new String[]{
-            "😺", "🐶", "🐼", "🦊", "🐨", "🦁",
-            "🌈", "⭐", "🔥", "💖", "✨", "🎉",
-            "😂", "🥰", "😎", "🤯", "🥳", "😴",
-            "👍", "🙏", "💪", "🤝", "👀", "🫶"
+    /** Built-in image stickers (bundled drawables).
+     *  sticker_07..sticker_82 by PTKDev (Patryk Rzucidlo), CC BY-NC 4.0,
+     *  https://github.com/ptkdev/ptkdev-stickers */
+    public static final String[] BUILTIN_IMAGE_STICKERS = new String[]{
+            "sticker_01", "sticker_02", "sticker_03", "sticker_04", "sticker_05", "sticker_06",
+            "sticker_07", "sticker_08", "sticker_09", "sticker_10", "sticker_11", "sticker_12",
+            "sticker_13", "sticker_14", "sticker_15", "sticker_16", "sticker_17", "sticker_18",
+            "sticker_19", "sticker_20", "sticker_21", "sticker_22", "sticker_23", "sticker_24",
+            "sticker_25", "sticker_26", "sticker_27", "sticker_28", "sticker_29", "sticker_30",
+            "sticker_31", "sticker_32", "sticker_33", "sticker_34", "sticker_35", "sticker_36",
+            "sticker_37", "sticker_38", "sticker_39", "sticker_40", "sticker_41", "sticker_42",
+            "sticker_43", "sticker_44", "sticker_45", "sticker_46", "sticker_47", "sticker_48",
+            "sticker_49", "sticker_50", "sticker_51", "sticker_52", "sticker_53", "sticker_54",
+            "sticker_55", "sticker_56", "sticker_57", "sticker_58", "sticker_59", "sticker_60",
+            "sticker_61", "sticker_62", "sticker_63", "sticker_64", "sticker_65", "sticker_66",
+            "sticker_67", "sticker_68", "sticker_69", "sticker_70", "sticker_71", "sticker_72",
+            "sticker_73", "sticker_74", "sticker_75", "sticker_76", "sticker_77", "sticker_78",
+            "sticker_79", "sticker_80", "sticker_81", "sticker_82"
     };
+
+    public static final class Sticker {
+        public final String type;   // emoji | image | video
+        public final String value;  // emoji char or drawable resource name
+        public final String url;    // remote media url (encrypted store) or http url
+        public final String key;    // base64 media key
+        public final String mime;
+        public final String name;
+
+        public Sticker(String type, String value, String url, String key, String mime, String name) {
+            this.type = type == null ? "emoji" : type;
+            this.value = value;
+            this.url = url;
+            this.key = key;
+            this.mime = mime;
+            this.name = name;
+        }
+
+        public static Sticker emoji(String e) { return new Sticker("emoji", e, null, null, null, null); }
+        public static Sticker drawable(String resName) { return new Sticker("image", resName, null, null, "image/jpeg", null); }
+        public static Sticker remoteImage(String url, String key, String mime, String name) {
+            return new Sticker("image", null, url, key, mime == null ? "image/jpeg" : mime, name);
+        }
+        public static Sticker remoteVideo(String url, String key, String mime, String name) {
+            return new Sticker("video", null, url, key, mime == null ? "video/mp4" : mime, name);
+        }
+
+        public JSONObject toJson() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("type", type);
+                if (value != null) o.put("value", value);
+                if (url != null) o.put("url", url);
+                if (key != null) o.put("key", key);
+                if (mime != null) o.put("mime", mime);
+                if (name != null) o.put("name", name);
+            } catch (Throwable ignored) {}
+            return o;
+        }
+
+        public static Sticker fromJson(Object raw) {
+            if (raw instanceof String) {
+                String s = ((String) raw).trim();
+                if (s.isEmpty()) return null;
+                // Back-compat: plain emoji string.
+                if (!s.startsWith("{")) return new Sticker("emoji", s, null, null, null, null);
+                try { return fromJson(new JSONObject(s)); } catch (Throwable ignored) { return new Sticker("emoji", s, null, null, null, null); }
+            }
+            if (raw instanceof JSONObject) {
+                JSONObject o = (JSONObject) raw;
+                String type = o.optString("type", "");
+                if (type.isEmpty()) {
+                    // Infer from fields.
+                    if (o.has("url")) {
+                        String mime = o.optString("mime", "");
+                        type = mime.startsWith("video") ? "video" : "image";
+                    } else {
+                        type = "emoji";
+                    }
+                }
+                String value = o.optString("value", null);
+                if (value != null && value.isEmpty()) value = null;
+                String url = o.optString("url", null);
+                if (url != null && url.isEmpty()) url = null;
+                String key = o.optString("key", null);
+                if (key != null && key.isEmpty()) key = null;
+                String mime = o.optString("mime", null);
+                if (mime != null && mime.isEmpty()) mime = null;
+                String name = o.optString("name", null);
+                if (name != null && name.isEmpty()) name = null;
+                return new Sticker(type, value, url, key, mime, name);
+            }
+            return null;
+        }
+    }
 
     public static final class Pack {
         public final String name;
-        public final List<String> items;
+        public final List<Sticker> items;
         public final boolean builtIn;
 
-        public Pack(String name, List<String> items, boolean builtIn) {
+        public Pack(String name, List<Sticker> items, boolean builtIn) {
             this.name = name;
-            this.items = items;
+            this.items = items == null ? new ArrayList<Sticker>() : items;
             this.builtIn = builtIn;
         }
     }
@@ -39,9 +138,11 @@ public final class StickerStore {
     /** Built-in pack first, then everything the user installed from links. */
     public static List<Pack> packs(Context ctx) {
         ArrayList<Pack> out = new ArrayList<>();
-        ArrayList<String> base = new ArrayList<>();
-        java.util.Collections.addAll(base, BUILTIN_STICKERS);
+        // Built-in image stickers.
+        ArrayList<Sticker> base = new ArrayList<>();
+        for (String r : BUILTIN_IMAGE_STICKERS) base.add(Sticker.drawable(r));
         out.add(new Pack("Стикеры", base, true));
+
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
             for (int i = 0; i < arr.length(); i++) {
@@ -50,10 +151,10 @@ public final class StickerStore {
                 String name = o.optString("name", "Набор");
                 JSONArray items = o.optJSONArray("items");
                 if (items == null) continue;
-                ArrayList<String> list = new ArrayList<>();
+                ArrayList<Sticker> list = new ArrayList<>();
                 for (int j = 0; j < items.length(); j++) {
-                    String s = items.optString(j, "").trim();
-                    if (!s.isEmpty()) list.add(s);
+                    Sticker s = Sticker.fromJson(items.opt(j));
+                    if (s != null) list.add(s);
                 }
                 if (!list.isEmpty()) out.add(new Pack(name, list, false));
             }
@@ -61,7 +162,7 @@ public final class StickerStore {
         return out;
     }
 
-    public static boolean addPack(Context ctx, String name, List<String> items) {
+    public static boolean addPack(Context ctx, String name, List<Sticker> items) {
         if (name == null || name.trim().isEmpty() || items == null || items.isEmpty()) return false;
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
@@ -70,7 +171,7 @@ public final class StickerStore {
                 if (o != null && name.equalsIgnoreCase(o.optString("name"))) return false;
             }
             JSONArray list = new JSONArray();
-            for (String s : items) if (s != null && !s.trim().isEmpty()) list.put(s.trim());
+            for (Sticker s : items) if (s != null) list.put(s.toJson());
             if (list.length() == 0) return false;
             JSONObject o = new JSONObject();
             o.put("name", name.trim());
@@ -83,6 +184,7 @@ public final class StickerStore {
         }
     }
 
+
     public static void removePack(Context ctx, String name) {
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
@@ -93,6 +195,134 @@ public final class StickerStore {
             }
             prefs(ctx).edit().putString("packs", keep.toString()).apply();
         } catch (Throwable ignored) {}
+    }
+
+    /** Serialize a pack into a JSON manifest. */
+    public static JSONObject toJson(Pack pack) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("name", pack.name);
+            o.put("v", 1);
+            JSONArray items = new JSONArray();
+            for (Sticker s : pack.items) items.put(s.toJson());
+            o.put("items", items);
+        } catch (Throwable ignored) {}
+        return o;
+    }
+
+    /** Parse a pack from a JSON manifest. Returns null on failure. */
+    public static Pack fromJsonManifest(JSONObject o) {
+        if (o == null) return null;
+        String name = o.optString("name", "Набор");
+        JSONArray items = o.optJSONArray("items");
+        if (items == null) items = o.optJSONArray("stickers");
+        if (items == null) return null;
+        ArrayList<Sticker> list = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            Object raw = items.opt(i);
+            Sticker s = Sticker.fromJson(raw);
+            if (s != null) list.add(s);
+        }
+        if (list.isEmpty()) return null;
+        return new Pack(name, list, false);
+    }
+
+    /** Build a deep link that installs this pack. */
+    public static String deepLink(Pack pack) {
+        try {
+            String json = toJson(pack).toString();
+            String b64 = Base64.encodeToString(json.getBytes("UTF-8"), Base64.NO_WRAP | Base64.URL_SAFE);
+            return com.haligali.messenger.util.DeepLinks.STICKER_PACK + "?d=" + b64;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Decode a deep link (or raw base64/json) into a pack. */
+    public static Pack fromDeepLink(String linkOrData) {
+        if (linkOrData == null) return null;
+        String data = linkOrData.trim();
+        try {
+            if (data.startsWith("hydra://stickerpack") || data.startsWith("haligali://stickerpack")) {
+                android.net.Uri u = android.net.Uri.parse(data);
+                String d = u.getQueryParameter("d");
+                if (d != null) data = d;
+                else {
+                    String url = u.getQueryParameter("url");
+                    if (url != null) return fromUrl(url);
+                }
+            }
+            // Try base64.
+            try {
+                byte[] b = Base64.decode(data, Base64.NO_WRAP | Base64.URL_SAFE);
+                String json = new String(b, "UTF-8");
+                JSONObject o = new JSONObject(json);
+                Pack p = fromJsonManifest(o);
+                if (p != null) return p;
+            } catch (Throwable ignored) {}
+            // Try raw json.
+            try {
+                JSONObject o = new JSONObject(data);
+                Pack p = fromJsonManifest(o);
+                if (p != null) return p;
+            } catch (Throwable ignored) {}
+            // Try url.
+            if (data.startsWith("http")) return fromUrl(data);
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Fetch a pack manifest from a URL. */
+    public static Pack fromUrl(String url) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setInstanceFollowRedirects(true);
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) >= 0 && bos.size() < 512 * 1024) bos.write(buf, 0, n);
+            in.close();
+            String text = bos.toString("UTF-8");
+            JSONObject o;
+            try { o = new JSONObject(text); }
+            catch (Throwable t) { return null; }
+            return fromJsonManifest(o);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Install a pack from a link/manifest/data; returns pack name or null. */
+    public static String installFromLink(Context ctx, String urlOrData) {
+        Pack p = fromDeepLink(urlOrData);
+        if (p == null) {
+            // Fall back to legacy emoji loader.
+            // Try URL as legacy.
+            try {
+                // reuse old logic by fetching text
+            } catch (Throwable ignored) {}
+        }
+        if (p == null) return null;
+        boolean ok = addPack(ctx, p.name, p.items);
+        if (!ok) return null;
+        return p.name;
+    }
+
+    /** Detect whether a text contains a sticker-pack deep link. */
+    public static String findDeepLink(String text) {
+        if (text == null) return null;
+        // hydra://stickerpack... (legacy: haligali://stickerpack)
+        int i = text.indexOf(com.haligali.messenger.util.DeepLinks.STICKER_PACK);
+        if (i < 0) i = text.indexOf(com.haligali.messenger.util.DeepLinks.LEGACY_SCHEME + "://stickerpack");
+        if (i >= 0) {
+            int end = text.indexOf(' ', i);
+            if (end < 0) end = text.length();
+            return text.substring(i, end);
+        }
+        return null;
     }
 
     private static android.content.SharedPreferences prefs(Context ctx) {

@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -13,6 +15,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <application
         android:name=".App"
@@ -48,8 +51,42 @@
 
         <activity
             android:name=".ui.ChatsActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/chats_title">
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="hydra" android:pathPrefix="/c/"/>
+                <data android:scheme="hydra" android:pathPrefix="/join/"/>
+                <data android:scheme="hydra" android:pathPrefix="/chat/"/>
+                <data android:scheme="hydra" android:pathPrefix="/u/"/>
+                <data android:scheme="hydra" android:host="download"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/c/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/join/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/chat/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/u/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/share"/>
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.NewChatActivity"
             android:exported="false"
-            android:label="@string/chats_title" />
+            android:label="@string/new_chat"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.ChannelCatalogActivity"
+            android:exported="false"
+            android:label="@string/channel_catalog"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.ShareActivity"
@@ -104,6 +141,9 @@
             android:name=".ui.ProfileActivity"
             android:exported="false"/>
         <activity
+            android:name=".ui.ContactsActivity"
+            android:exported="false"/>
+        <activity
             android:name=".ui.ChatKitChatActivity"
             android:exported="false"
             android:theme="@style/AppThemeChatKit"
@@ -111,8 +151,20 @@
 
         <activity android:name=".ui.WallActivity" android:exported="false" android:label="@string/tab_wall" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:label="@string/tab_settings" />
-        <activity android:name=".ui.PetSettingsActivity" android:exported="false" android:label="@string/pet_settings_title" />
+        <activity android:name=".ui.WallpaperSettingsActivity" android:exported="false" android:label="Обои чатов" />
         <activity android:name=".ui.ChannelSettingsActivity" android:exported="false" android:label="@string/channel_settings_title" />
+        <activity android:name=".ui.RoomMembersActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.ForwardPickerActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.QrScanActivity" android:exported="false" android:screenOrientation="portrait"/>
+        <activity android:name=".ui.ChannelInviteActivity" android:exported="false"
+            android:label="@string/channel_invite"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.ArticleEditorActivity"
+            android:exported="false"
+            android:label="@string/article_editor_title"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".ui.ShopsActivity" android:exported="false" android:label="@string/shops_title" />
 

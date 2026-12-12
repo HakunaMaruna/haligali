@@ -69,6 +69,9 @@ public final class ChatStore {
         batchDepth++;
     }
 
+    /** True while a backfill batch is open: per-message UI events must be held back. */
+    public static synchronized boolean isBatching() { return batchDepth > 0; }
+
     /** Close a batch: sort touched threads, flush Room inserts, notify the UI once. */
     public static synchronized void endBatch() {
         if (batchDepth <= 0) return;
@@ -134,6 +137,10 @@ public final class ChatStore {
         }
         if (m == null) return false;
         if (m.peer != null && appCtx != null
+                && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
+            return false;
+        }
+        if (m.peer != null && appCtx != null
                 && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
             com.haligali.messenger.util.DiagLog.i("STORE", "skip pre-clear msg id=" + m.id + " peer=" + m.peer);
             return false;
@@ -143,6 +150,22 @@ public final class ChatStore {
         if (m.id != null) {
             for (Msg e : list) {
                 if (m.id.equals(e.id)) {
+                    boolean ePlaceholder = e.text != null && e.text.startsWith("\u26a0\ufe0f");
+                    boolean mPlaceholder = m.text != null && m.text.startsWith("\u26a0\ufe0f");
+                    if (ePlaceholder && !mPlaceholder) {
+                        // Stored earlier as "no key yet"/decrypt-failed placeholder:
+                        // replace it with the real text now that decryption worked.
+                        com.haligali.messenger.util.DiagLog.i("STORE", "replace placeholder id=" + m.id + " peer=" + m.peer);
+                        e.text = m.text;
+                        e.encrypted = m.encrypted;
+                        adoptServerTimestamp(list, e, m);
+                        if (appCtx != null) {
+                            try { AppDatabase.get(appCtx).messages().upsert(toEntity(e)); } catch (Throwable ignored) {}
+                        }
+                        upsertConversationFor(m.peer);
+                        notifyChanged();
+                        return true;
+                    }
                     com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate id=" + m.id + " peer=" + m.peer);
                     adoptServerTimestamp(list, e, m);
                     return false;
@@ -447,6 +470,98 @@ public final class ChatStore {
         return false;
     }
 
+    // ---- synced emoji reactions (HGREACT1) / repost counters (HGREPOST1) ----
+
+    private static final String RX_SEP = "\u0001";
+
+    /** Per-emoji reaction counts for a message, most popular first. */
+    public static java.util.LinkedHashMap<String, Integer> reactionCountsOf(Msg m) {
+        java.util.LinkedHashMap<String, Integer> counts = new java.util.LinkedHashMap<>();
+        if (m == null || m.reactionUsers == null || m.reactionUsers.isEmpty()) return counts;
+        for (String entry : m.reactionUsers.split(";")) {
+            int i = entry.indexOf(RX_SEP);
+            if (i < 0) continue;
+            String emoji = entry.substring(i + 1);
+            if (emoji.isEmpty()) continue;
+            counts.merge(emoji, 1, Integer::sum);
+        }
+        java.util.List<java.util.Map.Entry<String, Integer>> list = new ArrayList<>(counts.entrySet());
+        list.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        java.util.LinkedHashMap<String, Integer> sorted = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, Integer> e : list) sorted.put(e.getKey(), e.getValue());
+        return sorted;
+    }
+
+    /** Number of recorded reposts of a message. */
+    public static int repostCountOf(Msg m) {
+        if (m == null || m.repostUsers == null || m.repostUsers.isEmpty()) return 0;
+        int n = 0;
+        for (String k : m.repostUsers.split(";")) if (!k.isEmpty()) n++;
+        return n;
+    }
+
+    /**
+     * Set senderKey's reaction on a message (empty emoji clears it).
+     * Idempotent under MAM replay. Returns true when state changed.
+     */
+    public static synchronized boolean applyReaction(String peer, String msgId, String senderKey,
+                                                     String emoji, String myKey) {
+        if (peer == null || msgId == null || senderKey == null) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        String clean = emoji == null ? "" : emoji.trim();
+        for (Msg m : list) {
+            if (!msgId.equals(m.id)) continue;
+            if (m.deletedForAll) return false;
+            java.util.LinkedHashMap<String, String> byUser = new java.util.LinkedHashMap<>();
+            if (m.reactionUsers != null && !m.reactionUsers.isEmpty()) {
+                for (String entry : m.reactionUsers.split(";")) {
+                    int i = entry.indexOf(RX_SEP);
+                    if (i > 0) byUser.put(entry.substring(0, i), entry.substring(i + 1));
+                }
+            }
+            String prev = byUser.get(senderKey);
+            if (clean.isEmpty()) byUser.remove(senderKey); else byUser.put(senderKey, clean);
+            if (java.util.Objects.equals(prev, clean.isEmpty() ? null : clean)
+                    && !(senderKey.equals(myKey) && !clean.equals(m.myReaction == null ? "" : m.myReaction))) {
+                return false;
+            }
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : byUser.entrySet()) {
+                if (sb.length() > 0) sb.append(';');
+                sb.append(e.getKey()).append(RX_SEP).append(e.getValue());
+            }
+            m.reactionUsers = sb.length() == 0 ? null : sb.toString();
+            if (senderKey.equals(myKey)) {
+                m.myReaction = clean;
+                m.liked = "\u2764\uFE0F".equals(clean);
+            }
+            notifyChanged();
+            return true;
+        }
+        return false;
+    }
+
+    /** Record one repost (dedupe key) on a message. Returns true when new. */
+    public static synchronized boolean applyRepost(String peer, String msgId, String dedupeKey) {
+        if (peer == null || msgId == null || dedupeKey == null || dedupeKey.isEmpty()) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        for (Msg m : list) {
+            if (!msgId.equals(m.id)) continue;
+            if (m.deletedForAll) return false;
+            java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+            if (m.repostUsers != null && !m.repostUsers.isEmpty()) {
+                for (String k : m.repostUsers.split(";")) if (!k.isEmpty()) keys.add(k);
+            }
+            if (!keys.add(dedupeKey)) return false;
+            m.repostUsers = String.join(";", keys);
+            notifyChanged();
+            return true;
+        }
+        return false;
+    }
+
     /** Newest timestamp among all stored messages (used to seed the MAM cursor). */
     public static synchronized long maxMessageTimestamp() {
         init(appCtx);
@@ -466,6 +581,7 @@ public final class ChatStore {
     }
 
     public static synchronized void setTitle(String peer, String title) {
+        if (isFavoritesPeer(peer)) return; // fixed title
         titles.put(peer, title);
         upsertConversationFor(peer);
         notifyChanged();
@@ -476,6 +592,7 @@ public final class ChatStore {
         List<Conversation> out = new ArrayList<>();
         for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
             String peer = e.getKey();
+            if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) continue;
             List<Msg> list = e.getValue();
             Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
             String title = titles.getOrDefault(peer, peer);
@@ -507,6 +624,8 @@ public final class ChatStore {
         init(appCtx);
         // "HaliGali Market" chat is disabled: never recreate its thread.
         if (isMarketPeer(peer)) return;
+        // A chat the user explicitly deleted must not be recreated automatically.
+        if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) return;
         // Never create a "chat with myself" — it happens when normalizeJid() resolves
         // our own localpart (e.g. "alice" -> alice@localhost) or a carbon copy arrives.
         // Self-chat guard must not swallow MUC channels: a channel room JID
@@ -521,6 +640,9 @@ public final class ChatStore {
         }
         if (!threads.containsKey(peer)) threads.put(peer, new ArrayList<Msg>());
         if (title != null) titles.put(peer, title);
+        if (peer != null && peer.toLowerCase().contains("conference") && types.get(peer) == null) {
+            types.put(peer, ChatType.CHANNEL);
+        }
         upsertConversationFor(peer);
         notifyChanged();
     }
@@ -538,6 +660,23 @@ public final class ChatStore {
         if (peer == null) return false;
         com.haligali.messenger.model.ChatType t = types.get(peer);
         return t == com.haligali.messenger.model.ChatType.CHANNEL;
+    }
+
+    public static synchronized com.haligali.messenger.model.ChatType typeOf(String peer) {
+        if (peer == null) return com.haligali.messenger.model.ChatType.DIRECT;
+        com.haligali.messenger.model.ChatType t = types.get(peer);
+        return t != null ? t : com.haligali.messenger.model.ChatType.DIRECT;
+    }
+
+    /** Synthetic per-account "saved messages" thread. */
+    public static synchronized String favoritesPeer() {
+        String local = ownLocal;
+        if (local == null || local.trim().isEmpty()) local = "me";
+        return "favorites." + local + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
+    }
+
+    public static synchronized boolean isFavoritesPeer(String peer) {
+        return peer != null && peer.equalsIgnoreCase(favoritesPeer());
     }
 
     public static synchronized java.util.List<String> channelPeers() {
@@ -596,6 +735,7 @@ public final class ChatStore {
                 m.imageUri = null;
                 m.mediaUrl = null; m.mediaLocalPath = null; m.mediaKind = null;
                 m.deletedForAll = true;
+                m.reactionUsers = null; m.myReaction = null; m.repostUsers = null; m.liked = false;
                 markTombstone(msgId);
                 if (appCtx != null) try { AppDatabase.get(appCtx).messages().deleteForAll(msgId); } catch (Throwable ignored) {}
                 notifyChanged();
@@ -810,6 +950,7 @@ public final class ChatStore {
     /** Delete a whole conversation locally (messages + thread metadata). */
     public static synchronized void deleteConversation(String peer) {
         if (peer == null) return;
+        init(appCtx);
         threads.remove(peer);
         titles.remove(peer);
         types.remove(peer);
@@ -820,6 +961,7 @@ public final class ChatStore {
         if (appCtx != null) {
             try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
             try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable ignored) {}
         }
         notifyChanged();
     }
@@ -891,6 +1033,31 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
+    public static synchronized void updateAlbumMedia(String msgId, java.util.List<String> urls, java.util.List<String> keys) {
+        if (msgId == null) return;
+        boolean changed = false;
+        for (java.util.List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (msgId.equals(m.id)) {
+                    m.albumMediaUrls = urls;
+                    m.albumMediaKeys = keys;
+                    if (urls != null && !urls.isEmpty()) {
+                        m.mediaUrl = urls.get(0);
+                        if (keys != null && !keys.isEmpty()) m.mediaKey = keys.get(0);
+                    }
+                    if (appCtx != null) {
+                        try {
+                            com.haligali.messenger.db.MessageEntity e = toEntity(m);
+                            AppDatabase.get(appCtx).messages().upsert(e);
+                        } catch (Throwable ignored) {}
+                    }
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
     public static synchronized void updateUploadProgress(String msgId, int percent, boolean uploading) {
         if (msgId == null) return;
         boolean changed = false;
@@ -909,6 +1076,7 @@ public final class ChatStore {
     // ---- persistence ----
     private static void upsertConversationFor(String peer) {
         if (appCtx == null || peer == null) return;
+        if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) return;
         try {
             ConversationEntity c = new ConversationEntity();
             c.peer = peer;
@@ -956,6 +1124,24 @@ public final class ChatStore {
         e.waveform = m.waveform;
         e.mediaLocalPath = m.mediaLocalPath;
         e.mediaKind = m.mediaKind;
+        // persist album lists as JSON arrays
+        if (m.albumMediaUrls != null) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (String u : m.albumMediaUrls) arr.put(u);
+                e.albumUrls = arr.toString();
+            } catch (Throwable ignored) { e.albumUrls = null; }
+        } else e.albumUrls = null;
+        if (m.albumMediaKeys != null) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (String k : m.albumMediaKeys) arr.put(k);
+                e.albumKeys = arr.toString();
+            } catch (Throwable ignored) { e.albumKeys = null; }
+        } else e.albumKeys = null;
+        e.reactionUsers = m.reactionUsers;
+        e.repostUsers = m.repostUsers;
+        e.myReaction = m.myReaction;
         e.author = m.author;
         e.silent = m.silent;
         e.expiresAt = m.expiresAt;
@@ -978,6 +1164,10 @@ public final class ChatStore {
                 m.replyPreview = e.replyPreview;
 
         m.forwardedFrom = e.forwardedFrom;
+        m.reactionUsers = e.reactionUsers;
+        m.repostUsers = e.repostUsers;
+        m.myReaction = e.myReaction == null ? "" : e.myReaction;
+        m.liked = "\u2764\uFE0F".equals(m.myReaction);
         m.author = e.author;
         m.silent = e.silent;
         m.expiresAt = e.expiresAt;
@@ -989,6 +1179,23 @@ public final class ChatStore {
         m.waveform = e.waveform;
         m.mediaLocalPath = e.mediaLocalPath;
         m.mediaKind = e.mediaKind;
+        // restore album lists
+        try {
+            if (e.albumUrls != null && !e.albumUrls.isEmpty()) {
+                org.json.JSONArray arr = new org.json.JSONArray(e.albumUrls);
+                java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) urls.add(arr.optString(i));
+                m.albumMediaUrls = urls;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            if (e.albumKeys != null && !e.albumKeys.isEmpty()) {
+                org.json.JSONArray arr = new org.json.JSONArray(e.albumKeys);
+                java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) keys.add(arr.optString(i));
+                m.albumMediaKeys = keys;
+            }
+        } catch (Throwable ignored) {}
         return m;
     }
 
@@ -1046,6 +1253,20 @@ public final class ChatStore {
             List<MessageEntity> all = db.messages().all();
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
+                // Never restore messages for a chat the user deleted.
+                if (m.peer != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
+                    continue;
+                }
+                // Never restore raw control stanzas accidentally stored as messages
+                // by older builds (reaction/repost leak of 2026-12-11, build 685).
+                if (m.text != null && (m.text.startsWith("HGREACT1:")
+                        || m.text.startsWith("HGREPOST1:")
+                        || m.text.startsWith("HGDEL1:")
+                        || m.text.startsWith("HGCLEAR1:"))) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
+                    continue;
+                }
                 // Never restore messages at/before a persistent per-chat clearing marker.
                 if (m.peer != null && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
@@ -1094,6 +1315,10 @@ public final class ChatStore {
             List<ConversationEntity> convs = db.conversations().all();
             for (ConversationEntity c : convs) {
                 if (c.peer == null || c.peer.isEmpty()) continue;
+                if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, c.peer)) {
+                    try { db.conversations().deleteByPeer(c.peer); } catch (Throwable ignored) {}
+                    continue;
+                }
                 // Empty chats/channels persisted in conversations still need a thread
                 // after restart; otherwise conversations() drops them until a message arrives.
                 // Skip accidental self-chat threads, which are purged above.

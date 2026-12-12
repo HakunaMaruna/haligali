@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.Html;
@@ -42,9 +43,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         void onMessageAction(Msg msg, android.view.View anchor);
         void onReplyJump(String replyToId);
         void onLike(Msg msg, View anchor);
+        default void onQuickReply(Msg msg) { onMessageAction(msg, null); }
+        default void onQuickForward(Msg msg) { onMessageAction(msg, null); }
+        default void onBotButton(Msg msg, String data) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
+    public interface StickerPackListener { void onStickerPack(String link); }
+    private StickerPackListener stickerPackListener;
+    public void setStickerPackListener(StickerPackListener l) { this.stickerPackListener = l; }
+    /** Row tap in a reading feed (the wall): open the channel post. */
+    public interface OpenListener { void onOpen(Msg msg); }
+    private OpenListener openListener;
+    public void setOpenListener(OpenListener l) { this.openListener = l; }
+    // The wall shows posts as wider cards than a one-to-one chat bubble.
+    private boolean wallMode;
+    public void setWallMode(boolean on) { this.wallMode = on; }
     private final List<Msg> items = new ArrayList<>();
+    // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
+    private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
     private ActionListener actionListener;
@@ -128,6 +144,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         });
         diff.dispatchUpdatesTo(this);
+        // Upload progress mutates the stored Msg in place, and DiffUtil compares
+        // the very same instances (a == b), so a progress change alone never
+        // rebinds the row: the overlay froze at its last bound value (99%) and
+        // stayed after completion. Force-rebind rows whose state changed.
+        java.util.HashMap<String, Integer> nowState = new java.util.HashMap<>();
+        for (int i = 0; i < next.size(); i++) {
+            Msg nm = next.get(i);
+            if (nm == null || !isStableId(nm.id)) continue;
+            int st = (nm.uploading ? 100000 : 0) + Math.max(0, nm.uploadProgress);
+            nowState.put(nm.id, st);
+            Integer was = progressState.get(nm.id);
+            if (was != null && was.intValue() != st) notifyItemChanged(i);
+        }
+        progressState.clear();
+        progressState.putAll(nowState);
     }
 
     private static boolean isStableId(String id) { return id != null && !id.isEmpty(); }
@@ -174,7 +205,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDoubleTap(android.view.MotionEvent e) {
-                        if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
+                        if (actionListener != null && h.currentMsg != null) {
+                            android.view.View anchor = (h.articleCard != null && h.articleCard.getVisibility() == android.view.View.VISIBLE)
+                                    ? h.articleCard : h.bubble;
+                            actionListener.onLike(h.currentMsg, anchor);
+                        }
                         return true;
                     }
                 });
@@ -206,21 +241,108 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 });
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
+
+        // Article card children are TextViews: the body swallows touches, so
+        // View long-click never fires there. Route long press through a
+        // gesture detector like photos do, keeping double-tap like.
+        final android.view.GestureDetector articleGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public void onLongPress(android.view.MotionEvent e) {
+                        Msg msg = h.currentMsg;
+                        if (msg == null || actionListener == null) return;
+                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard != null ? h.articleCard : h.bubble);
+                        if (selectionMode) { toggleSelection(msg); return; }
+                        pulseId = msg.id;
+                        int ap = h.getBindingAdapterPosition();
+                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+                        else actionListener.onMessageAction(msg, h.articleCard != null ? h.articleCard : h.bubble);
+                    }
+                });
+        android.view.View.OnTouchListener articleTouch = (view, event) -> {
+            likeGesture.onTouchEvent(event);
+            articleGesture.onTouchEvent(event);
+            return false;
+        };
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
+        if (h.articleCard != null) h.articleCard.setOnTouchListener(likeTouch);
+        if (h.articleBody != null) h.articleBody.setOnTouchListener(articleTouch);
+        if (h.articleTitle != null) h.articleTitle.setOnTouchListener(articleTouch);
+        if (h.articleSource != null) h.articleSource.setOnTouchListener(articleTouch);
+        if (h.articleMeta != null) h.articleMeta.setOnTouchListener(articleTouch);
+        if (h.articleImage != null) h.articleImage.setOnTouchListener(articleTouch);
+        if (h.articleMore != null) h.articleMore.setOnTouchListener(articleTouch);
+        if (h.articleLock != null) h.articleLock.setOnTouchListener(articleTouch);
         if (h.image != null) h.image.setOnTouchListener(photoTouch);
         if (h.fileRow != null) h.fileRow.setOnTouchListener(photoTouch);
         if (h.voiceRow != null) h.voiceRow.setOnTouchListener(likeTouch);
         h.body.setAutoLinkMask(0);
         h.body.setLinksClickable(true);
         h.body.setMovementMethod(LinkMovementMethod.getInstance());
+        // Tapping a message reveals hidden (spoiler) text; no extra menu.
+        if (!h.body.hasOnClickListeners()) {
+            h.body.setOnClickListener(view -> revealSpoilers(h.body));
+        }
         return h;
+    }
+
+    private static void revealSpoilers(android.widget.TextView body) {
+        if (body == null) return;
+        CharSequence text = body.getText();
+        if (!(text instanceof android.text.Spannable)) return;
+        RichText.Spoiler[] spans = ((android.text.Spannable) text)
+                .getSpans(0, text.length(), RichText.Spoiler.class);
+        if (spans == null || spans.length == 0) return;
+        for (RichText.Spoiler span : spans) span.reveal();
+        body.invalidate();
     }
 
     @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
 
     @Override public int getItemCount() { return items.size(); }
 
+
+    private void renderBotButtons(H h, Msg m, org.json.JSONArray rows) {
+        if (h.btnRow == null || rows == null) return;
+        h.btnRow.removeAllViews();
+        boolean any = false;
+        try {
+            float density = h.body.getContext().getResources().getDisplayMetrics().density;
+            for (int r = 0; r < rows.length(); r++) {
+                org.json.JSONArray rowArr = rows.optJSONArray(r);
+                if (rowArr == null || rowArr.length() == 0) continue;
+                android.widget.LinearLayout rowView = new android.widget.LinearLayout(h.body.getContext());
+                rowView.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                android.widget.LinearLayout.LayoutParams rowLp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                rowLp.topMargin = (int) (6 * density);
+                rowView.setLayoutParams(rowLp);
+                for (int c = 0; c < rowArr.length(); c++) {
+                    org.json.JSONObject b = rowArr.optJSONObject(c);
+                    if (b == null) continue;
+                    final String data = b.optString("data", "");
+                    android.widget.TextView tv = new android.widget.TextView(h.body.getContext());
+                    tv.setText(b.optString("text", data));
+                    tv.setTextColor(android.graphics.Color.WHITE);
+                    tv.setTextSize(13f);
+                    tv.setGravity(android.view.Gravity.CENTER);
+                    tv.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
+                    tv.setBackgroundResource(R.drawable.bg_voice_chip);
+                    android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                            0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    lp.setMarginStart((int) (3 * density));
+                    lp.setMarginEnd((int) (3 * density));
+                    tv.setLayoutParams(lp);
+                    tv.setOnClickListener(v -> { if (actionListener != null) actionListener.onBotButton(m, data); });
+                    rowView.addView(tv);
+                    any = true;
+                }
+                if (rowView.getChildCount() > 0) h.btnRow.addView(rowView);
+            }
+        } catch (Throwable ignored) {}
+        h.btnRow.setVisibility(any ? View.VISIBLE : View.GONE);
+    }
 
     private CharSequence formatBody(String text) {
         if (text == null || text.isEmpty()) return "";
@@ -233,6 +355,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         try {
             SpannableString spanned = new SpannableString(rendered);
+            // Quotes use the app plate and multicolour bar, not Android's blue bar.
+            android.text.style.QuoteSpan[] quoteSpans =
+                    spanned.getSpans(0, spanned.length(), android.text.style.QuoteSpan.class);
+            if (quoteSpans != null) {
+                for (android.text.style.QuoteSpan span : quoteSpans) {
+                    int qs = spanned.getSpanStart(span);
+                    int qe = spanned.getSpanEnd(span);
+                    int qf = spanned.getSpanFlags(span);
+                    spanned.removeSpan(span);
+                    if (qs >= 0 && qe > qs) spanned.setSpan(new RichText.Quote(false), qs, qe, qf);
+                }
+            }
             java.util.Set<URLSpan> existingSpans = new java.util.HashSet<>();
             URLSpan[] before = spanned.getSpans(0, spanned.length(), URLSpan.class);
             if (before != null) {
@@ -273,6 +407,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
                     spanned.removeSpan(span);
                     spanned.setSpan(new ExternalUrlSpan(normalizedUrl), start, end, flags);
+                }
+            }
+            // Hidden text: the editor marks spoilers with a sentinel colour.
+            ForegroundColorSpan[] colors = spanned.getSpans(0, spanned.length(), ForegroundColorSpan.class);
+            if (colors != null) {
+                for (ForegroundColorSpan color : colors) {
+                    if (color.getForegroundColor() != RichText.SPOILER_COLOR) continue;
+                    int cs = spanned.getSpanStart(color);
+                    int ce = spanned.getSpanEnd(color);
+                    int cf = spanned.getSpanFlags(color);
+                    spanned.removeSpan(color);
+                    if (cs >= 0 && ce > cs) spanned.setSpan(new RichText.Spoiler(), cs, ce, cf);
                 }
             }
             return spanned;
@@ -327,18 +473,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.itemView.setAlpha(1f);
         h.itemView.clearAnimation();
         Context ctx = h.itemView.getContext();
-        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
+                * (wallMode ? 0.95f : 0.75f));
         h.body.setMaxWidth(maxBubbleW);
         if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
         if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
-        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
+                * (wallMode ? 0.95f : 0.75f));
         lp.width = bubbleMax; // cap at 75%
         h.bubble.setLayoutParams(lp);
-        h.bubble.setBackgroundResource(out ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+        h.bubble.setBackground(new BubbleDrawable(ctx, out,
+                ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
         h.bubble.setClipToOutline(true);
+        h.bubble.setElevation(dp(h, 2));
+        h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         // align content (esp. narrow/vertical photos) to sender side
         int contentGravity = out ? Gravity.END : Gravity.START;
         if (h.imageWrap != null) {
@@ -357,7 +509,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         }
         if (m.deletedForAll) {
-            h.bubble.setBackgroundResource(R.drawable.bg_tombstone);
+            h.bubble.setBackground(new BubbleDrawable(ctx, out,
+                    ContextCompat.getColor(ctx, R.color.hg_surface_2),
+                    ContextCompat.getColor(ctx, R.color.hg_surface_2)));
+            h.bubble.setClipToOutline(true);
+            h.bubble.setElevation(dp(h, 2));
+            h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         }
         h.bubble.setHapticFeedbackEnabled(true);
         h.itemView.setHapticFeedbackEnabled(true);
@@ -381,7 +538,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Group consecutive messages from the same sender: tighter gaps and a single
         // timestamp under the last bubble instead of one under every message.
         boolean groupedPrev = groupedWith(items, pos, -1);
-        boolean groupedNext = groupedWith(items, pos, 1);
         h.itemView.setPadding(0, dp(h, groupedPrev ? 1 : 3), 0, dp(h, 3));
 
         // Selection mode visuals
@@ -392,11 +548,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.selectCheck.setImageResource(selected ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
         }
         // Highlight row so selected message is obvious.
-        h.itemView.setBackgroundColor((selected || pulsed) ? 0x226C5CE7 : 0x00000000);
+        // No tinted row background: selected and playing rows pulse instead.
+        h.itemView.setBackgroundColor(0x00000000);
+        stopPulse(h);
         h.bubble.setAlpha(1f);
         h.bubble.setScaleX(1f);
         h.bubble.setScaleY(1f);
-        if (pulsed) {
+        if (pulsed && !selected) {
             h.bubble.animate().cancel();
             h.bubble.setScaleX(0.96f);
             h.bubble.setScaleY(0.96f);
@@ -407,16 +565,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Text and controls follow the bubble role instead of being hard-coded.
         int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
         h.body.setTextColor(bubbleText);
+        h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
+                15f * com.haligali.messenger.util.ThemePrefs.getFontScale(ctx));
         h.fileName.setTextColor(bubbleText);
         h.voiceDuration.setTextColor(bubbleText);
-        h.voiceSpeed.setTextColor(bubbleText);
+        h.voiceSpeed.setTextColor(Color.WHITE);
         h.meta.setTextColor(ContextCompat.getColor(ctx,
                 out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
-        h.voicePlay.setBackgroundResource(out ? R.drawable.bg_circle_voice_out : R.drawable.bg_circle_blue);
+        h.voicePlay.setBackgroundResource(R.drawable.bg_voice_btn);
 
         // reset
         h.imageWrap.setVisibility(View.GONE);
+        if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
+        // A photo sets these again; a recycled video row must not keep a fixed card.
+        android.view.ViewGroup.LayoutParams wrapLp = h.imageWrap.getLayoutParams();
+        if (wrapLp instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) wrapLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.imageWrap.setLayoutParams(wrapLp);
+        }
+        android.view.ViewGroup.LayoutParams imgLp = h.image.getLayoutParams();
+        if (imgLp instanceof FrameLayout.LayoutParams) {
+            ((FrameLayout.LayoutParams) imgLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            ((FrameLayout.LayoutParams) imgLp).height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.image.setLayoutParams(imgLp);
+        }
+        h.image.setAdjustViewBounds(true);
+        h.image.setPadding(0, 0, 0, 0);
         h.voiceRow.setVisibility(View.GONE);
+        if (h.btnRow != null) { h.btnRow.setVisibility(View.GONE); h.btnRow.removeAllViews(); }
         h.voiceSpeed.setVisibility(View.GONE);
         h.fileRow.setVisibility(View.GONE);
         h.imageAction.setVisibility(View.GONE);
@@ -424,24 +600,31 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.albumContainer != null) { h.albumContainer.setVisibility(View.GONE); h.albumContainer.removeAllViews(); }
         if (h.pollContainer != null) { h.pollContainer.setVisibility(View.GONE); h.pollContainer.removeAllViews(); }
         if (h.buttonsContainer != null) { h.buttonsContainer.setVisibility(View.GONE); h.buttonsContainer.removeAllViews(); }
+        h.bubble.setVisibility(View.VISIBLE);
+        if (h.articleCard != null) h.articleCard.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
+        if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
+        if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
-        h.body.setMaxWidth(dp(h, 300));
+        h.body.setMaxWidth(wallMode ? maxBubbleW : dp(h, 300));
         android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
         if (bodyLp != null) {
             bodyLp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
             h.body.setLayoutParams(bodyLp);
         }
         h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
-        if (groupedNext) {
-            // Keep one meta line per group; the bubble gets the bottom padding instead.
-            h.meta.setVisibility(View.GONE);
-            h.bubble.setPadding(0, 0, 0, dp(h, 8));
-        } else {
-            h.bubble.setPadding(0, 0, 0, 0);
-        }
+        // Timestamp on every message (713): meta stays visible even inside a
+        // burst; grouping only tightens the spacing between bubbles.
+        h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
+
+        // Channel article: a full-width card instead of a narrow bubble.
+        if (h.articleCard != null && com.haligali.messenger.util.Article.isArticle(m.text)
+                && com.haligali.messenger.data.ChatStore.isChannel(m.peer)) {
+            bindArticle(h, m);
+            return;
+        }
 
         // Reply preview (XEP-0461-style local quote)
         boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
@@ -493,7 +676,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             h.replyPreview.setMaxLines(Integer.MAX_VALUE);
             h.replyPreview.setEllipsize(null);
-            h.replyPreview.setText(preview);
+            h.replyPreview.setText(formatPreview(preview));
             h.replyBlock.setOnClickListener(v -> {
                 if (selectionMode) { toggleSelection(m); return; }
                 if (actionListener != null && m.replyToId != null) actionListener.onReplyJump(m.replyToId);
@@ -515,13 +698,51 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (!tombstone) {
             if ("voice".equals(kind) || "audio".equals(kind)) {
                 bindVoice(h, m);
-            } else if ("image".equals(kind) || (m.imageUri != null && kind == null)) {
+            } else if (("image".equals(kind) || (m.imageUri != null && kind == null))
+                    && (m.albumMediaUrls == null || m.albumMediaUrls.isEmpty())) {
                 bindImage(h, m);
-            } else if ("video".equals(kind) || "file".equals(kind)) {
+            } else if ("video".equals(kind)) {
+                bindVideo(h, m);
+            } else if ("file".equals(kind)) {
                 bindFile(h, m);
+            } else if (m.albumMediaUrls != null && !m.albumMediaUrls.isEmpty()
+                    && (m.text == null || m.text.trim().isEmpty()
+                        || m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m))
+                        || m.text.trim().startsWith("📷"))) {
+                // Album messages carry a technical "📷 Фото" label; hide it so only
+                // the photo grid (and a real caption, if any) is shown.
+                h.body.setVisibility(View.GONE);
             } else {
                 h.body.setVisibility(View.VISIBLE);
                 h.body.setText(formatBody(m.text));
+                if (m.text != null && m.text.trim().startsWith("HGBTN1:")) {
+                    try {
+                        org.json.JSONObject __bj = new org.json.JSONObject(m.text.trim().substring(7));
+                        h.body.setText(formatBody(__bj.optString("text", "")));
+                        renderBotButtons(h, m, __bj.optJSONArray("buttons"));
+                    } catch (Throwable ignored) {}
+                }
+                String __sp = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
+                if (__sp != null && stickerPackListener != null) {
+                    CharSequence __cur = h.body.getText();
+                    android.text.SpannableStringBuilder __ssb = new android.text.SpannableStringBuilder(__cur);
+                    if (__ssb.length() > 0) __ssb.append("\n");
+                    int __s = __ssb.length();
+                    __ssb.append("Установить набор стикеров");
+                    int __e = __ssb.length();
+                    final String __link = __sp;
+                    __ssb.setSpan(new android.text.style.ClickableSpan() {
+                        @Override public void onClick(android.view.View widget) {
+                            if (stickerPackListener != null) stickerPackListener.onStickerPack(__link);
+                        }
+                        @Override public void updateDrawState(android.text.TextPaint ds) {
+                            ds.setUnderlineText(true);
+                            ds.setColor(androidx.core.content.ContextCompat.getColor(h.itemView.getContext(), R.color.hg_primary_text));
+                        }
+                    }, __s, __e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    h.body.setText(__ssb);
+                    h.body.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                }
             }
         } else {
             // keep media hidden for tombstones
@@ -548,10 +769,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindAlbum(h, m);
         bindPoll(h, m);
         bindButtons(h, m);
+        bindReactions(h, m, h.reactionsRow);
+        // The playing voice bubble and every selected row breathe instead of
+        // carrying a blue outline or a blue tint.
+        boolean voicePlaying = m.id != null && m.id.equals(playingId)
+                && VoicePlayer.get().isPlaying(m.id);
+        if (selected || voicePlaying) startPulse(h);
         if (h.likeHeart != null) {
             h.likeHeart.animate().cancel();
-            h.likeHeart.setVisibility(m.liked ? View.VISIBLE : View.GONE);
-            if (m.liked) {
+            // Heart reaction chip (685) replaces the legacy like heart:
+            // show it only for legacy likes that carry no reaction data.
+            boolean showHeart = m.liked && (m.reactionUsers == null || m.reactionUsers.isEmpty());
+            h.likeHeart.setVisibility(showHeart ? View.VISIBLE : View.GONE);
+            if (showHeart) {
                 h.likeHeart.setScaleX(0.5f);
                 h.likeHeart.setScaleY(0.5f);
                 h.likeHeart.setAlpha(0f);
@@ -564,9 +794,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         };
         h.itemView.setOnClickListener(selectionMode ? click : null);
         h.bubble.setOnClickListener(selectionMode ? click : null);
+        if (openListener != null && !selectionMode) {
+            View.OnClickListener open = v -> openListener.onOpen(m);
+            h.itemView.setOnClickListener(open);
+            h.bubble.setOnClickListener(open);
+            h.body.setOnClickListener(open);
+            if (h.articleCard != null) h.articleCard.setOnClickListener(open);
+        }
 
         if (actionListener != null) {
-            h.bubble.setOnLongClickListener(v -> {
+            View.OnLongClickListener actions = v -> {
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
@@ -575,7 +812,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m, v);
                 return true;
-            });
+            };
+            // The body, meta line and reply card are clickable, so they swallow
+            // the touch and the bubble never sees a long press on real text.
+            // Give every part of the bubble the same menu.
+            h.bubble.setOnLongClickListener(actions);
+            h.body.setOnLongClickListener(actions);
+            h.meta.setOnLongClickListener(actions);
+            if (h.signature != null) h.signature.setOnLongClickListener(actions);
+            if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(actions);
+            if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
+            if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
+            if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
@@ -586,8 +834,115 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
         } else {
             h.bubble.setOnLongClickListener(null);
+            h.body.setOnLongClickListener(null);
+            h.meta.setOnLongClickListener(null);
+            if (h.signature != null) h.signature.setOnLongClickListener(null);
+            if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(null);
+            if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(null);
+            if (h.fileRow != null) h.fileRow.setOnLongClickListener(null);
+            if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
+        applyLock(h, m);
+    }
+
+    /**
+     * Small lock under the message: green when the text came encrypted, red when
+     * it travelled as plain text. Hidden where the row has no time line.
+     */
+    private void applyLock(H h, Msg m) {
+        if (h.lockIcon == null) return;
+        h.lockIcon.setVisibility(View.GONE);
+    }
+
+    /** First image address of an article body, or null. */
+    private static String firstImageSrc(String html) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("<img[^>]*\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']",
+                        java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(html == null ? "" : html);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** Long channel article: source, title, photo, formatted body, read-more and time. */
+    private void bindArticle(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
+        h.bubble.setVisibility(View.GONE);
+        if (h.lockIcon != null) h.lockIcon.setVisibility(View.GONE);
+        h.articleCard.setVisibility(View.VISIBLE);
+        String name = com.haligali.messenger.XmppManager.displayName(m.peer);
+        h.articleSource.setText(name == null ? "" : name);
+        h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
+        String articleHtml = com.haligali.messenger.util.Article.body(m.text);
+        final String photo = firstImageSrc(articleHtml);
+        if (photo != null) articleHtml = articleHtml.replaceAll("(?i)<img[^>]*>", "");
+        bindArticlePhoto(h, photo);
+        CharSequence bodyText = RichText.fromHtml(articleHtml);
+        h.articleBody.setText(bodyText);
+        h.articleBody.setMovementMethod(LinkMovementMethod.getInstance());
+        h.articleBody.setTextColor(ContextCompat.getColor(ctx, R.color.hg_text));
+        boolean collapsible = bodyText != null && bodyText.length() > 600;
+        h.articleBody.setMaxLines(collapsible ? 16 : Integer.MAX_VALUE);
+        h.articleBody.setEllipsize(collapsible
+                ? android.text.TextUtils.TruncateAt.END : null);
+        if (h.articleMore != null) {
+            h.articleMore.setVisibility(collapsible ? View.VISIBLE : View.GONE);
+            h.articleMore.setOnClickListener(v -> {
+                h.articleBody.setMaxLines(Integer.MAX_VALUE);
+                h.articleBody.setEllipsize(null);
+                h.articleMore.setVisibility(View.GONE);
+            });
+        }
+        if (h.likeHeart != null) h.likeHeart.setVisibility(View.GONE);
+        if (h.articleLikeHeart != null) {
+            h.articleLikeHeart.animate().cancel();
+            boolean showArticleHeart = m.liked && (m.reactionUsers == null || m.reactionUsers.isEmpty());
+            h.articleLikeHeart.setVisibility(showArticleHeart ? View.VISIBLE : View.GONE);
+            if (showArticleHeart) {
+                h.articleLikeHeart.setScaleX(0.5f);
+                h.articleLikeHeart.setScaleY(0.5f);
+                h.articleLikeHeart.setAlpha(0f);
+                h.articleLikeHeart.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+            }
+        }
+        bindReactions(h, m, h.articleReactionsRow);
+        setMeta(h, h.articleMeta, fmt.format(new Date(m.timestamp)), m);
+        if (h.articleLock != null) {
+            h.articleLock.setVisibility(View.GONE);
+            h.articleLock.setImageResource(m.encrypted ? R.drawable.ic_lock : R.drawable.ic_lock_off);
+            h.articleLock.setImageTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(ctx, m.encrypted ? R.color.hg_success : R.color.hg_danger)));
+            h.articleLock.setContentDescription(ctx.getString(m.encrypted
+                    ? R.string.msg_encrypted_on : R.string.msg_encrypted_off));
+            android.view.ViewGroup.LayoutParams alp = h.articleLock.getLayoutParams();
+            if (alp != null) {
+                int sz = dp(h, 14);
+                alp.width = sz; alp.height = sz;
+                h.articleLock.setLayoutParams(alp);
+            }
+            h.articleLock.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        }
+    }
+
+    /** Cover photo of an article: the first {@code <img>} in the body. */
+    private void bindArticlePhoto(H h, String photo) {
+        if (h.articleImage == null) return;
+        if (photo == null || photo.isEmpty()) {
+            h.articleImage.setTag(null);
+            h.articleImage.setImageDrawable(null);
+            h.articleImage.setVisibility(View.GONE);
+            return;
+        }
+        h.articleImage.setTag(photo);
+        h.articleImage.setImageDrawable(null);
+        h.articleImage.setVisibility(View.VISIBLE);
+        com.haligali.messenger.util.LinkPreviewFetcher.loadImage(photo, 1200, bmp -> {
+            if (bmp == null) return;
+            h.itemView.post(() -> {
+                if (photo.equals(h.articleImage.getTag())) h.articleImage.setImageBitmap(bmp);
+            });
+        });
     }
 
     private void bindAlbum(H h, Msg m) {
@@ -595,21 +950,85 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         java.util.List<String> urls = m.albumMediaUrls;
         if (urls == null || urls.isEmpty()) { h.albumContainer.setVisibility(View.GONE); return; }
         h.albumContainer.setVisibility(View.VISIBLE);
+        h.albumContainer.removeAllViews();
+        h.albumContainer.setOrientation(android.widget.LinearLayout.VERTICAL);
+        h.albumContainer.setClipToPadding(false);
         Context ctx = h.itemView.getContext();
-        TextView title = new TextView(ctx);
-        title.setText("Альбом: " + urls.size() + " фото");
-        title.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
-        title.setTextSize(13f);
-        title.setPadding(0, dp(h, 2), 0, dp(h, 2));
-        h.albumContainer.addView(title);
-        for (String u : urls) {
-            if (u == null || u.isEmpty()) continue;
-            TextView row = new TextView(ctx);
-            row.setText(u);
-            row.setTextSize(11f);
-            row.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
-            row.setPadding(0, dp(h, 1), 0, dp(h, 1));
+        int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
+        int containerW = Math.min(dp(h, 300), screenW - dp(h, 40));
+        if (containerW < dp(h, 160)) containerW = dp(h, 160);
+        int gap = dp(h, 3);
+        int n = urls.size();
+        int containerH;
+        if (n <= 1) containerH = containerW;
+        else if (n == 2) containerH = containerW / 2;
+        else if (n == 3) containerH = (int) (containerW * 0.72f);
+        else containerH = containerW;
+        android.widget.LinearLayout.LayoutParams cLp = (android.widget.LinearLayout.LayoutParams) h.albumContainer.getLayoutParams();
+        if (cLp != null) {
+            cLp.width = containerW;
+            cLp.height = containerH;
+            h.albumContainer.setLayoutParams(cLp);
+        }
+        h.albumContainer.setPadding(0, 0, 0, 0);
+
+        int show = Math.min(n, 4);
+
+        if (n == 1) {
+            h.albumContainer.addView(makeAlbumCell(ctx, h, urls.get(0), containerW, containerH, false, 0));
+        } else if (n == 2) {
+            android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            int cellW = (containerW - gap) / 2;
+            row.addView(makeAlbumCell(ctx, h, urls.get(0), cellW, containerH, false, 0));
+            android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(gap, containerH);
+            android.view.View spacer = new android.view.View(ctx);
+            spacer.setLayoutParams(sp);
+            row.addView(spacer);
+            row.addView(makeAlbumCell(ctx, h, urls.get(1), cellW, containerH, false, 0));
             h.albumContainer.addView(row);
+        } else if (n == 3) {
+            int topH = (int) (containerH * 0.58f);
+            int botH = containerH - topH - gap;
+            h.albumContainer.addView(makeAlbumCell(ctx, h, urls.get(0), containerW, topH, false, 0));
+            android.widget.LinearLayout spacerV = new android.widget.LinearLayout(ctx);
+            spacerV.setLayoutParams(new android.widget.LinearLayout.LayoutParams(containerW, gap));
+            h.albumContainer.addView(spacerV);
+            android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            int cellW = (containerW - gap) / 2;
+            row.addView(makeAlbumCell(ctx, h, urls.get(1), cellW, botH, false, 0));
+            android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(gap, botH);
+            android.view.View spacer = new android.view.View(ctx);
+            spacer.setLayoutParams(sp);
+            row.addView(spacer);
+            row.addView(makeAlbumCell(ctx, h, urls.get(2), cellW, botH, false, 0));
+            h.albumContainer.addView(row);
+        } else {
+            int rowH = (containerH - gap) / 2;
+            int cellW = (containerW - gap) / 2;
+            android.widget.LinearLayout topRow = new android.widget.LinearLayout(ctx);
+            topRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            topRow.addView(makeAlbumCell(ctx, h, urls.get(0), cellW, rowH, false, 0));
+            android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(gap, rowH);
+            android.view.View spacer = new android.view.View(ctx);
+            spacer.setLayoutParams(sp);
+            topRow.addView(spacer);
+            topRow.addView(makeAlbumCell(ctx, h, urls.get(1), cellW, rowH, false, 0));
+            h.albumContainer.addView(topRow);
+            android.widget.LinearLayout spacerV = new android.widget.LinearLayout(ctx);
+            spacerV.setLayoutParams(new android.widget.LinearLayout.LayoutParams(containerW, gap));
+            h.albumContainer.addView(spacerV);
+            android.widget.LinearLayout botRow = new android.widget.LinearLayout(ctx);
+            botRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            botRow.addView(makeAlbumCell(ctx, h, urls.get(2), cellW, rowH, false, 0));
+            android.widget.LinearLayout.LayoutParams sp2 = new android.widget.LinearLayout.LayoutParams(gap, rowH);
+            android.view.View spacer2 = new android.view.View(ctx);
+            spacer2.setLayoutParams(sp2);
+            botRow.addView(spacer2);
+            int remaining = n - show;
+            botRow.addView(makeAlbumCell(ctx, h, urls.get(3), cellW, rowH, remaining > 0, remaining));
+            h.albumContainer.addView(botRow);
         }
     }
 
@@ -726,6 +1145,75 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }));
     }
 
+    private android.widget.FrameLayout makeAlbumCell(Context ctx, H h, String src, int w, int hh, boolean overlay, int remaining) {
+        final android.widget.FrameLayout frame = new android.widget.FrameLayout(ctx);
+        android.widget.FrameLayout.LayoutParams fLp = new android.widget.FrameLayout.LayoutParams(w, hh);
+        frame.setLayoutParams(fLp);
+        frame.setClipToOutline(true);
+        android.widget.ImageView iv = new android.widget.ImageView(ctx);
+        android.widget.FrameLayout.LayoutParams ivLp = new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+        iv.setLayoutParams(ivLp);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        iv.setBackgroundColor(0x22000000);
+        loadAlbumImage(iv, src, ctx);
+        frame.addView(iv);
+        if (overlay && remaining > 0) {
+            android.view.View scrim = new android.view.View(ctx);
+            scrim.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            scrim.setBackgroundColor(0x88000000);
+            frame.addView(scrim);
+            android.widget.TextView plus = new android.widget.TextView(ctx);
+            plus.setText("+" + remaining);
+            plus.setTextColor(android.graphics.Color.WHITE);
+            plus.setTextSize(22f);
+            plus.setTypeface(null, android.graphics.Typeface.BOLD);
+            android.widget.FrameLayout.LayoutParams pLp = new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            pLp.gravity = android.view.Gravity.CENTER;
+            plus.setLayoutParams(pLp);
+            frame.addView(plus);
+        }
+        frame.setOnClickListener(v -> openAlbumItem(ctx, src));
+        // placeholder icon on load failure handled in loadAlbumImage
+        return frame;
+    }
+
+    private void loadAlbumImage(android.widget.ImageView iv, String src, Context ctx) {
+        if (src == null || src.isEmpty()) {
+            iv.setImageResource(R.drawable.ic_image);
+            return;
+        }
+        if (src.startsWith("http://") || src.startsWith("https://")) {
+            com.haligali.messenger.util.LinkPreviewFetcher.loadImage(src, 640, bmp -> {
+                if (bmp != null) iv.post(() -> iv.setImageBitmap(bmp));
+                else iv.post(() -> iv.setImageResource(R.drawable.ic_image));
+            });
+            return;
+        }
+        try {
+            android.graphics.Bitmap cached = IMG_CACHE.get(src);
+            if (cached != null && !cached.isRecycled()) { iv.setImageBitmap(cached); return; }
+            android.graphics.Bitmap bmp = decodeBitmapRespectExif(ctx, src, 640);
+            if (bmp != null) { IMG_CACHE.put(src, bmp); iv.setImageBitmap(bmp); return; }
+        } catch (Throwable ignored) {}
+        try { iv.setImageURI(android.net.Uri.parse(src)); }
+        catch (Throwable ignored) { iv.setImageResource(R.drawable.ic_image); }
+    }
+
+    private void openAlbumItem(Context ctx, String src) {
+        if (src == null || src.isEmpty()) return;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(src);
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "image/*");
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (!src.startsWith("http")) i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(i);
+        } catch (Throwable ignored) {}
+    }
+
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.image.setVisibility(View.VISIBLE);
@@ -765,41 +1253,80 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
                 && !m.text.trim().startsWith("📷")
                 && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
-        int imgMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+        final boolean sticker = com.haligali.messenger.util.MediaStore.isSticker(m);
+        int imgMax = sticker ? dp(h, 140)
+                : (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
-        // Photos and videos are border-free; retain only the existing inner inset.
+        h.image.setMaxHeight(sticker ? dp(h, 140)
+                : (int) (h.itemView.getResources().getDisplayMetrics().heightPixels * 0.5f));
+        if (sticker) hasCaption = false;
         h.image.setBackgroundResource(0);
-        int photoPad = dp(h, 2);
-        h.image.setPadding(photoPad, photoPad, photoPad, photoPad);
+        h.image.setPadding(0, 0, 0, 0);
         if (hasCaption) {
-            // Keep bubble for caption readability, but match it to the actual photo.
-            h.bubble.setBackgroundResource(m.outgoing ? R.drawable.bubble_outcoming : R.drawable.bubble_incoming);
+            // One bubble: the photo keeps its aspect ratio, and the bubble width
+            // follows that photo; the caption plate stretches to the same width.
+            Context lctx = h.itemView.getContext();
+            h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
             h.bubble.setClipToOutline(true);
+            h.bubble.setElevation(dp(h, 2));
+            h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            h.bubble.setPadding(m.outgoing ? 0 : dp(h, 8), 0, m.outgoing ? dp(h, 8) : 0, 0);
+            // The whole bubble must be exactly as wide as the rendered photo: wrap
+            // the photo and let the caption plate stretch to that same width.
+            FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
+            bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.bubble.setLayoutParams(bubbleLp);
+            android.view.ViewGroup.LayoutParams wrapLp = h.imageWrap.getLayoutParams();
+            if (wrapLp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) wrapLp;
+                wlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                wlp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.imageWrap.setLayoutParams(wlp);
+            }
+            android.view.ViewGroup.LayoutParams imgLp = h.image.getLayoutParams();
+            if (imgLp instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) imgLp;
+                ilp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                ilp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                ilp.gravity = Gravity.NO_GRAVITY;
+                h.image.setLayoutParams(ilp);
+            }
+            h.image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
-            h.body.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), 0);
+            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
                 bodyLp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
                 h.body.setLayoutParams(bodyLp);
             }
+            // Time and delivery marks sit at the bottom right of the caption plate.
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setPadding(dp(h, 10), dp(h, 2), dp(h, 10), dp(h, 8));
+            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
             setMeta(h, h.meta, time, m);
+            if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
+            if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
             h.imageMeta.setVisibility(View.GONE);
-            // Captioned photos hug the rendered photo instead of leaving the
-            // recycled/default 75% bubble wider than the image.
-            h.bubble.post(() -> fitPhotoCaptionBubbleToImage(h, m, imgMax));
         } else {
             // Photo-only: no bubble behind image, time overlaid on photo.
             h.bubble.setBackgroundResource(0);
             h.bubble.setClipToOutline(false);
             h.body.setVisibility(View.GONE);
             h.meta.setVisibility(View.GONE);
-            h.imageMeta.setVisibility(View.VISIBLE);
-            setMeta(h, h.imageMeta, time, m);
+            if (h.metaRow != null) h.metaRow.setVisibility(View.GONE);
+            if (sticker) {
+                h.bubble.setPadding(0, 0, 0, 0);
+                h.imageMeta.setVisibility(View.GONE);
+                if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
+            } else {
+                h.imageMeta.setVisibility(View.VISIBLE);
+                if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.VISIBLE);
+                setMeta(h, h.imageMeta, time, m);
+            }
         }
         h.image.setOnClickListener(v -> open(h, m));
     }
@@ -922,6 +1449,148 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.requestLayout();
     }
 
+    /**
+     * Video bubble: a full-width frame (or the compact file row when the clip is
+     * not on the device yet) with the caption plate and time below, as one bubble.
+     */
+    private static final java.util.Set<String> VIDEO_DL =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    private void maybeDownloadVideo(H h, Msg m) {
+        if (m.mediaUrl == null || m.mediaKey == null || m.id == null) return;
+        if (!VIDEO_DL.add(m.id)) return;
+        final Context ctx = h.itemView.getContext();
+        new Thread(() -> {
+            try {
+                java.io.File dir = new java.io.File(ctx.getCacheDir(), "video");
+                String name = m.fileName != null && !m.fileName.isEmpty()
+                        ? m.fileName : "video_" + m.id + ".mp4";
+                java.io.File out = com.haligali.messenger.util.MediaStore.downloadDecryptedTo(
+                        ctx, m.mediaUrl, m.mediaKey, name, dir, null);
+                m.mediaLocalPath = out.getAbsolutePath();
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(m.id, m.mediaLocalPath, m.imageUri);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("VIDEO", "auto download failed: " + t);
+            } finally {
+                VIDEO_DL.remove(m.id);
+            }
+        }, "video-dl").start();
+    }
+
+    private void bindVideo(H h, Msg m) {
+        Context ctx = h.itemView.getContext();
+        String path = resolvePath(m);
+        boolean hasFrame = path != null;
+        boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
+                && !m.text.trim().startsWith("🎬")
+                && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
+        String time = fmt.format(new Date(m.timestamp));
+
+        if (hasFrame) {
+            h.imageWrap.setVisibility(View.VISIBLE);
+            h.image.setVisibility(View.VISIBLE);
+            h.fileRow.setVisibility(View.GONE);
+            android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
+            if (rawWrap instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) rawWrap;
+                wlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                wlp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.imageWrap.setLayoutParams(wlp);
+            }
+            android.view.ViewGroup.LayoutParams rawImg = h.image.getLayoutParams();
+            if (rawImg instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) rawImg;
+                ilp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                ilp.height = dp(h, 220);
+                ilp.gravity = Gravity.NO_GRAVITY;
+                h.image.setLayoutParams(ilp);
+            }
+            h.image.setAdjustViewBounds(false);
+            h.image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            h.image.setBackgroundResource(0);
+            h.image.setPadding(0, 0, 0, 0);
+            loadVideoFrame(h, m, path);
+            if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            h.imageAction.setVisibility(View.GONE);
+        } else {
+            // No local copy yet: keep the existing file row with the play action,
+            // and fetch the file in the background so the frame replaces it.
+            maybeDownloadVideo(h, m);
+            h.imageWrap.setVisibility(View.GONE);
+            h.fileRow.setVisibility(View.VISIBLE);
+            String name = m.fileName != null && !m.fileName.isEmpty()
+                    ? m.fileName : ctx.getString(R.string.file_video);
+            if (m.durationMs > 0) name = name + " · " + formatMs(m.durationMs);
+            h.fileName.setText(name);
+            bindFileAction(h, m);
+        }
+        bindProgress(h, m);
+
+        if (hasCaption) {
+            Context lctx = h.itemView.getContext();
+            h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+            h.bubble.setClipToOutline(true);
+            h.bubble.setElevation(dp(h, 2));
+            h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            h.bubble.setPadding(m.outgoing ? 0 : dp(h, 8), 0, m.outgoing ? dp(h, 8) : 0, 0);
+            h.body.setVisibility(View.VISIBLE);
+            h.body.setText(formatBody(m.text.trim()));
+            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+            android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
+            if (bodyLp != null) {
+                bodyLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                h.body.setLayoutParams(bodyLp);
+            }
+            h.meta.setVisibility(View.VISIBLE);
+            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
+            setMeta(h, h.meta, time, m);
+            if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
+        } else {
+            h.body.setVisibility(View.GONE);
+            h.meta.setVisibility(View.GONE);
+            if (h.imageMeta != null && hasFrame) {
+                h.imageMeta.setVisibility(View.VISIBLE);
+                setMeta(h, h.imageMeta, time, m);
+            }
+        }
+        View.OnClickListener open = v -> open(h, m);
+        h.image.setOnClickListener(open);
+        h.fileRow.setOnClickListener(open);
+    }
+
+    /** First frame of a local video, rendered into the bubble card. */
+    private void loadVideoFrame(final H h, final Msg m, final String path) {
+        final String cacheKey = "video:" + path;
+        android.graphics.Bitmap cached = IMG_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) {
+            h.image.setImageBitmap(cached);
+            return;
+        }
+        h.image.setTag(cacheKey);
+        h.image.setImageDrawable(null);
+        new Thread(() -> {
+            android.graphics.Bitmap frame = null;
+            android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(path);
+                frame = mmr.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            } catch (Throwable ignored) {
+            } finally {
+                try { mmr.release(); } catch (Throwable ignored) {}
+            }
+            final android.graphics.Bitmap bmp = frame;
+            h.itemView.post(() -> {
+                if (h.currentMsg != m || !cacheKey.equals(h.image.getTag())) return;
+                if (bmp != null && !bmp.isRecycled()) {
+                    IMG_CACHE.put(cacheKey, bmp);
+                    h.image.setImageBitmap(bmp);
+                }
+            });
+        }, "video-thumb").start();
+    }
+
     private void bindFile(H h, Msg m) {
         boolean video = "video".equals(m.mediaKind);
         h.fileRow.setVisibility(View.VISIBLE);
@@ -951,8 +1620,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // so only the large percentage is shown while uploading.
                 h.imageWrap.setVisibility(View.VISIBLE);
                 h.image.setVisibility(View.GONE);
-                View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
-                if (imageMetaBar != null) imageMetaBar.setVisibility(View.GONE);
+                if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
                 h.imageAction.setVisibility(View.GONE);
                 if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
             }
@@ -964,7 +1632,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setOnClickListener(open);
     }
 
+    private void setVoiceTime(H h, int elapsedMs, int totalMs) {
+        String e = formatMs(elapsedMs);
+        String t = formatMs(totalMs);
+        SpannableString s = new SpannableString(e + " / " + t);
+        s.setSpan(new ForegroundColorSpan(0xFFE2E5F0), 0, e.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(0xFF7E8499), e.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        h.voiceDuration.setText(s);
+    }
+
     private void bindVoice(H h, Msg m) {
+        // Dark capsule stays; the outer bubble plate under the player is removed.
+        h.bubble.setBackground(null);
+        h.bubble.setElevation(0f);
+        h.bubble.setPadding(0, 0, 0, 0);
+        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
@@ -973,18 +1655,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int played = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_played : R.color.hg_wave_in_played);
         int unplayed = ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_wave_out_unplayed : R.color.hg_wave_in_unplayed);
         h.voiceWave.setColors(played, unplayed);
+        h.voiceWave.setPlayerMode(true);
         h.voicePlay.setColorFilter(Color.WHITE);
 
         VoicePlayer vp = VoicePlayer.get();
         vp.setMuted(!com.haligali.messenger.util.MediaPrefs.isSoundOn(ctx));
-        setActiveRing(h, m.id != null && m.id.equals(playingId));
         boolean playing = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        h.voiceWave.setPlayingAnim(playing);
         if (m.outgoing && m.uploading && m.uploadProgress >= 0) {
             h.voiceDuration.setText(m.uploadProgress + "%");
         } else {
-            h.voiceDuration.setText(formatMs(m.durationMs));
+            setVoiceTime(h, 0, (int) m.durationMs);
         }
+        if (!playing) h.voiceWave.setProgress(0f);
         h.voiceSpeed.setText(speedLabel(vp.speed()));
 
         h.voicePlay.setOnClickListener(v -> {
@@ -1006,11 +1690,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
             vp.seekTo(m.id, fraction);
         });
-
         h.voiceSpeed.setOnClickListener(v -> {
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
         });
+        h.voiceShare.setOnClickListener(v -> {
+            if (actionListener != null) actionListener.onQuickForward(m);
+        });
+    }
+
+    /**
+     * Reply previews store the raw message text, so a formatted original would
+     * show its HTML tags. Parse the markup and keep only the inline styles.
+     */
+    private static CharSequence formatPreview(String preview) {
+        if (preview == null || preview.isEmpty()) return "";
+        if (preview.indexOf('<') < 0 && preview.indexOf('&') < 0) return preview;
+        CharSequence parsed = RichText.fromHtml(preview);
+        if (!(parsed instanceof Spannable)) return RichText.toPlain(preview);
+        Spannable spans = (Spannable) parsed;
+        for (Object span : spans.getSpans(0, spans.length(), Object.class)) {
+            // The reply card already draws its own bar; hidden spoilers must stay readable.
+            if (span instanceof RichText.Quote || span instanceof RichText.Spoiler) {
+                spans.removeSpan(span);
+            }
+        }
+        return spans;
     }
 
     private static String fullReplyPreview(Msg ref, String peer) {
@@ -1024,12 +1729,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
                     && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
                     && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
-                text = label + ": " + ref.text.replace("\n", " ");
+                text = label + ": " + RichText.toPlain(ref.text).replace("\n", " ");
             } else {
                 text = (label != null && !label.isEmpty()) ? label : "Медиа";
             }
         } else if (ref.text != null && !ref.text.isEmpty()) {
-            text = ref.text.replace("\n", " ");
+            text = RichText.toPlain(ref.text).replace("\n", " ");
         } else {
             text = "Сообщение";
         }
@@ -1185,7 +1890,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             return;
         }
         h.imageAction.setVisibility(View.VISIBLE);
-        h.imageAction.setText(R.string.media_save);
+        h.imageAction.setImageResource(R.drawable.ic_download);
+        h.imageAction.setContentDescription(h.itemView.getContext().getString(R.string.media_save));
         h.imageAction.setOnClickListener(v -> {
             if (m.mediaUrl != null && m.mediaKey != null) downloadFile(h, m, false);
             else copyLocalToDownloads(h, m);
@@ -1204,7 +1910,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.fileAction.setVisibility(View.GONE);
             return;
         }
-        h.fileAction.setText(video ? R.string.media_play : R.string.media_save);
+        h.fileAction.setImageResource(video ? R.drawable.ic_play : R.drawable.ic_download);
+        h.fileAction.setContentDescription(h.itemView.getContext().getString(
+                video ? R.string.media_play : R.string.media_save));
         h.fileAction.setOnClickListener(v -> {
             if (video) open(h, m);
             else if (remote) downloadFile(h, m, false);
@@ -1247,8 +1955,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (!id.equals(m.id)) return;
                 h.voicePlay.post(() -> {
                     h.voicePlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                    h.voiceWave.setPlayingAnim(isPlaying);
                     h.voiceWave.setProgress(dur > 0 ? (float) ms / dur : 0f);
-                    h.voiceDuration.setText(formatMs(isPlaying || ms > 0 ? (dur - ms) : m.durationMs));
+                    setVoiceTime(h, ms, dur > 0 ? dur : (int) m.durationMs);
                     h.voiceSpeed.setText(speedLabel(VoicePlayer.get().speed()));
                 });
             }
@@ -1256,13 +1965,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (!id.equals(m.id)) return;
                 h.voicePlay.post(() -> {
                     h.voicePlay.setImageResource(R.drawable.ic_play);
+                    h.voiceWave.setPlayingAnim(false);
                     h.voiceWave.setProgress(0f);
-                    h.voiceDuration.setText(formatMs(m.durationMs));
+                    setVoiceTime(h, 0, (int) m.durationMs);
                 });
             }
         });
         boolean now = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
+        h.voiceWave.setPlayingAnim(now);
         markPlaying(now ? m.id : null);
     }
 
@@ -1288,10 +1999,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }, "hg-voice").start();
     }
 
-    /** Outline the bubble that is currently playing. */
-    private void setActiveRing(H h, boolean active) {
-        h.bubble.setForeground(active
-                ? ContextCompat.getDrawable(h.itemView.getContext(), R.drawable.bg_active_stroke) : null);
+    /** Noticeable breathing pulse for the playing voice bubble and selected rows. */
+    private void startPulse(final H h) {
+        stopPulse(h);
+        android.animation.ValueAnimator animator =
+                android.animation.ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(700);
+        animator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        animator.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        animator.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            h.bubble.setAlpha(1f - 0.3f * f);
+            float scale = 1f + 0.015f * f;
+            h.bubble.setScaleX(scale);
+            h.bubble.setScaleY(scale);
+        });
+        animator.start();
+        h.pulseAnim = animator;
+    }
+
+    private void stopPulse(H h) {
+        if (h.pulseAnim != null) {
+            h.pulseAnim.cancel();
+            h.pulseAnim = null;
+        }
+        h.bubble.setAlpha(1f);
+        h.bubble.setScaleX(1f);
+        h.bubble.setScaleY(1f);
     }
 
     /** Rebind only the rows whose playing state changed. */
@@ -1340,9 +2075,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private static String speedLabel(float s) {
-        if (s == 1.5f) return "1.5x";
-        if (s == 2f) return "2x";
-        return "1x";
+        if (s == 1.5f) return "1.5\u00d7";
+        if (s == 2f) return "2\u00d7";
+        return "1\u00d7";
     }
 
     /** True when the message at pos+dir belongs to the same burst (same sender, 5 min). */
@@ -1385,19 +2120,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     static class H extends RecyclerView.ViewHolder {
         Msg currentMsg;
-        final LinearLayout bubble, voiceRow, fileRow;
+        final LinearLayout bubble, fileRow;
+        final android.view.ViewGroup voiceRow;
         final android.widget.FrameLayout imageWrap, progressWrap;
         final ImageView image;
-        final ImageButton voicePlay;
+        final ImageButton voicePlay, voiceShare;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, imageAction, fileAction, signature;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
+        final ImageView imageAction, fileAction;
+        final ImageView videoBadge;
         final View likeHeart;
-        final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer;
+        final View articleLikeHeart;
+        final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer, btnRow;
+        final android.widget.LinearLayout articleCard;
+        final android.widget.LinearLayout reactionsRow, articleReactionsRow;
+        final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
+        final ImageButton metaForward, imageMetaForward, articleMetaForward;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final View replyLine;
+        final View metaRow, imageMetaBar;
         final ImageView selectCheck;
+        final ImageView lockIcon;
+        final ImageView articleLock;
+        final ImageView articleImage;
+        android.animation.ValueAnimator pulseAnim;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
@@ -1405,9 +2153,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             progressWrap = v.findViewById(R.id.progressWrap);
             progressText = v.findViewById(R.id.progressText);
             image = v.findViewById(R.id.image);
+            videoBadge = v.findViewById(R.id.videoBadge);
             voiceRow = v.findViewById(R.id.voiceRow);
+            btnRow = (android.widget.LinearLayout) v.findViewById(R.id.btnRow);
             voicePlay = v.findViewById(R.id.voicePlay);
             voiceWave = v.findViewById(R.id.voiceWave);
+        voiceShare = v.findViewById(R.id.voiceShare);
             voiceDuration = v.findViewById(R.id.voiceDuration);
             voiceSpeed = v.findViewById(R.id.voiceSpeed);
             fileRow = v.findViewById(R.id.fileRow);
@@ -1424,6 +2175,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             replyAuthor = v.findViewById(R.id.replyAuthor);
             replyLine = v.findViewById(R.id.replyLine);
             likeHeart = v.findViewById(R.id.likeHeart);
+            articleLikeHeart = v.findViewById(R.id.articleLikeHeart);
             linkPreview = v.findViewById(R.id.linkPreview);
             albumContainer = v.findViewById(R.id.albumContainer);
             pollContainer = v.findViewById(R.id.pollContainer);
@@ -1433,10 +2185,61 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkDomain = v.findViewById(R.id.linkDomain);
             linkImage = v.findViewById(R.id.linkImage);
             selectCheck = v.findViewById(R.id.selectCheck);
+            lockIcon = v.findViewById(R.id.lockIcon);
+            articleLock = v.findViewById(R.id.articleLock);
+            articleImage = v.findViewById(R.id.articleImage);
+            articleCard = v.findViewById(R.id.articleCard);
+            articleSource = v.findViewById(R.id.articleSource);
+            articleTitle = v.findViewById(R.id.articleTitle);
+            articleBody = v.findViewById(R.id.articleBody);
+            articleMore = v.findViewById(R.id.articleMore);
+            articleMeta = v.findViewById(R.id.articleMeta);
+            reactionsRow = v.findViewById(R.id.reactionsRow);
+            articleReactionsRow = v.findViewById(R.id.articleReactionsRow);
+            metaForward = v.findViewById(R.id.metaForward);
+            metaRow = v.findViewById(R.id.metaRow);
+            imageMetaBar = v.findViewById(R.id.imageMetaBar);
+            imageMetaForward = v.findViewById(R.id.imageMetaForward);
+            articleMetaForward = v.findViewById(R.id.articleMetaForward);
         }
     }
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
+
+    /** Emoji reaction chips under a message: "emoji xN", own reaction highlighted. */
+    private void bindReactions(H h, Msg m, android.widget.LinearLayout row) {
+        if (row == null) return;
+        row.removeAllViews();
+        java.util.LinkedHashMap<String, Integer> counts =
+                com.haligali.messenger.data.ChatStore.reactionCountsOf(m);
+        if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
+        row.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        String mine = m.myReaction == null ? "" : m.myReaction;
+        for (java.util.Map.Entry<String, Integer> e : counts.entrySet()) {
+            final String emoji = e.getKey();
+            TextView chip = new TextView(ctx);
+            chip.setText(emoji + " " + e.getValue());
+            chip.setTextSize(13f);
+            chip.setPadding(dp(h, 8), dp(h, 3), dp(h, 8), dp(h, 3));
+            boolean own = emoji.equals(mine);
+            chip.setBackgroundResource(own ? R.drawable.bg_reaction_chip_on : R.drawable.bg_reaction_chip);
+            chip.setTextColor(own ? android.graphics.Color.WHITE
+                    : ContextCompat.getColor(ctx, R.color.hg_text));
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(h, 6));
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                String cur = m.myReaction == null ? "" : m.myReaction;
+                com.haligali.messenger.XmppManager.get(ctx).setMyReaction(
+                        m.peer, m.id, emoji.equals(cur) ? "" : emoji);
+                refreshLike(m);
+            });
+            row.addView(chip);
+        }
+    }
 
     private void setMeta(H h, TextView tv, String time, Msg m) {
         Context ctx = h.itemView.getContext();
@@ -1460,8 +2263,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             color = ContextCompat.getColor(ctx,
                     (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         }
-        SpannableString ss = new SpannableString(time + marks);
+        String shown = time + marks;
+        int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);
+        if (reposts > 0) shown += "  \u2197 " + reposts;
+        SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);
+        ImageButton qbForward = null;
+        int tid = tv.getId();
+        if (tid == R.id.meta) { qbForward = h.metaForward; }
+        else if (tid == R.id.articleMeta) { qbForward = h.articleMetaForward; }
+        else if (tid == R.id.imageMeta) { qbForward = h.imageMetaForward; }
+        if (qbForward != null) {
+            final Msg qm = m;
+            qbForward.setOnClickListener(v -> { if (actionListener != null) actionListener.onQuickForward(qm); });
+        }
     }
 }

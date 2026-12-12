@@ -30,7 +30,7 @@ public interface MessageDao {
     @Query("UPDATE messages SET text = :text, edited = 1 WHERE id = :id")
     void edit(String id, String text);
 
-    @Query("UPDATE messages SET text = '', deletedForAll = 1, imageUri = NULL WHERE id = :id")
+    @Query("UPDATE messages SET text = '', deletedForAll = 1, imageUri = NULL, reactionUsers = NULL, repostUsers = NULL, myReaction = NULL WHERE id = :id")
     void deleteForAll(String id);
 
     @Query("DELETE FROM messages WHERE id = :id")

@@ -46,6 +46,8 @@ import java.util.Locale;
 public class ChatKitChatActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
 
     public static final String EXTRA_PEER = "peer";
+    /** Optional post to scroll to, used by the wall feed. */
+    public static final String EXTRA_FOCUS_ID = "focus_msg";
     public static final String EXTRA_TITLE = "title";
     /** Shared payload injected by {@link ShareActivity}. */
     public static final String EXTRA_SHARE_TEXT = "hg_share_text";
@@ -59,10 +61,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
+    private RichTextPanel richPanel;
     private ImageButton muteButton;
+    private ImageButton encLockButton;
+    /** Shown when the other side turned encryption off. */
+    private View encBanner;
     private ImageButton jumpBottom;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
+    /** OWNER / ADMIN / SUBSCRIBER of the current channel; empty when unknown. */
+    private volatile String channelRole = "";
     private long lastComposingSent = 0;
     private View recordingBar;
     private View recordLockHint;
@@ -78,6 +86,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private File recordFile;
     private boolean recording = false;
     private boolean recordLocked = false;
+    private boolean recordPreview = false;
+    private File recordPreviewFile = null;
+    private long recordPreviewDur = 0;
+    private String recordPreviewWave = "";
     private boolean recordPaused = false;
     private long recordStartMs = 0;
     private long recordPausedAccumMs = 0;
@@ -85,6 +97,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton recordPauseBtn;
     private ImageButton recordDeleteBtn;
     private ImageButton recordLockBtn;
+    private com.haligali.messenger.ui.WaveformView recordWave;
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     /** Fingerprint of the rendered thread: store ticks that change nothing skip the diff. */
@@ -106,6 +119,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     recordAmps.add(v);
                 }
             } catch (Throwable ignored) { if (!recordPaused) recordAmps.add(10); }
+            if (recordWave != null) {
+                float[] s = new float[recordAmps.size()];
+                for (int i = 0; i < s.length; i++) s[i] = recordAmps.get(i) / 100f;
+                recordWave.setSamples(s);
+            }
             View dot = findViewById(R.id.recordDot);
             if (dot != null) {
                 if (recordPaused) {
@@ -131,7 +149,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final ActivityResultLauncher<String> pickAudio =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_AUDIO); });
     private final ActivityResultLauncher<String[]> pickFile =
-            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_FILE); });
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null) return;
+                String detected = MediaStore.KIND_FILE;
+                try { detected = kindForMime(getContentResolver().getType(uri)); } catch (Throwable ignored) {}
+                onMediaPicked(uri, detected);
+            });
     private final ActivityResultLauncher<Uri> takePhoto =
             registerForActivityResult(new ActivityResultContracts.TakePicture(), ok -> {
                 if (ok && pendingCameraUri != null) onMediaPicked(pendingCameraUri, MediaStore.KIND_IMAGE);
@@ -141,15 +164,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 com.haligali.messenger.util.DiagLog.i("UI", "pickImages result count=" + (uris == null ? "null" : uris.size()));
                 if (uris == null || uris.isEmpty()) return;
                 int n = Math.min(10, uris.size());
+                java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
                 for (int i = 0; i < n; i++) {
                     Uri uri = uris.get(i);
-                    if (uri != null) {
-                        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-                        try { sendPickedMedia(uri, MediaStore.KIND_IMAGE, "", false); }
-                        catch (Throwable t) { com.haligali.messenger.util.DiagLog.e("UI", "pickImages send failed: " + t); Toast.makeText(this, "Не отправлено: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
-                    }
+                    if (uri == null) continue;
+                    try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+                    picked.add(uri);
                 }
                 if (uris.size() > 10) Toast.makeText(this, getString(R.string.attach_limit_photos, n), Toast.LENGTH_SHORT).show();
+                // Gallery picks go through the same preview + caption step as the camera.
+                if (!picked.isEmpty()) showMediaPreview(picked, MediaStore.KIND_IMAGE);
             });
     private final ActivityResultLauncher<String> requestAudioPerm =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -162,6 +186,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         super.onCreate(savedInstanceState);
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
+        // Edge-to-edge chat: wallpaper and messages extend under the system bars,
+        // while the header and the composer keep the needed insets.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
         com.haligali.messenger.util.IconPack.applyToActivity(this);
         try {
             androidx.core.content.ContextCompat.startForegroundService(this,
@@ -169,6 +198,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         } catch (Throwable ignored) {}
 
         peer = getIntent().getStringExtra(EXTRA_PEER);
+        if (peer != null) peer = com.haligali.messenger.XmppManager.get(this).normalizeJid(peer);
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
@@ -191,6 +221,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
+        View wallpaperTarget = findViewById(R.id.chatContent);
+        View chatWallpaper = findViewById(R.id.chatWallpaper);
+        com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
+                (android.widget.ImageView) chatWallpaper);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
         list.setLayoutManager(lm);
@@ -200,8 +234,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
+            @Override public void onQuickReply(Msg msg) { setReply(msg); }
+            @Override public void onQuickForward(Msg msg) { showForwardPicker(msg); }
+            @Override public void onBotButton(Msg msg, String data) { xmpp.sendCallbackTo(peer, msg.id, data); }
         });
         adapter.setSelectionListener(count -> updateSelectionUi(count));
+        adapter.setStickerPackListener(link -> showStickerPackPreview(link));
         list.setAdapter(adapter);
         // Default item animations slide rows around during every diff of a background
         // refresh, which read as the list "jumping by itself".
@@ -215,6 +253,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             muteButton.setOnClickListener(v -> toggleMute());
             updateMuteIcon();
         }
+        encLockButton = findViewById(R.id.encLock);
+        if (encLockButton != null) {
+            encLockButton.setOnClickListener(v -> toggleChatEncryption());
+            updateEncryptionIcon();
+        }
+        encBanner = findViewById(R.id.encBanner);
+        View encBannerClose = findViewById(R.id.encBannerClose);
+        if (encBannerClose != null) encBannerClose.setOnClickListener(v -> hideEncryptionBanner());
         jumpBottom = findViewById(R.id.jumpBottom);
         if (jumpBottom != null) jumpBottom.setOnClickListener(v -> scrollToBottom());
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -310,18 +356,54 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }).attachToRecyclerView(list);
 
         input = findViewById(R.id.input);
+        // Keep the header below the status bar and the floating composer above the
+        // navigation bar / IME, while the message list gets matching bottom padding.
+        View chatHeader = findViewById(R.id.chatHeader);
+        if (chatHeader != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
+                androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                v.setPadding(v.getPaddingStart(), status.top, v.getPaddingEnd(), v.getPaddingBottom());
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
+        }
+        View composerHost = findViewById(R.id.composerHost);
+        if (composerHost != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composerHost, (v, insets) -> {
+                androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(nav.bottom, ime.bottom);
+                v.setPadding(v.getPaddingStart(), v.getPaddingTop(), v.getPaddingEnd(), bottom + dp(8));
+                refreshChatListBottomPadding();
+                return androidx.core.view.WindowInsetsCompat.CONSUMED;
+            });
+            composerHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+            androidx.core.view.ViewCompat.requestApplyInsets(composerHost);
+        }
+        View channelReadOnly = findViewById(R.id.channelReadOnly);
+        if (channelReadOnly != null) {
+            channelReadOnly.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+        }
+        refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
-        // Stage 4: inline formatting panel in the composer.
-        View fmtBold = findViewById(R.id.fmtBold);
-        if (fmtBold != null) fmtBold.setOnClickListener(v -> insertFormatTag("<b>", "</b>"));
-        View fmtItalic = findViewById(R.id.fmtItalic);
-        if (fmtItalic != null) fmtItalic.setOnClickListener(v -> insertFormatTag("<i>", "</i>"));
-        View fmtCode = findViewById(R.id.fmtCode);
-        if (fmtCode != null) fmtCode.setOnClickListener(v -> insertFormatTag("<code>", "</code>"));
-        View fmtQuote = findViewById(R.id.fmtQuote);
-        if (fmtQuote != null) fmtQuote.setOnClickListener(v -> insertFormatTag("<blockquote>", "</blockquote>"));
-        View fmtLink = findViewById(R.id.fmtLink);
-        if (fmtLink != null) fmtLink.setOnClickListener(v -> insertFormatTag("<a href=''>", "</a>"));
+        // Visual formatting panel above the composer. Markup is never shown:
+        // styles live as spans and become safe HTML only on send.
+        richPanel = RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) input);
+        // Move the small "Aa" toggle from its own floating row into the composer
+        // island itself, so the panel only takes space while it is expanded.
+        try {
+            android.view.View fmtToggle = findViewById(R.id.formatToggle);
+            android.view.View attachBtn = findViewById(R.id.attach);
+            if (fmtToggle != null && attachBtn != null && attachBtn.getParent() instanceof android.view.ViewGroup) {
+                android.view.ViewGroup island = (android.view.ViewGroup) attachBtn.getParent();
+                android.view.ViewGroup oldParent = (android.view.ViewGroup) fmtToggle.getParent();
+                if (oldParent != null) { oldParent.setVisibility(android.view.View.GONE); oldParent.removeView(fmtToggle); }
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(2);
+                island.addView(fmtToggle, island.indexOfChild(attachBtn), lp);
+            }
+        } catch (Throwable ignored) {}
         ImageButton silentBtn = findViewById(R.id.silentToggle);
         if (silentBtn != null) {
             silentBtn.setVisibility(com.haligali.messenger.data.ChatStore.isChannel(peer) ? View.VISIBLE : View.GONE);
@@ -338,7 +420,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         recordHint = findViewById(R.id.recordHint);
         recordPauseBtn = findViewById(R.id.recordPause);
         recordDeleteBtn = findViewById(R.id.recordDelete);
-        recordLockBtn = findViewById(R.id.recordLock);
+        recordLockBtn = null;
+        recordWave = findViewById(R.id.recordWave);
 
         updateSendIcon();
         View replyCancel = findViewById(R.id.replyCancel);
@@ -355,21 +438,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Restore an unsent draft so closing/reopening the chat never loses typing.
         String draft = com.haligali.messenger.util.DraftStore.get(this, peer);
         if (draft != null && !draft.isEmpty()) {
-            input.setText(draft);
+            input.setText(RichText.fromHtml(draft));
             input.setSelection(input.getText().length());
             updateSendIcon();
         }
 
         if (recordDeleteBtn != null) recordDeleteBtn.setOnClickListener(v -> { cancelRecording(); Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show(); });
         if (recordPauseBtn != null) recordPauseBtn.setOnClickListener(v -> togglePauseRecording());
-        if (recordLockBtn != null) recordLockBtn.setOnClickListener(v -> lockRecording());
 
         sendBtn.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
                 sendText();
             } else if (recording) {
-                finishRecording(true);
+                stopRecording();
+            } else if (recordPreview) {
+                sendRecording();
             } else {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestAudioPerm.launch(Manifest.permission.RECORD_AUDIO);
@@ -388,6 +472,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         ChatStore.ensureThread(peer, title);
         handleIncomingShare(getIntent());
         refresh();
+        // Opened from the wall: land on the exact post, not on the newest one.
+        String focusId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_FOCUS_ID);
+        if (focusId != null && !focusId.isEmpty() && list != null) {
+            list.postDelayed(() -> jumpToMessage(focusId), 300);
+        }
     }
 
     // ---------------- incoming share sheet ----------------
@@ -413,7 +502,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 String streamCaption = first ? caption : "";
                 first = false;
                 try {
-                    sendPickedMedia(uri, kind, streamCaption, false);
+                    String sendKind = kind;
+                    if (MediaStore.KIND_FILE.equals(kind)) {
+                        try { sendKind = kindForMime(getContentResolver().getType(uri)); } catch (Throwable ignored) {}
+                    }
+                    sendPickedMedia(uri, sendKind, streamCaption, false);
                     sent++;
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.e("SHARE", "shared stream failed: " + t);
@@ -440,9 +533,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
     // ---------------- text ----------------
     private void sendText() {
-        String text = input.getText().toString().trim();
-        if (text.isEmpty()) return;
+        String plain = input.getText().toString().trim();
+        if (plain.isEmpty()) return;
+        // Spans become the safe HTML subset the transport and message list use.
+        String text = RichText.toHtml(input.getText()).trim();
+        if (text.isEmpty()) text = plain;
         input.setText("");
+        if (richPanel != null) richPanel.collapse();
         com.haligali.messenger.util.DraftStore.clear(this, peer);
         final String msgText = text;
         final String replyId = replyTarget != null ? replyTarget.id : null;
@@ -452,548 +549,768 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Clear peer's typing indicator before our message; same thread keeps stanza order.
             xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
-            if (ok) com.haligali.messenger.pet.PetBus.outgoing(); // silent wave, no chat content
             if (!ok) ui.post(() -> {
-                if (input.getText().toString().trim().isEmpty()) input.setText(msgText);
+                if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
                 Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
             });
         }, "send-text").start();
     }
 
-private void wireCaptionFormat(View root, EditText target) {
-    if (root == null || target == null) return;
-    View b = root.findViewById(R.id.fmtBold); if (b != null) b.setOnClickListener(x -> insertFormatTag(target, "<b>", "</b>"));
-    View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
-    View c = root.findViewById(R.id.fmtCode); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
-    View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
-    View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\">", "</a>"));
-}
+    private void wireCaptionFormat(View root, EditText target) {
+        if (root == null || target == null) return;
+        View b = root.findViewById(R.id.fmtBold); if (b != null) b.setOnClickListener(x -> insertFormatTag(target, "<b>", "</b>"));
+        View i = root.findViewById(R.id.fmtItalic); if (i != null) i.setOnClickListener(x -> insertFormatTag(target, "<i>", "</i>"));
+        View c = root.findViewById(R.id.fmtMono); if (c != null) c.setOnClickListener(x -> insertFormatTag(target, "<code>", "</code>"));
+        View q = root.findViewById(R.id.fmtQuote); if (q != null) q.setOnClickListener(x -> insertFormatTag(target, "<blockquote>", "</blockquote>"));
+        View l = root.findViewById(R.id.fmtLink); if (l != null) l.setOnClickListener(x -> insertFormatTag(target, "<a href=\"\">", "</a>"));
+    }
 
-private void insertFormatTag(EditText target, String open, String close) {
-    if (target == null) return;
-    int start = target.getSelectionStart();
-    int end = target.getSelectionEnd();
-    if (start < 0) { start = target.getText().length(); end = start; }
-    int a = Math.min(start, end);
-    int b = Math.max(start, end);
-    String sel = "";
-    try { sel = target.getText().toString().substring(a, b); } catch (Throwable ignored) {}
-    String replacement = open + sel + close;
-    try { target.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
-    int newPos = a + open.length() + sel.length();
-    try { target.setSelection(newPos); } catch (Throwable ignored) {}
-}
-
-    private void insertFormatTag(String open, String close) {
-        if (input == null) return;
-        int start = input.getSelectionStart();
-        int end = input.getSelectionEnd();
-        if (start < 0) { start = input.getText().length(); end = start; }
+    private void insertFormatTag(EditText target, String open, String close) {
+        if (target == null) return;
+        int start = target.getSelectionStart();
+        int end = target.getSelectionEnd();
+        if (start < 0) { start = target.getText().length(); end = start; }
         int a = Math.min(start, end);
         int b = Math.max(start, end);
         String sel = "";
-        try { sel = input.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+        try { sel = target.getText().toString().substring(a, b); } catch (Throwable ignored) {}
         String replacement = open + sel + close;
-        try { input.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+        try { target.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
         int newPos = a + open.length() + sel.length();
-        try { input.setSelection(newPos); } catch (Throwable ignored) {}
+        try { target.setSelection(newPos); } catch (Throwable ignored) {}
     }
 
-    private void updateSendIcon() {
-        if (sendBtn == null || input == null) return;
-        boolean hasText = !input.getText().toString().trim().isEmpty();
-        if (recording) {
-            sendBtn.setImageResource(R.drawable.ic_send);
-            sendBtn.setContentDescription(getString(R.string.send));
-        } else {
-            sendBtn.setImageResource(hasText ? R.drawable.ic_send : R.drawable.ic_mic);
-            sendBtn.setContentDescription(getString(hasText ? R.string.send : R.string.voice_message));
+        private void insertFormatTag(String open, String close) {
+            if (input == null) return;
+            int start = input.getSelectionStart();
+            int end = input.getSelectionEnd();
+            if (start < 0) { start = input.getText().length(); end = start; }
+            int a = Math.min(start, end);
+            int b = Math.max(start, end);
+            String sel = "";
+            try { sel = input.getText().toString().substring(a, b); } catch (Throwable ignored) {}
+            String replacement = open + sel + close;
+            try { input.getText().replace(a, b, replacement); } catch (Throwable ignored) {}
+            int newPos = a + open.length() + sel.length();
+            try { input.setSelection(newPos); } catch (Throwable ignored) {}
         }
-        View attach = findViewById(R.id.attach);
-        View emoji = findViewById(R.id.emoji);
-        if (attach != null) attach.setVisibility(recording ? View.INVISIBLE : View.VISIBLE);
-        if (emoji != null) emoji.setVisibility(recording ? View.INVISIBLE : View.VISIBLE);
-    }
 
-    // ---------------- attachments ----------------
-    private void showAttachMenu() {
-        View anchor = findViewById(R.id.attach);
-        if (anchor == null) anchor = list;
-        View menu = getLayoutInflater().inflate(R.layout.attach_menu, null, false);
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        // Compact, thumb-friendly menu: ~240dp on normal phones, never edge-to-edge.
-        int menuW = Math.max(dp(200), Math.min(dp(240), screenW - dp(96)));
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, menuW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        menu.findViewById(R.id.actPhoto).setOnClickListener(v -> { popup.dismiss(); pickImages.launch("image/*"); });
-        menu.findViewById(R.id.actCamera).setOnClickListener(v -> { popup.dismiss(); launchCamera(); });
-        menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
-        menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
-        menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
-        final View a = anchor;
-        a.post(() -> popup.showAtLocation(a, android.view.Gravity.CENTER, 0, 0));
-    }
-
-    private void launchCamera() {
-        try {
-            File dir = new File(getCacheDir(), "camera");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            File f = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
-            pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
-            takePhoto.launch(pendingCameraUri);
-        } catch (Throwable t) {
-            Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
+        private void updateSendIcon() {
+            if (sendBtn == null || input == null) return;
+            boolean hasText = !input.getText().toString().trim().isEmpty();
+            if (recording) {
+                sendBtn.setImageResource(R.drawable.ic_stop);
+                sendBtn.setContentDescription(getString(R.string.record_stop));
+            } else if (recordPreview) {
+                sendBtn.setImageResource(R.drawable.ic_send);
+                sendBtn.setContentDescription(getString(R.string.send));
+            } else {
+                sendBtn.setImageResource(hasText ? R.drawable.ic_send : R.drawable.ic_mic);
+                sendBtn.setContentDescription(getString(hasText ? R.string.send : R.string.voice_message));
+            }
+            View attach = findViewById(R.id.attach);
+            View emoji = findViewById(R.id.emoji);
+            boolean hideExtras = recording || recordPreview;
+            if (attach != null) attach.setVisibility(hideExtras ? View.INVISIBLE : View.VISIBLE);
+            if (emoji != null) emoji.setVisibility(hideExtras ? View.INVISIBLE : View.VISIBLE);
         }
-    }
 
-    private void onMediaPicked(Uri uri, String kind) {
-        com.haligali.messenger.util.DiagLog.i("UI", "onMediaPicked kind=" + kind + " uri=" + uri);
-        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-        try {
-            if (MediaStore.KIND_IMAGE.equals(kind)) {
-                View menu = getLayoutInflater().inflate(R.layout.dialog_send_photo, null, false);
-                final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                        menu, dp(300), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-                popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                popup.setOutsideTouchable(true);
-                popup.setElevation(dp(8));
-                PopupKit.close(menu, popup::dismiss);
-                menu.findViewById(R.id.actionCompress).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, kind, false); });
-                menu.findViewById(R.id.actionAsFile).setOnClickListener(v -> { popup.dismiss(); askCaptionAndSend(uri, MediaStore.KIND_FILE, true); });
-                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        // ---------------- attachments ----------------
+        private void showAttachMenu() {
+            View anchor = findViewById(R.id.attach);
+            if (anchor == null) anchor = list;
+            View menu = getLayoutInflater().inflate(R.layout.attach_menu, null, false);
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            // Compact, thumb-friendly menu: ~240dp on normal phones, never edge-to-edge.
+            int menuW = Math.max(dp(200), Math.min(dp(240), screenW - dp(96)));
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, menuW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
+            menu.findViewById(R.id.actPhoto).setOnClickListener(v -> { popup.dismiss(); pickImages.launch("image/*"); });
+            menu.findViewById(R.id.actCamera).setOnClickListener(v -> { popup.dismiss(); launchCamera(); });
+            menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
+            menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
+            menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
+            // Article is a channel post: hide it in direct chats and groups.
+            final View articleRow = menu.findViewById(R.id.actArticle);
+            if (articleRow != null) {
+                boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);
+                articleRow.setVisibility(channel ? View.VISIBLE : View.GONE);
+                articleRow.setOnClickListener(v -> { popup.dismiss(); openArticleEditor(); });
+            }
+            final View a = anchor;
+            a.post(() -> popup.showAtLocation(a, android.view.Gravity.CENTER, 0, 0));
+        }
+
+        /** Long channel post editor. The article is sent as one channel message. */
+        private void openArticleEditor() {
+            if (peer == null) return;
+            android.content.Intent i = new android.content.Intent(this, ArticleEditorActivity.class);
+            i.putExtra(ArticleEditorActivity.EXTRA_PEER, peer);
+            i.putExtra(ArticleEditorActivity.EXTRA_CHANNEL,
+                    titleBase != null ? titleBase : XmppManager.displayName(peer));
+            startActivity(i);
+        }
+
+        private void launchCamera() {
+            try {
+                File dir = new File(getCacheDir(), "camera");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File f = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+                pendingCameraUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+                takePhoto.launch(pendingCameraUri);
+            } catch (Throwable t) {
+                Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        /** Every picked photo, video, audio or file opens the same preview with a caption. */
+        private void onMediaPicked(Uri uri, String kind) {
+            com.haligali.messenger.util.DiagLog.i("UI", "onMediaPicked kind=" + kind + " uri=" + uri);
+            if (uri == null) return;
+            try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+            java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+            picked.add(uri);
+            showMediaPreview(picked, kind);
+        }
+
+        /** Preview + caption + compression choice before sending picked media. */
+        private void showMediaPreview(final java.util.List<Uri> uris, final String kind) {
+            if (uris == null || uris.isEmpty()) return;
+            final Uri first = uris.get(0);
+            final boolean image = MediaStore.KIND_IMAGE.equals(kind);
+            final boolean video = MediaStore.KIND_VIDEO.equals(kind);
+
+            View v = getLayoutInflater().inflate(R.layout.dialog_media_preview, null, false);
+            final android.widget.ImageView preview = v.findViewById(R.id.mediaPreview);
+            final android.widget.ImageView badge = v.findViewById(R.id.mediaPlayBadge);
+            final View host = v.findViewById(R.id.mediaHost);
+            TextView fileName = v.findViewById(R.id.mediaFileName);
+            TextView title = v.findViewById(R.id.mediaTitle);
+            final RichEditText cap = v.findViewById(R.id.mediaCaptionInput);
+            final android.widget.Switch noCompress = v.findViewById(R.id.mediaNoCompress);
+            View noCompressRow = v.findViewById(R.id.mediaNoCompressRow);
+            TextView asFile = v.findViewById(R.id.mediaAsFile);
+            RichTextPanel.attach(v, cap);
+
+            if (title != null) title.setText(video ? R.string.media_preview_video : R.string.media_preview_photo);
+            // Compression applies to photos only; a video is always sent as is.
+            if (noCompressRow != null) noCompressRow.setVisibility(image ? View.VISIBLE : View.GONE);
+            if (asFile != null) asFile.setVisibility((image || video) ? View.VISIBLE : View.GONE);
+
+            if (image) {
+                host.setVisibility(View.VISIBLE);
+                try { preview.setImageURI(first); } catch (Throwable ignored) {}
+            } else if (video) {
+                host.setVisibility(View.VISIBLE);
+                if (badge != null) badge.setVisibility(View.VISIBLE);
+                loadPreviewFrame(preview, first);
+            } else {
+                host.setVisibility(View.GONE);
+            }
+            if (!image && !video) {
+                if (host != null) host.setVisibility(View.GONE);
+            }
+            if (!image) {
+                String name = null;
+                try {
+                    android.database.Cursor c = getContentResolver().query(first, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+                    if (c != null) { if (c.moveToFirst()) name = c.getString(0); c.close(); }
+                } catch (Throwable ignored) {}
+                if (name == null || name.isEmpty()) name = kind == null ? getString(R.string.attach_file) : kind;
+                if (fileName != null) { fileName.setVisibility(View.VISIBLE); fileName.setText(name); }
+            }
+
+            final android.app.Dialog dlg = new android.app.Dialog(this);
+            dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            dlg.setContentView(v);
+            dlg.setCanceledOnTouchOutside(true);
+            final android.view.Window win = dlg.getWindow();
+            if (win != null) {
+                win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                android.view.WindowManager.LayoutParams attrs = win.getAttributes();
+                attrs.dimAmount = 0.55f;
+                win.setAttributes(attrs);
+                // Shrink the window when the keyboard opens, so the caption, the
+                // switch and the buttons stay on screen.
+                win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            View close = v.findViewById(R.id.menuClose);
+            if (close != null) close.setOnClickListener(x -> dlg.dismiss());
+            View cancel = v.findViewById(R.id.mediaCancel);
+            if (cancel != null) cancel.setOnClickListener(x -> dlg.dismiss());
+            View send = v.findViewById(R.id.mediaSend);
+            if (send != null) send.setOnClickListener(x -> {
+                String text = RichText.toHtml(cap.getText()).trim();
+                boolean keepOriginal = noCompress != null && noCompress.isChecked();
+                dlg.dismiss();
+                if (image && uris.size() > 1) {
+                    new Thread(() -> {
+                        try {
+                            xmpp.sendAlbum(peer, uris, text, keepOriginal);
+                            ui.post(this::refresh);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.e("UI", "sendAlbum failed: " + t);
+                            ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
+                        }
+                    }, "send-album").start();
+                } else {
+                    for (int i = 0; i < uris.size(); i++) {
+                        sendPickedMedia(uris.get(i), kind, i == 0 ? text : "", keepOriginal);
+                    }
+                }
+            });
+            if (asFile != null) asFile.setOnClickListener(x -> {
+                String text = RichText.toHtml(cap.getText()).trim();
+                dlg.dismiss();
+                for (int i = 0; i < uris.size(); i++) {
+                    sendPickedMedia(uris.get(i), MediaStore.KIND_FILE, i == 0 ? text : "", true);
+                }
+            });
+            dlg.show();
+            if (win != null) {
+                // Narrow card: 340dp at most, with 24dp free on each side.
+                int screenW = getResources().getDisplayMetrics().widthPixels;
+                int width = Math.min(screenW - dp(48), dp(340));
+                win.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            cap.requestFocus();
+            keepPreviewAboveKeyboard(dlg, cap);
+        }
+
+        /**
+         * Bounds the scrolling preview card to the space the window really has, so
+         * the caption, the "no recompression" switch and the buttons stay reachable
+         * while the keyboard is open. Runs again on every window size change.
+         */
+        private void keepPreviewAboveKeyboard(final android.app.Dialog dlg, final View caption) {
+            final android.view.Window win = dlg.getWindow();
+            if (win == null) return;
+            final View root = win.getDecorView();
+            final android.widget.ScrollView scroll = root.findViewById(R.id.mediaScroll);
+            final View content = root.findViewById(R.id.mediaContent);
+            if (scroll == null || content == null) return;
+            final int[] last = {Integer.MIN_VALUE};
+            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                int avail = root.getHeight();
+                if (avail <= 0) return;
+                int contentH = content.getHeight();
+                int target = Math.min(contentH > 0 ? contentH : avail, avail);
+                if (target == last[0]) return;
+                last[0] = target;
+                android.view.ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+                if (lp == null) return;
+                lp.height = target;
+                scroll.setLayoutParams(lp);
+                scroll.post(() -> {
+                    if (caption == null) return;
+                    caption.requestRectangleOnScreen(new android.graphics.Rect(
+                            0, 0, caption.getWidth(), caption.getHeight() + dp(8)), true);
+                });
+            });
+        }
+
+        /** First frame of a picked video, drawn in the preview card. */
+        private void loadPreviewFrame(final android.widget.ImageView target, final Uri uri) {
+            if (target == null || uri == null) return;
+            new Thread(() -> {
+                android.graphics.Bitmap frame = null;
+                android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                try {
+                    mmr.setDataSource(this, uri);
+                    frame = mmr.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                } catch (Throwable ignored) {
+                } finally {
+                    try { mmr.release(); } catch (Throwable ignored) {}
+                }
+                final android.graphics.Bitmap bmp = frame;
+                ui.post(() -> { if (bmp != null && !isFinishing()) target.setImageBitmap(bmp); });
+            }, "video-frame").start();
+        }
+
+        private void sendPickedMedia(Uri uri, String kind, String caption, boolean noCompress) {
+            Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                try {
+                    Uri sendUri = uri;
+                    long dur = 0;
+                    String sendKind = kind;
+                    if (MediaStore.KIND_IMAGE.equals(kind) && !noCompress) {
+                        // Prefer a compressed copy, but never let compression break sending:
+                        // fall back to the original picked/camera photo if compression fails
+                        // or the compressed temp file is not readable.
+                        Uri compressed = null;
+                        try { compressed = MediaStore.compressImage(this, uri, 1600, 82); } catch (Throwable ignored) {}
+                        if (compressed != null && readable(compressed)) sendUri = compressed;
+                        else sendUri = uri;
+                    } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
+                        dur = readDurationMs(uri);
+                    }
+                    com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + sendUri);
+                    xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress);
+                    ui.post(this::refresh);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
+                    ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
+                }
+            }, "send-media").start();
+        }
+
+        private boolean readable(Uri u) {
+            if (u == null) return false;
+            try {
+                android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(u, "r");
+                if (afd == null) return false;
+                try { afd.close(); } catch (Throwable ignored) {}
+                return true;
+            } catch (Throwable t) { return false; }
+        }
+
+        private long readDurationMs(Uri uri) {
+            android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(this, uri);
+                String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                return d == null ? 0 : Long.parseLong(d);
+            } catch (Throwable t) { return 0; }
+            finally { try { mmr.release(); } catch (Throwable ignored) {} }
+        }
+
+        private void showRetryDialog(Msg msg) {
+            if (msg == null) return;
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.retry_title)
+                    .setMessage(msg.text == null ? "" : msg.text)
+                    .setPositiveButton(R.string.retry, (d,w) -> {
+                        new Thread(() -> {
+                            if (msg.mediaKind != null && msg.mediaUrl != null) {
+                                xmpp.resendMediaDescriptor(msg);
+                            } else if (msg.mediaKind != null) {
+                                ui.post(() -> Toast.makeText(this, R.string.err_retry_attachment, Toast.LENGTH_SHORT).show());
+                            } else {
+                                com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
+                                xmpp.sendMessage(msg.peer, msg.text);
+                            }
+                            ui.post(this::refresh);
+                        }, "retry-send").start();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
+        private void showMessageActions(Msg msg) {
+            if (msg == null) return;
+            View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
+            ReactionPanel.attach(menu, popup, msg, emoji -> xmpp.setMyReaction(msg.peer, msg.id, emoji));
+            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+
+            View save = menu.findViewById(R.id.actionSave);
+            boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
+            boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(peer)
+                    && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
+            if (save != null) save.setVisibility((hasMedia && !protectedCh) ? View.VISIBLE : View.GONE);
+            View forwardBtn = menu.findViewById(R.id.actionForward);
+            if (forwardBtn != null && protectedCh) forwardBtn.setVisibility(View.GONE);
+
+            TextView favText = menu.findViewById(R.id.textFavorite);
+            boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+            if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
+
+            menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
+            View sel = menu.findViewById(R.id.actionSelect);
+            if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
+            TextView pinText = menu.findViewById(R.id.textPin);
+            boolean pinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
+            if (pinText != null) pinText.setText(pinned ? R.string.msg_unpin : R.string.msg_pin);
+            View pinBtn = menu.findViewById(R.id.actionPin);
+            if (pinBtn != null) pinBtn.setOnClickListener(v -> {
+                popup.dismiss();
+                com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
+                boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
+                Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
+                refreshPinnedBar();
+            });
+            menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
+                popup.dismiss();
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                String clip = msg.text == null ? "" : msg.text;
+                if (com.haligali.messenger.util.Article.isArticle(clip)) {
+                    clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
+                            + com.haligali.messenger.ui.RichText.toPlain(
+                                    com.haligali.messenger.util.Article.body(clip));
+                }
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
+                Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+            });
+            menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
+            menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
+                popup.dismiss();
+                com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
+                boolean nowFav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+                String favPeer = com.haligali.messenger.data.ChatStore.favoritesPeer();
+                com.haligali.messenger.data.ChatStore.ensureThread(favPeer, getString(R.string.favorites_title),
+                        com.haligali.messenger.model.ChatType.FAVORITES);
+                com.haligali.messenger.data.ChatStore.setType(favPeer, com.haligali.messenger.model.ChatType.FAVORITES);
+                if (nowFav) {
+                    com.haligali.messenger.model.Msg copy = new com.haligali.messenger.model.Msg();
+                    copy.id = msg.id;
+                    copy.peer = favPeer;
+                    copy.outgoing = false;
+                    copy.text = msg.text;
+                    copy.encrypted = msg.encrypted;
+                    copy.timestamp = msg.timestamp > 0 ? msg.timestamp : System.currentTimeMillis();
+                    copy.imageUri = msg.imageUri;
+                    copy.status = 2;
+                    copy.mediaUrl = msg.mediaUrl;
+                    copy.mediaKey = msg.mediaKey;
+                    copy.mime = msg.mime;
+                    copy.fileName = msg.fileName;
+                    copy.durationMs = msg.durationMs;
+                    copy.waveform = msg.waveform;
+                    copy.mediaLocalPath = msg.mediaLocalPath;
+                    copy.mediaKind = msg.mediaKind;
+                    copy.author = msg.author;
+                    com.haligali.messenger.data.ChatStore.addMessage(copy);
+                } else {
+                    com.haligali.messenger.data.ChatStore.deleteMessageLocal(favPeer, msg.id);
+                }
+                Toast.makeText(this, nowFav ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
+            });
+            if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
+            View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
+            if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
+            menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+        }
+
+        private void setReply(Msg msg) {
+            replyTarget = msg;
+            View bar = findViewById(R.id.replyBar);
+            TextView t = findViewById(R.id.replyText);
+            if (bar != null) bar.setVisibility(View.VISIBLE);
+            if (t != null) {
+                t.setMaxLines(Integer.MAX_VALUE);
+                t.setEllipsize(null);
+                t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
+            }
+            // Do not steal focus / open the keyboard here: that used to scroll the
+            // whole chat every time a message was swiped for reply.
+            keepBottomAfterBar(isNearBottom());
+        }
+
+        private void clearReply() {
+            replyTarget = null;
+            View bar = findViewById(R.id.replyBar);
+            if (bar != null) bar.setVisibility(View.GONE);
+        }
+
+        private void jumpToMessage(String replyToId) {
+            if (replyToId == null || adapter == null || list == null) return;
+            int pos = adapter.indexOfId(replyToId);
+            if (pos < 0) {
+                Toast.makeText(this, R.string.msg_reply_message, Toast.LENGTH_SHORT).show();
                 return;
             }
-            askCaptionAndSend(uri, kind, false);
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.e("UI", "onMediaPicked failed: " + t);
-            Toast.makeText(this, "Не удалось открыть вложение: " + t.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void askCaptionAndSend(Uri uri, String kind, boolean asFile) {
-        View v = getLayoutInflater().inflate(R.layout.dialog_caption, null, false);
-        android.widget.ImageView preview = v.findViewById(R.id.captionPreview);
-        TextView fileName = v.findViewById(R.id.captionFileName);
-        EditText cap = v.findViewById(R.id.captionInput);
-        // HTML markup editor for the caption (same tags as the composer).
-        wireCaptionFormat(v, cap);
-        if (MediaStore.KIND_IMAGE.equals(kind)) {
-            preview.setVisibility(View.VISIBLE);
-            try { preview.setImageURI(uri); } catch (Throwable ignored) {}
-        } else {
-            String name = null;
-            try {
-                android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
-                if (c != null) { if (c.moveToFirst()) name = c.getString(0); c.close(); }
-            } catch (Throwable ignored) {}
-            if (name == null || name.isEmpty()) name = kind == null ? getString(R.string.attach_file) : kind;
-            fileName.setVisibility(View.VISIBLE);
-            fileName.setText(name);
-        }
-        final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setView(v)
-                .create();
-        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        v.findViewById(R.id.captionCancel).setOnClickListener(x -> { dlg.dismiss(); });
-        android.view.View captionClose = v.findViewById(R.id.menuClose);
-        if (captionClose != null) captionClose.setOnClickListener(x -> dlg.dismiss());
-        v.findViewById(R.id.captionSend).setOnClickListener(x -> {
-            String text = cap.getText().toString().trim();
-            dlg.dismiss();
-            sendPickedMedia(uri, kind, text, asFile);
-        });
-        dlg.show();
-        cap.requestFocus();
-    }
-
-    private void sendPickedMedia(Uri uri, String kind, String caption, boolean asFile) {
-        Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            try {
-                Uri sendUri = uri;
-                long dur = 0;
-                String sendKind = kind;
-                if (MediaStore.KIND_IMAGE.equals(kind) && !asFile) {
-                    // Prefer a compressed copy, but never let compression break sending:
-                    // fall back to the original picked/camera photo if compression fails
-                    // or the compressed temp file is not readable.
-                    Uri compressed = null;
-                    try { compressed = MediaStore.compressImage(this, uri, 1600, 82); } catch (Throwable ignored) {}
-                    if (compressed != null && readable(compressed)) sendUri = compressed;
-                    else sendUri = uri;
-                } else if (asFile) {
-                    sendKind = MediaStore.KIND_FILE;
-                } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
-                    dur = readDurationMs(uri);
-                }
-                com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " uri=" + sendUri);
-                xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost);
-                ui.post(this::refresh);
-            } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
-                ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
-            }
-        }, "send-media").start();
-    }
-
-    private boolean readable(Uri u) {
-        if (u == null) return false;
-        try {
-            android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(u, "r");
-            if (afd == null) return false;
-            try { afd.close(); } catch (Throwable ignored) {}
-            return true;
-        } catch (Throwable t) { return false; }
-    }
-
-    private long readDurationMs(Uri uri) {
-        android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
-        try {
-            mmr.setDataSource(this, uri);
-            String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
-            return d == null ? 0 : Long.parseLong(d);
-        } catch (Throwable t) { return 0; }
-        finally { try { mmr.release(); } catch (Throwable ignored) {} }
-    }
-
-    private void showRetryDialog(Msg msg) {
-        if (msg == null) return;
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.retry_title)
-                .setMessage(msg.text == null ? "" : msg.text)
-                .setPositiveButton(R.string.retry, (d,w) -> {
-                    new Thread(() -> {
-                        if (msg.mediaKind != null && msg.mediaUrl != null) {
-                            xmpp.resendMediaDescriptor(msg);
-                        } else if (msg.mediaKind != null) {
-                            ui.post(() -> Toast.makeText(this, R.string.err_retry_attachment, Toast.LENGTH_SHORT).show());
-                        } else {
-                            com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
-                            xmpp.sendMessage(msg.peer, msg.text);
-                        }
-                        ui.post(this::refresh);
-                    }, "retry-send").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void showMessageActions(Msg msg) {
-        if (msg == null) return;
-        View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-
-        View save = menu.findViewById(R.id.actionSave);
-        boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
-        boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(peer)
-                && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
-        if (save != null) save.setVisibility((hasMedia && !protectedCh) ? View.VISIBLE : View.GONE);
-        View forwardBtn = menu.findViewById(R.id.actionForward);
-        if (forwardBtn != null && protectedCh) forwardBtn.setVisibility(View.GONE);
-
-        TextView favText = menu.findViewById(R.id.textFavorite);
-        boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
-        if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
-
-        menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
-        View sel = menu.findViewById(R.id.actionSelect);
-        if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
-        TextView pinText = menu.findViewById(R.id.textPin);
-        boolean pinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
-        if (pinText != null) pinText.setText(pinned ? R.string.msg_unpin : R.string.msg_pin);
-        View pinBtn = menu.findViewById(R.id.actionPin);
-        if (pinBtn != null) pinBtn.setOnClickListener(v -> {
-            popup.dismiss();
-            com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
-            boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
-            Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
-            refreshPinnedBar();
-        });
-        menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
-            popup.dismiss();
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", msg.text == null ? "" : msg.text));
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-        });
-        menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
-        menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
-            popup.dismiss();
-            com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
-            Toast.makeText(this, com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id)
-                    ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
-        });
-        if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
-        View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
-        if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
-        menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
-    }
-
-    private void setReply(Msg msg) {
-        replyTarget = msg;
-        View bar = findViewById(R.id.replyBar);
-        TextView t = findViewById(R.id.replyText);
-        if (bar != null) bar.setVisibility(View.VISIBLE);
-        if (t != null) {
-            t.setMaxLines(Integer.MAX_VALUE);
-            t.setEllipsize(null);
-            t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
-        }
-        // Do not steal focus / open the keyboard here: that used to scroll the
-        // whole chat every time a message was swiped for reply.
-        keepBottomAfterBar(isNearBottom());
-    }
-
-    private void clearReply() {
-        replyTarget = null;
-        View bar = findViewById(R.id.replyBar);
-        if (bar != null) bar.setVisibility(View.GONE);
-    }
-
-    private void jumpToMessage(String replyToId) {
-        if (replyToId == null || adapter == null || list == null) return;
-        int pos = adapter.indexOfId(replyToId);
-        if (pos < 0) {
-            Toast.makeText(this, R.string.msg_reply_message, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
-                ? (LinearLayoutManager) list.getLayoutManager() : null;
-        if (lm != null) {
-            lm.scrollToPositionWithOffset(pos, Math.max(0, list.getHeight() / 3));
-        } else {
-            list.scrollToPosition(pos);
-        }
-        Msg m = adapter.getItem(pos);
-        if (m != null) adapter.pulse(m);
-    }
-
-    private String msgPreview(Msg msg) {
-        if (msg == null) return "";
-        if (msg.deletedForAll) return getString(R.string.msg_reply_message);
-        if (msg.mediaKind != null && !"text".equals(msg.mediaKind)) {
-            String label = com.haligali.messenger.util.MediaStore.displayLabel(msg);
-            if (msg.text != null && !msg.text.isEmpty() && !msg.text.equals(label)
-                    && !msg.text.startsWith("📷") && !msg.text.startsWith("🎬")
-                    && !msg.text.startsWith("🎤") && !msg.text.startsWith("🎵") && !msg.text.startsWith("📎")) {
-                return label + ": " + msg.text.replace("\n", " ");
-            }
-            return label != null ? label : getString(R.string.msg_reply_message);
-        }
-        if (msg.text != null && !msg.text.isEmpty()) return msg.text.replace("\n", " ");
-        if (msg.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(msg);
-        return getString(R.string.msg_reply_message);
-    }
-
-    private String replyAuthor(Msg msg) {
-        if (msg == null) return getString(R.string.msg_reply_quote);
-        if (msg.outgoing) return getString(R.string.you_sender);
-        if (titleBase != null && !titleBase.isEmpty()) return titleBase;
-        if (peer != null) return XmppManager.displayName(peer);
-        return getString(R.string.msg_reply_quote);
-    }
-
-    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
-
-    /** Width for the three-dot/list menus: roomy enough for 17sp labels, never edge-to-edge. */
-    private int menuWidth() {
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        return Math.max(dp(240), Math.min(dp(280), screenW - dp(48)));
-    }
-
-    private void confirmDeleteMessage(Msg msg) {
-        View menu = getLayoutInflater().inflate(R.layout.delete_msg_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        View delAll = menu.findViewById(R.id.actionDeleteAll);
-        if (delAll != null) delAll.setVisibility(msg.outgoing ? View.VISIBLE : View.GONE);
-        menu.findViewById(R.id.actionDeleteLocal).setOnClickListener(v -> {
-            popup.dismiss();
-            com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
-            refresh();
-        });
-        if (delAll != null) delAll.setOnClickListener(v -> {
-            popup.dismiss();
-            com.haligali.messenger.data.ChatStore.deleteMessageForAll(msg.peer, msg.id);
-            // XEP-0424 message retraction (best-effort) can be wired later; local state is updated.
-            refresh();
-            ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
-        });
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-    }
-
-    private void showForwardPicker(Msg msg) {
-        java.util.List<com.haligali.messenger.model.Conversation> convs = com.haligali.messenger.data.ChatStore.conversations();
-        java.util.ArrayList<com.haligali.messenger.model.Conversation> targets = new java.util.ArrayList<>();
-        for (com.haligali.messenger.model.Conversation c : convs) {
-            if (c.peer != null && !c.peer.equalsIgnoreCase(peer)) targets.add(c);
-        }
-        if (targets.isEmpty()) {
-            Toast.makeText(this, R.string.no_chats, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, menuWidth(),
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        ((TextView) menu.findViewById(R.id.menuTitle)).setText(R.string.msg_forward_pick);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        for (com.haligali.messenger.model.Conversation c : targets) {
-            final com.haligali.messenger.model.Conversation target = c;
-            TextView row = new TextView(this);
-            row.setText(c.title != null ? c.title : c.peer);
-            row.setTextSize(15f);
-            row.setTextColor(getResources().getColor(R.color.hg_primary_text));
-            row.setPadding(dp(12), dp(12), dp(12), dp(12));
-            row.setBackgroundResource(R.drawable.tab_ripple);
-            row.setOnClickListener(v -> { popup.dismiss(); forwardMessageTo(msg, target.peer); });
-            items.addView(row);
-        }
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-    }
-
-    private void forwardMessageTo(Msg msg, String toPeer) {
-        new Thread(() -> {
-            try {
-                if (msg.mediaKind != null && (msg.mediaLocalPath != null || msg.imageUri != null)) {
-                    // forward as media by reusing local file/url if present
-                    String local = msg.mediaLocalPath != null ? msg.mediaLocalPath : msg.imageUri;
-                    Uri uri = null;
-                    if (local != null) {
-                        if (local.startsWith("content://") || local.startsWith("file://")) uri = Uri.parse(local);
-                        else uri = Uri.fromFile(new java.io.File(local));
-                    }
-                    if (uri != null) {
-                        String caption = (msg.text != null && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤") && !msg.text.startsWith("📎")) ? msg.text : "";
-                        xmpp.sendMedia(toPeer, uri, msg.mediaKind, caption, msg.durationMs, msg.waveform);
-                    } else if (msg.text != null && !msg.text.isEmpty()) {
-                        xmpp.sendMessage(toPeer, msg.text);
-                    }
-                } else {
-                    String text = msg.text == null ? "" : msg.text;
-                    if (!text.isEmpty()) xmpp.sendMessage(toPeer, text);
-                }
-                ui.post(() -> Toast.makeText(this, R.string.msg_forwarded, Toast.LENGTH_SHORT).show());
-            } catch (Throwable t) {
-                ui.post(() -> Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show());
-            }
-        }, "forward-msg").start();
-    }
-
-    private void saveMessageMedia(Msg msg) {
-        String local = msg.mediaLocalPath;
-        if (local == null && msg.imageUri != null) local = msg.imageUri;
-        if (local == null) {
-            Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        try {
-            Uri src = local.startsWith("content://") || local.startsWith("file://")
-                    ? Uri.parse(local) : Uri.fromFile(new java.io.File(local));
-            String name = msg.fileName != null ? msg.fileName : ("haligali_" + System.currentTimeMillis());
-            String mime = msg.mime != null ? msg.mime : "application/octet-stream";
-            java.io.InputStream in;
-            if ("content".equals(src.getScheme())) in = getContentResolver().openInputStream(src);
-            else in = new java.io.FileInputStream(new java.io.File(src.getPath()));
-            if (in == null) throw new IllegalStateException("no input");
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.content.ContentValues cv = new android.content.ContentValues();
-                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
-                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/HaliGali");
-                Uri dest = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (dest == null) throw new IllegalStateException("no dest");
-                try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
-                    byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
-                }
-                in.close();
+            LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
+                    ? (LinearLayoutManager) list.getLayoutManager() : null;
+            if (lm != null) {
+                lm.scrollToPositionWithOffset(pos, Math.max(0, list.getHeight() / 3));
             } else {
-                java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
-                java.io.File out = new java.io.File(dir, name);
-                try (java.io.OutputStream os = new java.io.FileOutputStream(out)) {
-                    byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
-                }
-                in.close();
+                list.scrollToPosition(pos);
             }
-            Toast.makeText(this, R.string.msg_saved, Toast.LENGTH_SHORT).show();
-        } catch (Throwable t) {
-            Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
+            Msg m = adapter.getItem(pos);
+            if (m != null) adapter.pulse(m);
         }
-    }
 
-    private void showEmojiPicker() {
-        final View menu = getLayoutInflater().inflate(R.layout.emoji_picker, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(12));
-        PopupKit.close(menu, popup::dismiss);
+        private String msgPreview(Msg msg) {
+            if (msg == null) return "";
+            if (msg.deletedForAll) return getString(R.string.msg_reply_message);
+            if (msg.mediaKind != null && !"text".equals(msg.mediaKind)) {
+                String label = com.haligali.messenger.util.MediaStore.displayLabel(msg);
+                if (msg.text != null && !msg.text.isEmpty() && !msg.text.equals(label)
+                        && !msg.text.startsWith("📷") && !msg.text.startsWith("🎬")
+                        && !msg.text.startsWith("🎤") && !msg.text.startsWith("🎵") && !msg.text.startsWith("📎")) {
+                    return label + ": " + RichText.toPlain(msg.text).replace("\n", " ");
+                }
+                return label != null ? label : getString(R.string.msg_reply_message);
+            }
+            if (msg.text != null && !msg.text.isEmpty()) return RichText.toPlain(msg.text).replace("\n", " ");
+            if (msg.mediaKind != null) return com.haligali.messenger.util.MediaStore.displayLabel(msg);
+            return getString(R.string.msg_reply_message);
+        }
 
-        final android.widget.GridLayout grid = menu.findViewById(R.id.emojiGrid);
-        final TextView tabEmoji = menu.findViewById(R.id.tabEmoji);
-        final TextView tabStickers = menu.findViewById(R.id.tabStickers);
-        final android.widget.HorizontalScrollView packStrip = menu.findViewById(R.id.packStrip);
-        final android.widget.LinearLayout packChips = menu.findViewById(R.id.packChips);
-        final String[] emojis = new String[]{"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
-                "🤝", "👌", "😎", "🤔", "👏", "💯", "🥰", "😘", "😜", "🫠",
-                "🤗", "😴", "😡", "😱", "🥳", "🤩", "😇", "🤪", "😬", "🙄"};
-        final int[] mode = {0};
-        final String[] selectedPack = {null};
-        final Runnable afterPick = popup::dismiss;
+        private String replyAuthor(Msg msg) {
+            if (msg == null) return getString(R.string.msg_reply_quote);
+            if (msg.outgoing) return getString(R.string.you_sender);
+            if (titleBase != null && !titleBase.isEmpty()) return titleBase;
+            if (peer != null) return XmppManager.displayName(peer);
+            return getString(R.string.msg_reply_quote);
+        }
 
-        tabEmoji.setOnClickListener(v -> {
-            mode[0] = 0;
-            tabEmoji.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
-            tabStickers.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-            renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
-        });
-        tabStickers.setOnClickListener(v -> {
-            mode[0] = 1;
-            tabStickers.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
-            tabEmoji.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-            renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
-        });
-        menu.findViewById(R.id.addPack).setOnClickListener(v -> { popup.dismiss(); promptAddPackLink(); });
+        private void showStickerPackPreview(String link) {
+            com.haligali.messenger.util.StickerStore.Pack p = com.haligali.messenger.util.StickerStore.fromDeepLink(link);
+            if (p == null) { Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show(); return; }
+            new AlertDialog.Builder(this)
+                    .setTitle(p.name)
+                    .setMessage("Стикеров: " + p.items.size() + "\nУстановить этот набор?")
+                    .setPositiveButton(R.string.sticker_pack_install, (d, w) -> {
+                        boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, p.name, p.items);
+                        Toast.makeText(this, ok ? R.string.sticker_pack_installed : R.string.pack_failed, Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
 
-        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-    }
+        private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
-    /** Fills the emoji/sticker grid for the current tab and pack. */
-    private void renderPicker(final android.widget.GridLayout grid,
-                              final android.widget.HorizontalScrollView packStrip,
-                              final android.widget.LinearLayout packChips,
-                              final String[] emojis, final int[] mode,
-                              final String[] selectedPack, final Runnable afterPick) {
-        if (grid == null) return;
-        grid.removeAllViews();
-        java.util.List<String> items;
-        if (mode[0] == 0) {
+        /** Keeps the last message visible above the floating composer/island. */
+        private void refreshChatListBottomPadding() {
+            if (list == null) return;
+            View composer = findViewById(R.id.composerHost);
+            View readOnly = findViewById(R.id.channelReadOnly);
+            int overlayH = 0;
+            if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
+            if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
+            list.setPadding(list.getPaddingStart(), list.getPaddingTop(), list.getPaddingEnd(), overlayH + dp(12));
+            list.setClipToPadding(false);
+        }
+
+        /** Width for the three-dot/list menus: roomy enough for 17sp labels, never edge-to-edge. */
+        private int menuWidth() {
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            return Math.max(dp(240), Math.min(dp(280), screenW - dp(48)));
+        }
+
+        private void confirmDeleteMessage(Msg msg) {
+            View menu = getLayoutInflater().inflate(R.layout.delete_msg_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
+            View delAll = menu.findViewById(R.id.actionDeleteAll);
+            if (delAll != null) delAll.setVisibility(msg.outgoing ? View.VISIBLE : View.GONE);
+            // Room rules: channels — only managers delete; groups — managers any, members own (local only).
+            if (ChatStore.isChannel(peer) || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP) {
+                final boolean isGroup = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+                final View delLocalRow = menu.findViewById(R.id.actionDeleteLocal);
+                if (delLocalRow != null) delLocalRow.setVisibility(View.GONE);
+                if (delAll != null) delAll.setVisibility(View.GONE);
+                new Thread(() -> {
+                    boolean mgr = false;
+                    try { mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                    final boolean isMgr = mgr;
+                    ui.post(() -> {
+                        if (!popup.isShowing()) return;
+                        boolean allow = isMgr || (isGroup && msg.outgoing);
+                        if (!allow) {
+                            popup.dismiss();
+                            Toast.makeText(ChatKitChatActivity.this, R.string.msg_delete_no_rights, Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (delLocalRow != null) delLocalRow.setVisibility(View.VISIBLE);
+                        if (delAll != null) delAll.setVisibility(isMgr ? View.VISIBLE : View.GONE);
+                    });
+                }, "delete-gate").start();
+            }
+            menu.findViewById(R.id.actionDeleteLocal).setOnClickListener(v -> {
+                popup.dismiss();
+                com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
+                refresh();
+            });
+            if (delAll != null) delAll.setOnClickListener(v -> {
+                popup.dismiss();
+                com.haligali.messenger.XmppManager.get(this).deleteMessageForAll(msg.peer, msg.id);
+                refresh();
+                ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
+            });
+            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        }
+
+        private void showForwardPicker(Msg msg) {
+            startActivity(ForwardPickerActivity.intent(this, msg, peer));
+        }
+        private void forwardMessageTo(Msg msg, String toPeer) {
+            new Thread(() -> {
+                try {
+                    if (msg.mediaKind != null && (msg.mediaLocalPath != null || msg.imageUri != null)) {
+                        // forward as media by reusing local file/url if present
+                        String local = msg.mediaLocalPath != null ? msg.mediaLocalPath : msg.imageUri;
+                        Uri uri = null;
+                        if (local != null) {
+                            if (local.startsWith("content://") || local.startsWith("file://")) uri = Uri.parse(local);
+                            else uri = Uri.fromFile(new java.io.File(local));
+                        }
+                        if (uri != null) {
+                            String caption = (msg.text != null && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤") && !msg.text.startsWith("📎")) ? msg.text : "";
+                            xmpp.sendMedia(toPeer, uri, msg.mediaKind, caption, msg.durationMs, msg.waveform);
+                        } else if (msg.text != null && !msg.text.isEmpty()) {
+                            xmpp.sendMessage(toPeer, msg.text);
+                        }
+                    } else {
+                        String text = msg.text == null ? "" : msg.text;
+                        if (!text.isEmpty()) xmpp.sendMessage(toPeer, text);
+                    }
+                    xmpp.recordRepost(msg.peer, msg.id, toPeer);
+                    ui.post(() -> Toast.makeText(this, R.string.msg_forwarded, Toast.LENGTH_SHORT).show());
+                } catch (Throwable t) {
+                    ui.post(() -> Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show());
+                }
+            }, "forward-msg").start();
+        }
+
+        private void saveMessageMedia(Msg msg) {
+            String local = msg.mediaLocalPath;
+            if (local == null && msg.imageUri != null) local = msg.imageUri;
+            if (local == null) {
+                Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                Uri src = local.startsWith("content://") || local.startsWith("file://")
+                        ? Uri.parse(local) : Uri.fromFile(new java.io.File(local));
+                String name = msg.fileName != null ? msg.fileName : ("haligali_" + System.currentTimeMillis());
+                String mime = msg.mime != null ? msg.mime : "application/octet-stream";
+                java.io.InputStream in;
+                if ("content".equals(src.getScheme())) in = getContentResolver().openInputStream(src);
+                else in = new java.io.FileInputStream(new java.io.File(src.getPath()));
+                if (in == null) throw new IllegalStateException("no input");
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                    cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/HaliGali");
+                    Uri dest = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (dest == null) throw new IllegalStateException("no dest");
+                    try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
+                        byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
+                    }
+                    in.close();
+                } else {
+                    java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                    java.io.File out = new java.io.File(dir, name);
+                    try (java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                        byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);
+                    }
+                    in.close();
+                }
+                Toast.makeText(this, R.string.msg_saved, Toast.LENGTH_SHORT).show();
+            } catch (Throwable t) {
+                Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        private void showEmojiPicker() {
+            final View menu = getLayoutInflater().inflate(R.layout.emoji_picker, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(12));
+            PopupKit.close(menu, popup::dismiss);
+
+            final android.widget.GridLayout grid = menu.findViewById(R.id.emojiGrid);
+            final TextView tabEmoji = menu.findViewById(R.id.tabEmoji);
+            final TextView tabStickers = menu.findViewById(R.id.tabStickers);
+            final TextView tabVideo = menu.findViewById(R.id.tabVideoStickers);
+            final android.widget.HorizontalScrollView packStrip = menu.findViewById(R.id.packStrip);
+            final android.widget.LinearLayout packChips = menu.findViewById(R.id.packChips);
+            final String[] emojis = new String[]{"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
+                    "🤝", "👌", "😎", "🤔", "👏", "💯", "🥰", "😘", "😜", "🫠",
+                    "🤗", "😴", "😡", "😱", "🥳", "🤩", "😇", "🤪", "😬", "🙄"};
+            final int[] mode = {0};
+            final String[] selectedPack = {null};
+            final Runnable afterPick = popup::dismiss;
+
+            Runnable render = () -> renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick, popup);
+
+            tabEmoji.setOnClickListener(v -> {
+                mode[0] = 0; selectedPack[0] = null;
+                setTabColors(tabEmoji, tabStickers, tabVideo, 0);
+                render.run();
+            });
+            tabStickers.setOnClickListener(v -> {
+                mode[0] = 1;
+                setTabColors(tabEmoji, tabStickers, tabVideo, 1);
+                render.run();
+            });
+            if (tabVideo != null) tabVideo.setOnClickListener(v -> {
+                mode[0] = 2;
+                setTabColors(tabEmoji, tabStickers, tabVideo, 2);
+                render.run();
+            });
+            menu.findViewById(R.id.addPack).setOnClickListener(v -> { popup.dismiss(); promptAddPackLink(); });
+            View createPackBtn = menu.findViewById(R.id.createPack);
+            if (createPackBtn != null) createPackBtn.setOnClickListener(v -> { popup.dismiss(); promptCreatePack(); });
+
+            render.run();
+            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        }
+
+        private void setTabColors(TextView a, TextView b, TextView c, int mode) {
+            int on = ContextCompat.getColor(this, R.color.hg_primary_text);
+            int off = ContextCompat.getColor(this, R.color.text_secondary);
+            if (a != null) a.setTextColor(mode == 0 ? on : off);
+            if (b != null) b.setTextColor(mode == 1 ? on : off);
+            if (c != null) c.setTextColor(mode == 2 ? on : off);
+        }
+
+        private void renderPicker(final android.widget.GridLayout grid,
+                                  final android.widget.HorizontalScrollView packStrip,
+                                  final android.widget.LinearLayout packChips,
+                                  final String[] emojis, final int[] mode,
+                                  final String[] selectedPack, final Runnable afterPick,
+                                  final android.widget.PopupWindow popup) {
+            if (grid == null) return;
+            grid.removeAllViews();
             if (packStrip != null) packStrip.setVisibility(View.GONE);
-            items = java.util.Arrays.asList(emojis);
-        } else {
+
+            if (mode[0] == 0) {
+                grid.setColumnCount(5);
+                for (final String item : emojis) {
+                    TextView tv = new TextView(this);
+                    tv.setText(item);
+                    tv.setTextSize(26);
+                    tv.setGravity(android.view.Gravity.CENTER);
+                    tv.setPadding(dp(8), dp(8), dp(8), dp(8));
+                    tv.setBackgroundResource(R.drawable.tab_ripple);
+                    tv.setOnClickListener(v -> { insertEmoji(item); if (afterPick != null) afterPick.run(); });
+                    grid.addView(tv);
+                }
+                return;
+            }
+
+            if (mode[0] == 2) {
+                TextView hint = new TextView(this);
+                hint.setText("Выберите видео, чтобы отправить как видео-стикер");
+                hint.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                hint.setPadding(dp(12), dp(24), dp(12), dp(12));
+                hint.setGravity(android.view.Gravity.CENTER);
+                grid.addView(hint);
+                android.widget.Button btn = new android.widget.Button(this);
+                btn.setText("Выбрать видео");
+                btn.setOnClickListener(v -> {
+                    if (popup != null) popup.dismiss();
+                    pickVideoForSticker();
+                });
+                grid.addView(btn);
+                return;
+            }
+
             java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs =
                     com.haligali.messenger.util.StickerStore.packs(this);
             com.haligali.messenger.util.StickerStore.Pack pack = packs.isEmpty() ? null : packs.get(0);
@@ -1003,12 +1320,13 @@ private void insertFormatTag(EditText target, String open, String close) {
                     if (p.name.equals(selectedPack[0])) { pack = p; break; }
                 }
             }
-            items = pack.items;
+            final com.haligali.messenger.util.StickerStore.Pack activePack = pack;
+
             if (packStrip != null && packChips != null) {
                 packStrip.setVisibility(View.VISIBLE);
                 packChips.removeAllViews();
                 for (final com.haligali.messenger.util.StickerStore.Pack p : packs) {
-                    final boolean active = p.name.equals(pack.name);
+                    final boolean active = p.name.equals(activePack.name);
                     TextView chip = new TextView(this);
                     chip.setText(p.name);
                     chip.setTextSize(12f);
@@ -1018,7 +1336,7 @@ private void insertFormatTag(EditText target, String open, String close) {
                     chip.setBackgroundResource(R.drawable.tab_ripple);
                     chip.setOnClickListener(v -> {
                         selectedPack[0] = p.name;
-                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick, popup);
                     });
                     if (!p.builtIn) {
                         chip.setOnLongClickListener(v -> {
@@ -1028,7 +1346,7 @@ private void insertFormatTag(EditText target, String open, String close) {
                                     .setPositiveButton(R.string.clear, (d, w) -> {
                                         com.haligali.messenger.util.StickerStore.removePack(this, p.name);
                                         selectedPack[0] = null;
-                                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick);
+                                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick, popup);
                                     })
                                     .setNegativeButton(android.R.string.cancel, null)
                                     .show();
@@ -1038,1308 +1356,1545 @@ private void insertFormatTag(EditText target, String open, String close) {
                     packChips.addView(chip);
                 }
             }
-        }
-        int size = mode[0] == 0 ? 26 : 34;
-        for (final String item : items) {
-            if (item == null || item.isEmpty()) continue;
-            TextView tv = new TextView(this);
-            tv.setText(item);
-            tv.setTextSize(size);
-            tv.setGravity(android.view.Gravity.CENTER);
-            tv.setPadding(dp(8), dp(8), dp(8), dp(8));
-            tv.setBackgroundResource(R.drawable.tab_ripple);
-            tv.setOnClickListener(v -> {
-                insertEmoji(item);
-                if (afterPick != null) afterPick.run();
-            });
-            grid.addView(tv);
-        }
-    }
 
-    private void insertEmoji(String emoji) {
-        try {
-            int start = Math.max(input.getSelectionStart(), 0);
-            int end = Math.max(input.getSelectionEnd(), 0);
-            input.getText().replace(Math.min(start, end), Math.max(start, end), emoji);
-        } catch (Throwable ignored) {}
-    }
-
-    private void promptAddPackLink() {
-        final EditText field = new EditText(this);
-        field.setHint(R.string.pack_link_hint);
-        field.setSingleLine(true);
-        int pad = dp(16);
-        field.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.add_pack_by_link)
-                .setView(field)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String url = field.getText().toString().trim();
-                    if (!url.isEmpty()) installPackFromLink(url);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    /** Install a pack from a link: JSON {name, items[]}, a JSON array, or plain lines. */
-    private void installPackFromLink(final String url) {
-        Toast.makeText(this, "Загрузка набора…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            String name = null;
-            final java.util.ArrayList<String> items = new java.util.ArrayList<>();
-            try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
-                c.setInstanceFollowRedirects(true);
-                c.setRequestProperty("User-Agent", "HaliGali/1.0");
-                java.io.InputStream in = c.getInputStream();
-                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) >= 0 && bos.size() < 512 * 1024) bos.write(buf, 0, n);
-                in.close();
-                String text = bos.toString("UTF-8");
-                try {
-                    org.json.JSONObject o = new org.json.JSONObject(text);
-                    name = o.optString("name", null);
-                    org.json.JSONArray arr = o.optJSONArray("items");
-                    if (arr == null) arr = o.optJSONArray("stickers");
-                    if (arr != null) {
-                        for (int i = 0; i < arr.length() && items.size() < 300; i++) {
-                            String s = arr.optString(i, "").trim();
-                            if (!s.isEmpty()) items.add(s);
-                        }
-                    }
-                } catch (Throwable notObject) {
-                    try {
-                        org.json.JSONArray arr = new org.json.JSONArray(text);
-                        for (int i = 0; i < arr.length() && items.size() < 300; i++) {
-                            String s = arr.optString(i, "").trim();
-                            if (!s.isEmpty()) items.add(s);
-                        }
-                    } catch (Throwable notArray) {
-                        for (String line : text.split("[\\r\\n,]+")) {
-                            String s = line.trim();
-                            if (!s.isEmpty() && items.size() < 300) items.add(s);
-                        }
-                    }
+            grid.setColumnCount(4);
+            int cell = dp(60);
+            for (final com.haligali.messenger.util.StickerStore.Sticker st : activePack.items) {
+                if (st == null) continue;
+                if ("emoji".equals(st.type) && st.value != null) {
+                    TextView tv = new TextView(this);
+                    tv.setText(st.value);
+                    tv.setTextSize(30);
+                    tv.setGravity(android.view.Gravity.CENTER);
+                    android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                    lp.width = cell; lp.height = cell;
+                    lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                    tv.setLayoutParams(lp);
+                    tv.setOnClickListener(v -> { sendSticker(st); if (afterPick != null) afterPick.run(); });
+                    grid.addView(tv);
+                    continue;
                 }
-                if (name == null || name.trim().isEmpty()) {
-                    try { name = new java.net.URL(url).getHost(); } catch (Throwable ignored) {}
-                    if (name == null || name.isEmpty()) name = "Набор";
+                android.widget.ImageView iv = new android.widget.ImageView(this);
+                iv.setAdjustViewBounds(true);
+                iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                lp.width = cell; lp.height = cell;
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                iv.setLayoutParams(lp);
+                if (st.value != null && st.url == null) {
+                    int rid = getResources().getIdentifier(st.value, "drawable", getPackageName());
+                    if (rid != 0) iv.setImageResource(rid);
+                } else if (st.url != null) {
+                    loadImageInto(iv, st.url, st.key);
                 }
-            } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.w("STICKER", "pack load failed: " + t);
+                iv.setOnClickListener(v -> {
+                    sendSticker(st);
+                    if (afterPick != null) afterPick.run();
+                });
+                grid.addView(iv);
             }
-            final String packName = name;
-            ui.post(() -> {
-                if (items.isEmpty()) {
-                    Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show();
+        }
+
+        private void loadImageInto(android.widget.ImageView iv, String url, String key) {
+            new Thread(() -> {
+                try {
+                    java.io.File f;
+                    if (key != null && !key.isEmpty()) {
+                        f = com.haligali.messenger.util.MediaStore.downloadDecrypted(getApplicationContext(), url, key, "sticker");
+                    } else {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                        c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                        java.io.InputStream in = c.getInputStream();
+                        java.io.File dir = new java.io.File(getCacheDir(), "stickers"); dir.mkdirs();
+                        java.io.File out = new java.io.File(dir, Math.abs(url.hashCode()) + ".img");
+                        if (!out.exists()) {
+                            java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                            byte[] buf = new byte[8192]; int n;
+                            while ((n = in.read(buf)) >= 0) fos.write(buf, 0, n);
+                            fos.close();
+                        }
+                        in.close();
+                        f = out;
+                    }
+                    final android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+                    if (bmp != null) iv.post(() -> iv.setImageBitmap(bmp));
+                } catch (Throwable ignored) {}
+            }, "sticker-load").start();
+        }
+
+        private void sendSticker(com.haligali.messenger.util.StickerStore.Sticker st) {
+            if (st == null) return;
+            try {
+                if ("emoji".equals(st.type)) {
+                    xmpp.sendMessage(peer, st.value);
                     return;
                 }
-                boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, packName, items);
-                Toast.makeText(this, ok ? R.string.pack_added : R.string.pack_failed, Toast.LENGTH_SHORT).show();
-            });
-        }, "pack-load").start();
-    }
-
-    // ---------------- voice recording ----------------
-    private float recStartX, recStartY;
-
-    private void beginRecordGesture(float x, float y) {
-        recStartX = x; recStartY = y;
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestAudioPerm.launch(Manifest.permission.RECORD_AUDIO);
-            return;
-        }
-        startRecording();
-    }
-
-    private void handleRecordMove(float x, float y) {
-        if (!recording || recordLocked) return;
-        float dx = recStartX - x; // swipe left
-        float dy = recStartY - y; // swipe up
-        if (dy > dp(80) && dy > dx) {
-            // lock
-            recordLocked = true;
-            recordHint.setText(R.string.recording_locked);
-            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
-            updateSendIcon();
-            Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
-        } else if (dx > dp(120)) {
-            cancelRecording();
-            Toast.makeText(this, R.string.record_cancel, Toast.LENGTH_SHORT).show();
-        } else {
-            recordHint.setText(getString(R.string.slide_cancel) + "   ↑ " + getString(R.string.record_lock));
-        }
-    }
-
-    private void endRecordGesture(boolean up) {
-        if (!recording) return;
-        if (recordLocked) return; // wait for send button
-        if (up) finishRecording(true);
-        else cancelRecording();
-    }
-
-    private void startRecording() {
-        if (recording) return;
-        try {
-            File dir = new File(getCacheDir(), "voice");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            recordFile = new File(dir, "voice_" + System.currentTimeMillis() + ".m4a");
-            MediaRecorder mr = new MediaRecorder();
-            mr.setAudioSource(MediaRecorder.AudioSource.MIC);
-            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            mr.setAudioEncodingBitRate(64000);
-            mr.setAudioSamplingRate(44100);
-            mr.setMaxDuration(15 * 60 * 1000); // 15 min
-            mr.setOutputFile(recordFile.getAbsolutePath());
-            mr.prepare();
-            mr.start();
-            recorder = mr;
-            recordAmps.clear();
-            recordStartMs = SystemClock.elapsedRealtime();
-            recordPausedAccumMs = 0;
-            recordPauseStartedMs = 0;
-            recording = true;
-            recordLocked = false;
-            recordPaused = false;
-            input.setVisibility(View.INVISIBLE);
-            recordingBar.setVisibility(View.VISIBLE);
-            if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);
-            if (recordHint != null) recordHint.setText(R.string.recording_in_progress);
-            if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
-            if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
-            recordTimer.setText("0:00");
-            updateSendIcon();
-            ui.removeCallbacks(recordTick);
-            ui.post(recordTick);
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.e("VOICE", "record start failed: " + t);
-            Toast.makeText(this, R.string.err_record_start, Toast.LENGTH_SHORT).show();
-            cleanupRecorder();
-            resetRecordUi();
-        }
-    }
-
-    private void togglePauseRecording() {
-        if (!recording || recorder == null) return;
-        try {
-            if (!recordPaused) {
-                recorder.pause();
-                recordPaused = true;
-                recordPauseStartedMs = SystemClock.elapsedRealtime();
-                if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_play); recordPauseBtn.setContentDescription(getString(R.string.record_resume)); }
-                if (recordHint != null) recordHint.setText(R.string.record_pause);
-            } else {
-                recorder.resume();
-                recordPausedAccumMs += SystemClock.elapsedRealtime() - recordPauseStartedMs;
-                recordPaused = false;
-                if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
-                if (recordHint != null) recordHint.setText(recordLocked ? R.string.record_locked_hint : R.string.recording_in_progress);
-            }
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("VOICE", "pause/resume failed: " + t);
-        }
-    }
-
-    private void lockRecording() {
-        if (!recording) return;
-        recordLocked = true;
-        if (recordHint != null) recordHint.setText(R.string.record_locked_hint);
-        if (recordLockBtn != null) recordLockBtn.setAlpha(0.35f);
-        if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
-        Toast.makeText(this, R.string.recording_locked, Toast.LENGTH_SHORT).show();
-    }
-
-    private void finishRecording(boolean send) {
-        if (!recording) { resetRecordUi(); return; }
-        long now = SystemClock.elapsedRealtime();
-        long dur = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
-        if (dur < 0) dur = 0;
-        File f = recordFile;
-        String wave = buildWaveform(recordAmps, 48);
-        cleanupRecorder();
-        resetRecordUi();
-        if (!send || f == null || !f.exists() || dur < 600) {
-            if (f != null) //noinspection ResultOfMethodCallIgnored
-                f.delete();
-            return;
-        }
-        final long duration = dur;
-        final String waveform = wave;
-        Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
-            ui.post(this::refresh);
-        }, "send-voice").start();
-    }
-
-    private void cancelRecording() {
-        File f = recordFile;
-        cleanupRecorder();
-        resetRecordUi();
-        if (f != null) //noinspection ResultOfMethodCallIgnored
-            f.delete();
-    }
-
-    private void cleanupRecorder() {
-        ui.removeCallbacks(recordTick);
-        if (recorder != null) {
-            try {
-                if (recordPaused && android.os.Build.VERSION.SDK_INT >= 24) {
-                    // resume before stop to avoid IllegalStateException on some devices
-                    recorder.resume();
+                if (st.value != null && st.url == null) {
+                    int rid = getResources().getIdentifier(st.value, "drawable", getPackageName());
+                    if (rid == 0) return;
+                    android.graphics.drawable.Drawable d = ContextCompat.getDrawable(this, rid);
+                    if (d == null) return;
+                    int w = d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 256;
+                    int h = d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 256;
+                    android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+                    d.setBounds(0, 0, w, h);
+                    d.draw(canvas);
+                    java.io.File dir = new java.io.File(getCacheDir(), "stickers"); dir.mkdirs();
+                    java.io.File out = new java.io.File(dir, st.value + ".png");
+                    java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos);
+                    fos.close();
+                    bmp.recycle();
+                    android.net.Uri uri = android.net.Uri.fromFile(out);
+                    final String fPath = out.getAbsolutePath();
+                    final String fName = "hgstk_" + st.value + ".png";
+                    new Thread(() -> {
+                        try {
+                            com.haligali.messenger.util.MediaStore.UploadResult up =
+                                    com.haligali.messenger.util.MediaStore.uploadEncrypted(
+                                            getApplicationContext(), uri, null);
+                            com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg(peer, true, "📷HGSTK1", true);
+                            m.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
+                            m.mediaUrl = up.url;
+                            m.mediaKey = up.keyB64;
+                            m.mime = "image/png";
+                            m.fileName = fName;
+                            m.mediaLocalPath = fPath;
+                            m.imageUri = uri.toString();
+                            com.haligali.messenger.data.ChatStore.addMessage(m);
+                            xmpp.resendMediaDescriptor(m);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("STICKER", "send failed: " + t);
+                        }
+                    }, "send-sticker").start();
+                    return;
                 }
-            } catch (Throwable ignored) {}
-            try { recorder.stop(); } catch (Throwable ignored) {}
-            try { recorder.release(); } catch (Throwable ignored) {}
-        }
-        recorder = null;
-        recording = false;
-        recordLocked = false;
-        recordPaused = false;
-        recordPausedAccumMs = 0;
-        recordPauseStartedMs = 0;
-    }
-
-    private void resetRecordUi() {
-        recordingBar.setVisibility(View.GONE);
-        if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
-        View dot = findViewById(R.id.recordDot);
-        if (dot != null) { dot.animate().cancel(); dot.setAlpha(1f); }
-        if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setAlpha(1f); }
-        if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
-        input.setVisibility(View.VISIBLE);
-        updateSendIcon();
-    }
-
-    private static String buildWaveform(List<Integer> amps, int target) {
-        if (amps == null || amps.isEmpty()) return "";
-        int n = Math.min(target, amps.size());
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < n; i++) {
-            int idx = (int) ((long) i * amps.size() / n);
-            if (i > 0) sb.append(',');
-            sb.append(Math.max(4, amps.get(idx)));
-        }
-        return sb.toString();
-    }
-
-    private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
-
-    private static String formatDur(long ms) {
-        long s = Math.max(0, ms / 1000);
-        return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
-    }
-
-    /**
-     * Serialises chat-state stanzas so they stay ordered between themselves without
-     * blocking the UI thread: a synchronous stanza write on the main thread froze
-     * typing and made all queued list refreshes fire in a burst afterwards.
-     */
-    private static final java.util.concurrent.ExecutorService chatStateExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "chat-state");
-                t.setDaemon(true);
-                return t;
-            });
-
-    private void maybeSendComposing() {
-        long now = System.currentTimeMillis();
-        if (now - lastComposingSent < 3000) return;
-        lastComposingSent = now;
-        try {
-            chatStateExecutor.execute(() -> {
-                try { xmpp.sendChatState(peer, "composing"); } catch (Throwable ignored) {}
-            });
-        } catch (Throwable ignored) {}
-    }
-
-    private void updateTypingTitle() {
-        if (adapter != null && adapter.isSelectionMode()) return;
-        bindHeaderStatus();
-    }
-
-    private void updateSelectionUi(int count) {
-        View actions = findViewById(R.id.selectionActions);
-        View statusDot = findViewById(R.id.statusDot);
-        TextView title = findViewById(R.id.title);
-        TextView sub = findViewById(R.id.subtitle);
-        boolean on = count > 0;
-        if (actions != null) actions.setVisibility(on ? View.VISIBLE : View.GONE);
-        if (statusDot != null) statusDot.setVisibility(on ? View.GONE : View.VISIBLE);
-        // The chat menu and "jump to unread" only make sense outside multi-select.
-        View menuButton = findViewById(R.id.chatMenu);
-        if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
-        View muteBtn = findViewById(R.id.mute);
-        if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
-        if (on) {
-            View jump = findViewById(R.id.unreadJump);
-            if (jump != null) jump.setVisibility(View.GONE);
-            if (title != null) title.setText(String.valueOf(count));
-            if (sub != null) sub.setText(getString(R.string.selected_count));
-        } else {
-            if (title != null) title.setText(titleBase);
-            bindHeaderStatus();
-            updateUnreadJump();
-        }
-    }
-
-    private void deleteSelectedMessages() {
-        java.util.List<Msg> selected = adapter.getSelected();
-        if (selected.isEmpty()) return;
-        View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        ((TextView) menu.findViewById(R.id.confirmTitle)).setText(R.string.msg_delete);
-        ((TextView) menu.findViewById(R.id.confirmText)).setText(getString(R.string.delete_selected_confirm, selected.size()));
-        ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.msg_delete);
-        menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
-            popup.dismiss();
-            for (Msg m : selected) com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
-            adapter.clearSelection();
-            refresh();
-        });
-        menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-    }
-
-    private void exportSelectedMessages() {
-        java.util.List<Msg> selected = adapter.getSelected();
-        if (selected.isEmpty()) return;
-        StringBuilder sb = new StringBuilder();
-        for (Msg m : selected) {
-            String who = m.outgoing ? "Я" : (titleBase == null ? peer : titleBase);
-            String text = m.text == null ? "" : m.text;
-            sb.append(who).append(": ").append(text).append("\n");
-        }
-        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(android.content.Intent.EXTRA_TEXT, sb.toString().trim());
-        adapter.clearSelection();
-        startActivity(android.content.Intent.createChooser(send, getString(R.string.export_chat)));
-    }
-
-    private void setupPinnedBar() {
-        // Cards are built dynamically in refreshPinnedBar().
-        refreshPinnedBar();
-    }
-
-    private void refreshPinnedBar() {
-        View bar = findViewById(R.id.pinnedBar);
-        View cardsView = findViewById(R.id.pinnedCards);
-        if (bar == null || !(cardsView instanceof android.widget.LinearLayout)) return;
-        final android.widget.LinearLayout row = (android.widget.LinearLayout) cardsView;
-        pinnedIds.clear();
-        pinnedIds.addAll(com.haligali.messenger.util.PinnedStore.list(this, peer));
-        // keep only ids that still exist
-        java.util.ArrayList<String> existing = new java.util.ArrayList<>();
-        for (String id : pinnedIds) { if (ChatStore.getMessage(peer, id) != null) existing.add(id); }
-        if (existing.size() != pinnedIds.size()) {
-            com.haligali.messenger.util.PinnedStore.save(this, peer, existing); // clean stale
-        }
-        // Rebuild only when the pins or their previews actually changed. Rebuilding on
-        // every store tick changed the bar height and nudged the list around.
-        StringBuilder sig = new StringBuilder();
-        for (String id : existing) {
-            Msg p = ChatStore.getMessage(peer, id);
-            sig.append(id).append('|').append(p == null ? 0 : p.timestamp).append('|')
-               .append(p == null || p.text == null ? "" : p.text).append('\n');
-        }
-        boolean shown = !existing.isEmpty();
-        if (sig.toString().equals(pinnedSignature)
-                && (bar.getVisibility() == View.VISIBLE) == shown) return;
-        pinnedSignature = sig.toString();
-        boolean nearBottom = isNearBottom();
-        row.removeAllViews();
-        if (existing.isEmpty()) {
-            bar.setVisibility(View.GONE);
-            keepBottomAfterBar(nearBottom);
-            return;
-        }
-        bar.setVisibility(View.VISIBLE);
-        // Compact strip: one/two cards fit inline, more than that scroll vertically.
-        View scroll = findViewById(R.id.pinnedScroll);
-        if (scroll != null) {
-            android.view.ViewGroup.LayoutParams slp = scroll.getLayoutParams();
-            int wanted = existing.size() > 2 ? dp(92) : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
-            if (slp.height != wanted) { slp.height = wanted; scroll.setLayoutParams(slp); }
-        }
-        keepBottomAfterBar(nearBottom);
-        TextView counter = findViewById(R.id.pinnedCounter);
-        if (counter != null) {
-            counter.setText(String.valueOf(existing.size()));
-            counter.setVisibility(existing.size() > 1 ? View.VISIBLE : View.GONE);
-        }
-        for (String id : existing) {
-            final String msgId = id;
-            Msg m = ChatStore.getMessage(peer, id);
-            if (m == null) continue;
-            View card = getLayoutInflater().inflate(R.layout.item_pinned, row, false);
-            TextView author = card.findViewById(R.id.pinAuthor);
-            TextView preview = card.findViewById(R.id.pinPreview);
-            author.setText(m.outgoing ? getString(R.string.you_sender)
-                    : (titleBase != null && !titleBase.isEmpty() ? titleBase : peer));
-            preview.setText(msgPreview(m));
-            card.setOnClickListener(v -> jumpToMessage(msgId));
-            View remove = card.findViewById(R.id.pinRemove);
-            if (remove != null) remove.setOnClickListener(v -> {
-                com.haligali.messenger.util.PinnedStore.unpin(this, peer, msgId);
-                Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
-                refreshPinnedBar();
-            });
-            row.addView(card);
-        }
-    }
-
-    private void bindHeaderStatus() {
-        TextView sub = findViewById(R.id.subtitle);
-        View statusDot = findViewById(R.id.statusDot);
-        ImageView headerAvatar = findViewById(R.id.headerAvatar);
-        boolean channel = ChatStore.isChannel(peer);
-        if (headerAvatar != null) {
-            android.graphics.Bitmap bmp = channel
-                    ? com.haligali.messenger.util.AvatarStore.load(this, peer) : null;
-            if (bmp != null) {
-                headerAvatar.setImageBitmap(bmp);
-                headerAvatar.setVisibility(View.VISIBLE);
-            } else {
-                headerAvatar.setVisibility(View.GONE);
-            }
-        }
-        if (channel) {
-            if (statusDot != null) statusDot.setVisibility(View.GONE);
-            if (sub != null) {
-                String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
-                if (desc != null && !desc.trim().isEmpty()) {
-                    sub.setText(android.text.Html.fromHtml(desc, android.text.Html.FROM_HTML_MODE_LEGACY));
-                } else {
-                    sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
-                            ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+                if (st.url != null) {
+                    com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg(peer, true, "", true);
+                    m.mediaKind = "video".equals(st.type)
+                            ? com.haligali.messenger.util.MediaStore.KIND_VIDEO
+                            : com.haligali.messenger.util.MediaStore.KIND_IMAGE;
+                    m.mediaUrl = st.url;
+                    m.mediaKey = st.key;
+                    m.mime = st.mime;
+                    m.fileName = "video".equals(st.type) ? st.name : "hgstk_" + st.name;
+                    if (!"video".equals(st.type)) m.text = "📷HGSTK1";
+                    com.haligali.messenger.data.ChatStore.addMessage(m);
+                    xmpp.resendMediaDescriptor(m);
                 }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("STICKER", "send failed: " + t);
             }
-            return;
         }
-        if (statusDot != null) statusDot.setVisibility(View.VISIBLE);
-        if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
-            if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
-            if (statusDot != null) statusDot.setBackgroundResource(R.drawable.status_online);
-            return;
-        }
-        String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
-        boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
-        boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
-        if (statusDot != null) {
-            statusDot.setBackgroundResource(online ? R.drawable.status_online
-                    : away ? R.drawable.status_away : R.drawable.status_offline);
-            statusDot.setContentDescription(getString(online ? R.string.presence_online
-                    : away ? R.string.presence_away : R.string.presence_offline));
-        }
-        if (sub != null) {
-            sub.setText(online ? getString(R.string.presence_online)
-                    : away ? getString(R.string.presence_away)
-                    : getString(R.string.presence_offline));
-        }
-    }
 
-    private void openPeerProfile() {
-        if (peer == null) return;
-        if (ChatStore.isChannel(peer)) {
-            openChannelSettings(false);
-            return;
+        private void pickVideoForSticker() {
+            try { pickVideo.launch("video/*"); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STICKER", "pickVideo failed: " + t); }
         }
-        android.content.Intent i = new android.content.Intent(this, ProfileActivity.class);
-        i.putExtra(ProfileActivity.EXTRA_JID, peer);
-        i.putExtra(ProfileActivity.EXTRA_TITLE, titleBase);
-        startActivity(i);
-    }
 
-    /** Opens the owner/member channel screen, optionally straight into "invite friends". */
-    private void openChannelSettings(boolean invite) {
-        android.content.Intent i = new android.content.Intent(this, ChannelSettingsActivity.class);
-        i.putExtra(ChannelSettingsActivity.EXTRA_JID, peer);
-        i.putExtra(ChannelSettingsActivity.EXTRA_TITLE, titleBase);
-        i.putExtra(ChannelSettingsActivity.EXTRA_INVITE, invite);
-        startActivity(i);
-    }
-
-    // ---------------- lifecycle / store ----------------
-    /**
-     * Channels are broadcast: subscribers get a read-only strip instead of the
-     * composer, the owner and admins keep it. Unknown roles keep posting so a
-     * failed affiliation lookup never locks the real owner out (the room itself
-     * rejects posts from non-admins).
-     */
-    private void applyChannelPermissions() {
-        if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
-        final View host = findViewById(R.id.composerHost);
-        final View readOnly = findViewById(R.id.channelReadOnly);
-        if (host == null) return;
-        new Thread(() -> {
-            boolean canPost = true;
+        private void insertEmoji(String emoji) {
             try {
-                canPost = XmppManager.get(this).canPublishInChannel(peer);
+                int start = Math.max(input.getSelectionStart(), 0);
+                int end = Math.max(input.getSelectionEnd(), 0);
+                input.getText().replace(Math.min(start, end), Math.max(start, end), emoji);
             } catch (Throwable ignored) {}
-            final boolean post = canPost;
-            ui.post(() -> {
-                host.setVisibility(post ? View.VISIBLE : View.GONE);
-                if (readOnly != null) readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
-            });
-        }, "channel-permissions").start();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
-        applyChannelPermissions();
-        // MAM is synced on login/reconnect; don't re-read the archive on every
-        // onResume — that used to re-add old messages and bury new ones.
-        ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
-        ChatStore.setActivePeer(peer);
-        // Capture the unread count before markRead() resets it: the header button
-        // "к первому непрочитанному" needs to know how many messages were unread.
-        pendingUnread = ChatStore.unreadCount(peer);
-        ChatStore.markRead(peer);
-        com.haligali.messenger.util.Notifier.clear(this, peer);
-        // Remove tombstones left from previous session / older than grace period.
-        try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {}
-        try { ChatStore.purgeExpired(peer); } catch (Throwable ignored) {}
-        xmpp.addListener(this);
-        ChatStore.add(this);
-        refresh();
-        // Also purge after grace period while chat stays open.
-        ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
-        // Archive is already synced on connect/login. Re-reading it every time a
-        // chat opens re-inserted/re-timed history and made the thread visibly
-        // "re-sort" while it was open, so skip it here.
-        // Mark last incoming as displayed when opening chat.
-        new Thread(() -> {
-            try {
-                String last = com.haligali.messenger.data.ChatStore.lastIncomingMessageId(peer);
-                if (last != null) xmpp.sendDisplayed(peer, last);
-            } catch (Throwable ignored) {}
-        }, "displayed-on-open").start();
-    }
-
-    @Override protected void onPause() {
-        super.onPause();
-        // Keep whatever is typed in the composer as a draft for this chat.
-        if (input != null) {
-            com.haligali.messenger.util.DraftStore.save(this, peer, input.getText().toString());
         }
-        ChatStore.clearActivePeer(peer);
-        xmpp.removeListener(this);
-        ChatStore.remove(this);
-        if (recording && !recordLocked) cancelRecording();
-    }
 
-    @Override protected void onDestroy() {
-        super.onDestroy();
-        cleanupRecorder();
-    }
-
-    private boolean isNearBottom() {
-        if (list == null || adapter == null) return true;
-        LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
-        if (lm == null) return true;
-        int last = lm.findLastVisibleItemPosition();
-        int total = adapter.getItemCount();
-        return total == 0 || last >= total - 3;
-    }
-
-    /** True only when the very last message is fully visible: the auto-follow trigger. */
-    private boolean isAtBottom(LinearLayoutManager lm) {
-        if (lm == null) return true;
-        int total = adapter.getItemCount();
-        if (total == 0) return true;
-        int last = lm.findLastVisibleItemPosition();
-        if (last < total - 1) return false;
-        View child = lm.findViewByPosition(last);
-        if (child == null) return false;
-        return child.getBottom() <= list.getHeight() - list.getPaddingBottom() + dp(4);
-    }
-
-    private void refresh() {
-        if (list == null || adapter == null) return;
-        List<Msg> msgs = ChatStore.messagesFor(peer);
-        // A store tick can be presence, typing, another chat or a like. Rebuilding
-        // and re-scrolling on every tick made the chat look like it was constantly
-        // "loading" or re-sorting, so compare a cheap fingerprint first.
-        StringBuilder fp = new StringBuilder(msgs.size() * 16 + 16);
-        for (Msg m : msgs) {
-            fp.append(m.id).append(':').append(m.status).append(':')
-                    .append(m.liked ? 1 : 0).append(':').append(m.uploadProgress).append(':')
-                    .append(m.mediaLocalPath).append(':').append(m.imageUri).append(':')
-                    .append(m.text == null ? 0 : m.text.hashCode())
-                    .append('\n');
+        private void promptAddPackLink() {
+            final EditText field = new EditText(this);
+            field.setHint(R.string.pack_link_hint);
+            field.setSingleLine(true);
+            int pad = dp(16);
+            field.setPadding(pad, pad, pad, pad);
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.add_pack_by_link)
+                    .setView(field)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        String url = field.getText().toString().trim();
+                        if (!url.isEmpty()) installPackFromLink(url);
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
         }
-        String signature = fp.toString();
-        if (signature.equals(lastRenderedSignature) && adapter.getItemCount() == msgs.size()) {
-            updateTypingTitle();
-            updateUnreadJump();
-            updateJumpBottom();
-            return;
+
+        private void installPackFromLink(final String url) {
+            Toast.makeText(this, "Загрузка набора…", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                com.haligali.messenger.util.StickerStore.Pack pack =
+                        com.haligali.messenger.util.StickerStore.fromDeepLink(url);
+                if (pack == null) pack = com.haligali.messenger.util.StickerStore.fromUrl(url);
+                final com.haligali.messenger.util.StickerStore.Pack finalPack = pack;
+                ui.post(() -> {
+                    if (finalPack == null) {
+                        Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, finalPack.name, finalPack.items);
+                    Toast.makeText(this, ok ? R.string.pack_added : R.string.pack_failed, Toast.LENGTH_SHORT).show();
+                    if (ok) {
+                        String dl = com.haligali.messenger.util.StickerStore.deepLink(finalPack);
+                        if (dl != null) {
+                            new AlertDialog.Builder(this)
+                                    .setTitle(R.string.sticker_pack_share)
+                                    .setMessage(dl)
+                                    .setPositiveButton("Копировать", (d, w) -> {
+                                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", dl));
+                                        Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+                                    })
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show();
+                        }
+                    }
+                });
+            }, "pack-load").start();
         }
-        lastRenderedSignature = signature;
-        LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
-                ? (LinearLayoutManager) list.getLayoutManager() : null;
-        // Never fight the finger: while the user scrolls or a fling is settling, leave
-        // the viewport alone and let the next idle refresh reconcile it.
-        boolean userScrolling = list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
-        boolean followBottom = lm != null && isAtBottom(lm);
-        String anchorId = null;
-        int anchorTop = 0;
-        if (!followBottom && lm != null) {
-            int first = lm.findFirstVisibleItemPosition();
-            if (first != RecyclerView.NO_POSITION) {
-                Msg anchor = adapter.getItem(first);
-                if (anchor != null && anchor.id != null && !anchor.id.isEmpty()) anchorId = anchor.id;
-                View child = lm.findViewByPosition(first);
-                if (child != null) anchorTop = child.getTop();
-            }
-        }
-        adapter.setItems(msgs);
-        final String newLastId = msgs.isEmpty() ? null : msgs.get(msgs.size() - 1).id;
-        final boolean firstLoad = lastRenderedLastId == null && !msgs.isEmpty();
-        final boolean appended = newLastId != null && !newLastId.equals(lastRenderedLastId);
-        lastRenderedLastId = newLastId;
-        if (lm != null && adapter.getItemCount() > 0 && !userScrolling) {
-            final boolean toBottom = followBottom;
-            final String anchor = anchorId;
-            final int top = anchorTop;
-            final LinearLayoutManager layout = lm;
-            // Apply after layout: a changed pinned bar or re-grouped row changes heights,
-            // and anchoring to the message id (not its index) keeps the same content
-            // under the finger when old history is inserted above.
-            list.post(() -> {
-                if (isFinishing() || list == null || adapter == null) return;
-                // A finger may have landed between build time and layout time.
-                if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
-                if (toBottom) {
-                    // Only follow when a message was actually added: re-scrolling on
-                    // every edit/heartbeat is what made the screen jitter.
-                    if (firstLoad || appended) list.scrollToPosition(adapter.getItemCount() - 1);
-                } else if (anchor != null) {
-                    int idx = adapter.indexOfId(anchor);
-                    if (idx >= 0) layout.scrollToPositionWithOffset(idx, top);
-                }
-            });
-        }
-        updateTypingTitle();
-        refreshPinnedBar();
-        updateUnreadJump();
-        updateJumpBottom();
-    }
 
-    /** Index of the first message that was unread when the chat was opened, -1 if none. */
-    private int firstUnreadIndex() {
-        if (pendingUnread <= 0) return -1;
-        int total = adapter == null ? 0 : adapter.getItemCount();
-        if (total <= 0) return -1;
-        return Math.max(0, total - Math.min(pendingUnread, total));
-    }
-
-    private void updateUnreadJump() {
-        View jump = findViewById(R.id.unreadJump);
-        if (jump == null) return;
-        jump.setVisibility(firstUnreadIndex() >= 0 ? View.VISIBLE : View.GONE);
-    }
-
-    private void toggleMute() {
-        boolean muted = com.haligali.messenger.util.MuteStore.toggle(this, peer);
-        updateMuteIcon();
-        Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
-    }
-
-    private void updateMuteIcon() {
-        if (muteButton == null) return;
-        boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
-        muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
-        muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
-        muteButton.setAlpha(muted ? 0.6f : 1f);
-    }
-
-    private void onQuickLike(Msg msg, View anchor) {
-        if (msg == null || msg.id == null) return;
-        boolean liked;
-        try { liked = com.haligali.messenger.data.ChatStore.toggleLike(peer, msg.id); }
-        catch (Throwable t) { liked = !msg.liked; msg.liked = liked; }
-        // The store shares Msg instances with the adapter, so DiffUtil alone would
-        // never notice the change and the heart appeared only after a later redraw.
-        if (adapter != null) adapter.refreshLike(msg);
-        if (liked) {
-            showHeartBurst(anchor);
-            try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
-        }
-    }
-
-    /** A burst of hearts flying away from the liked message/photo. */
-    private void showHeartBurst(View anchor) {
-        try {
-            android.view.View root = findViewById(android.R.id.content);
-            if (!(root instanceof android.view.ViewGroup)) return;
-            android.view.ViewGroup vg = (android.view.ViewGroup) root;
-            int[] rootLoc = new int[2];
-            vg.getLocationInWindow(rootLoc);
-            float cx = vg.getWidth() / 2f;
-            float cy = vg.getHeight() * 0.55f;
-            if (anchor != null && anchor.getWidth() > 0) {
-                int[] aLoc = new int[2];
-                anchor.getLocationInWindow(aLoc);
-                cx = aLoc[0] - rootLoc[0] + anchor.getWidth() / 2f;
-                cy = aLoc[1] - rootLoc[1] + anchor.getHeight() / 2f;
-            }
-            HeartBurstView burst = new HeartBurstView(this, cx, cy);
-            burst.setClickable(false);
-            vg.addView(burst, new android.view.ViewGroup.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-        } catch (Throwable ignored) {}
-    }
-
-    private void showChatMenu(View anchor) {
-        if (ChatStore.isChannel(peer)) {
-            showChannelMenu(anchor);
-            return;
-        }
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(titleBase != null ? titleBase : getString(R.string.chat_menu_title));
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_jump_first, false,
-                    v -> { popup.dismiss(); jumpToFirstMessage(); }));
-            items.addView(menuRow(R.drawable.ic_history, R.string.menu_history, false,
-                    v -> { popup.dismiss(); showChatHistory(); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_search, R.string.menu_search, false,
-                    v -> { popup.dismiss(); showSearchInChat(); }));
-            items.addView(menuRow(R.drawable.ic_notify, R.string.menu_notifications, false,
-                    v -> { popup.dismiss(); showNotificationsSubmenu(anchor); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_history, R.string.menu_clear_history, false,
-                    v -> { popup.dismiss(); confirmClearHistory(); }));
-            items.addView(menuRow(R.drawable.ic_trash, R.string.menu_delete_chat, true,
-                    v -> { popup.dismiss(); confirmDeleteChat(); }));
-        }
-        popup.showAtLocation(anchor != null ? anchor : list,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
-    }
-
-    /** Channels get their own menu: no chat-only actions, settings and invites instead. */
-    private void showChannelMenu(View anchor) {
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(R.string.channel_menu_title);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            items.addView(menuRow(R.drawable.ic_settings, R.string.channel_settings, false,
-                    v -> { popup.dismiss(); openChannelSettings(false); }));
-            items.addView(menuRow(R.drawable.ic_group, R.string.channel_invite, false,
-                    v -> { popup.dismiss(); openChannelSettings(true); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_search, R.string.menu_channel_search, false,
-                    v -> { popup.dismiss(); showSearchInChat(); }));
-            items.addView(menuRow(R.drawable.ic_jump_first, R.string.menu_channel_jump_first, false,
-                    v -> { popup.dismiss(); jumpToFirstMessage(); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(R.drawable.ic_flag, R.string.menu_channel_report, false,
-                    v -> { popup.dismiss(); showChannelReport(); }));
-            items.addView(menuRow(R.drawable.ic_logout, R.string.menu_channel_leave, true,
-                    v -> { popup.dismiss(); confirmLeaveChannel(); }));
-        }
-        popup.showAtLocation(anchor != null ? anchor : list,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
-    }
-
-    /** Channel complaint reasons; the report itself goes to the owners, not to the room. */
-    private void showChannelReport() {
-        final int[] reasons = {
-                R.string.channel_report_spam, R.string.channel_report_abuse,
-                R.string.channel_report_scam, R.string.channel_report_other
-        };
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(R.string.channel_report_title);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            for (final int reason : reasons) {
-                items.addView(menuRow(0, reason, false, v -> {
-                    popup.dismiss();
-                    sendChannelReport(getString(reason));
-                }));
-            }
-        }
-        popup.showAtLocation(list != null ? list : menu,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
-    }
-
-    private void sendChannelReport(final String reason) {
-        new Thread(() -> {
-            boolean ok = false;
-            try { ok = xmpp.reportChannel(peer, reason); } catch (Throwable ignored) {}
-            final boolean sent = ok;
-            runOnUiThread(() -> Toast.makeText(this,
-                    sent ? R.string.channel_report_sent : R.string.channel_report_failed,
-                    Toast.LENGTH_SHORT).show());
-        }, "channel-report").start();
-    }
-
-    private void confirmLeaveChannel() {
-        showConfirm(R.string.menu_channel_leave, R.string.channel_leave_confirm,
-                R.string.menu_channel_leave, () -> new Thread(() -> {
-                    boolean ok = false;
-                    try { ok = xmpp.leaveChannel(peer); } catch (Throwable ignored) {}
-                    final boolean left = ok;
-                    runOnUiThread(() -> {
-                        if (!left) {
-                            Toast.makeText(this, R.string.channel_leave_failed, Toast.LENGTH_SHORT).show();
+        private void promptCreatePack() {
+            final android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+            container.setOrientation(android.widget.LinearLayout.VERTICAL);
+            int pad = dp(12);
+            final EditText nameField = new EditText(this);
+            nameField.setHint("Название набора");
+            nameField.setPadding(pad, pad, pad, pad);
+            final EditText itemsField = new EditText(this);
+            itemsField.setHint("Ссылки на картинки (по одной на строку) или JSON-манифест");
+            itemsField.setMinLines(4);
+            itemsField.setPadding(pad, pad, pad, pad);
+            container.addView(nameField);
+            container.addView(itemsField);
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.create_sticker_pack)
+                    .setView(container)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        String name = nameField.getText().toString().trim();
+                        if (name.isEmpty()) name = "Мой набор";
+                        String raw = itemsField.getText().toString().trim();
+                        if (raw.isEmpty()) return;
+                        com.haligali.messenger.util.StickerStore.Pack p = com.haligali.messenger.util.StickerStore.fromDeepLink(raw);
+                        if (p == null) p = com.haligali.messenger.util.StickerStore.fromUrl(raw);
+                        if (p == null) {
+                            java.util.ArrayList<com.haligali.messenger.util.StickerStore.Sticker> list =
+                                    new java.util.ArrayList<>();
+                            for (String line : raw.split("[\\r\\n]+")) {
+                                String s = line.trim();
+                                if (s.isEmpty()) continue;
+                                list.add(com.haligali.messenger.util.StickerStore.Sticker.remoteImage(s, null, null, null));
+                            }
+                            if (!list.isEmpty()) p = new com.haligali.messenger.util.StickerStore.Pack(name, list, false);
+                        }
+                        if (p == null) {
+                            Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show();
                             return;
                         }
-                        ChatStore.deleteConversation(peer);
-                        Toast.makeText(this, R.string.channel_left, Toast.LENGTH_SHORT).show();
-                        finish();
-                    });
-                }, "channel-leave").start());
-    }
-
-    /** One icon + label row of the chat menu. */
-    private android.view.View menuRow(int iconRes, int labelRes, boolean danger,
-                                      android.view.View.OnClickListener l) {
-        android.view.View row = getLayoutInflater().inflate(R.layout.menu_row, null, false);
-        ImageView icon = row.findViewById(R.id.menuRowIcon);
-        if (iconRes != 0) icon.setImageResource(iconRes);
-        TextView label = row.findViewById(R.id.menuRowText);
-        label.setText(labelRes);
-        if (danger) {
-            int red = ContextCompat.getColor(this, R.color.hg_danger);
-            label.setTextColor(red);
-            icon.setColorFilter(red);
+                        com.haligali.messenger.util.StickerStore.Pack finalPack = new com.haligali.messenger.util.StickerStore.Pack(name, p.items, false);
+                        boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, finalPack.name, finalPack.items);
+                        Toast.makeText(this, ok ? R.string.pack_added : R.string.pack_failed, Toast.LENGTH_SHORT).show();
+                        if (ok) {
+                            String dl = com.haligali.messenger.util.StickerStore.deepLink(finalPack);
+                            if (dl != null) {
+                                new AlertDialog.Builder(this)
+                                        .setTitle(R.string.sticker_pack_share)
+                                        .setMessage(dl)
+                                        .setPositiveButton("Копировать", (dd, ww) -> {
+                                            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                                            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", dl));
+                                            Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+                                        })
+                                        .setNegativeButton("Отправить в чат", (dd, ww) -> {
+                                            xmpp.sendMessage(peer, dl);
+                                        })
+                                        .show();
+                            }
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
         }
-        row.setOnClickListener(l);
-        return row;
-    }
+        // ---------------- voice recording ----------------
 
-    private android.view.View menuSection(int titleRes) {
-        android.view.View v = getLayoutInflater().inflate(R.layout.menu_section, null, false);
-        if (v instanceof TextView) ((TextView) v).setText(titleRes);
-        return v;
-    }
-
-    private android.view.View menuDivider() {
-        return getLayoutInflater().inflate(R.layout.menu_divider, null, false);
-    }
-
-    private void showNotificationsSubmenu(View anchor) {
-        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu, menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true); popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        TextView title = menu.findViewById(R.id.menuTitle); if (title != null) title.setText(R.string.menu_section_notifications);
-        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
-        if (items != null) {
-            items.removeAllViews();
-            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
-            items.addView(menuRow(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
-                    muted ? R.string.unmute_chat : R.string.mute_chat, false,
-                    v -> { popup.dismiss(); toggleMute(); }));
-            items.addView(menuRow(R.drawable.ic_settings, R.string.menu_settings, false,
-                    v -> { popup.dismiss(); startActivity(new android.content.Intent(this, com.haligali.messenger.ui.SettingsActivity.class)); }));
-            items.addView(menuDivider());
-            items.addView(menuRow(com.haligali.messenger.util.IconPack.back(this), R.string.menu_back, false,
-                    v -> popup.dismiss()));
+        private void startRecording() {
+            if (recording) return;
+            try {
+                File dir = new File(getCacheDir(), "voice");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                recordFile = new File(dir, "voice_" + System.currentTimeMillis() + ".m4a");
+                MediaRecorder mr = new MediaRecorder();
+                mr.setAudioSource(MediaRecorder.AudioSource.MIC);
+                mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                mr.setAudioEncodingBitRate(64000);
+                mr.setAudioSamplingRate(44100);
+                mr.setMaxDuration(15 * 60 * 1000); // 15 min
+                mr.setOutputFile(recordFile.getAbsolutePath());
+                mr.prepare();
+                mr.start();
+                recorder = mr;
+                recordAmps.clear();
+                recordStartMs = SystemClock.elapsedRealtime();
+                recordPausedAccumMs = 0;
+                recordPauseStartedMs = 0;
+                recording = true;
+                recordLocked = false;
+                recordPaused = false;
+                input.setVisibility(View.INVISIBLE);
+                recordingBar.setVisibility(View.VISIBLE);
+                if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);
+                if (recordHint != null) recordHint.setText(R.string.recording_in_progress);
+                if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
+                if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
+                recordTimer.setText("0:00");
+                updateSendIcon();
+                ui.removeCallbacks(recordTick);
+                ui.post(recordTick);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("VOICE", "record start failed: " + t);
+                Toast.makeText(this, R.string.err_record_start, Toast.LENGTH_SHORT).show();
+                cleanupRecorder();
+                resetRecordUi();
+            }
         }
-        popup.showAtLocation(anchor != null ? anchor : list,
-                android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
-    }
 
-    private void showSearchInChat() {
-        final java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-        View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(12));
-        popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        PopupKit.close(root, popup::dismiss);
-        TextView title = root.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(R.string.menu_search);
-        android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
-        if (items == null) return;
-        final EditText field = new EditText(this);
-        field.setHint(R.string.search_in_chat_hint);
-        field.setSingleLine(true);
-        field.setTextSize(15f);
-        field.setBackgroundResource(R.drawable.bg_input);
-        field.setPadding(dp(12), dp(10), dp(12), dp(10));
-        items.addView(field, new android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-        final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
-        results.setOrientation(android.widget.LinearLayout.VERTICAL);
-        results.setPadding(0, dp(6), 0, 0);
-        items.addView(results);
-        field.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void afterTextChanged(Editable s) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                results.removeAllViews();
-                String q = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
-                if (q.isEmpty()) return;
-                int shown = 0;
-                for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
-                    final Msg m = msgs.get(i);
-                    String text = msgPreview(m);
-                    if (text == null || !text.toLowerCase(Locale.getDefault()).contains(q)) continue;
-                    shown++;
-                    results.addView(chatMenuItem(text, v -> { popup.dismiss(); jumpToMessage(m.id); }));
+        private void togglePauseRecording() {
+            if (!recording || recorder == null) return;
+            try {
+                if (!recordPaused) {
+                    recorder.pause();
+                    recordPaused = true;
+                    recordPauseStartedMs = SystemClock.elapsedRealtime();
+                    if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_play); recordPauseBtn.setContentDescription(getString(R.string.record_resume)); }
+                    if (recordHint != null) recordHint.setText(R.string.record_pause);
+                } else {
+                    recorder.resume();
+                    recordPausedAccumMs += SystemClock.elapsedRealtime() - recordPauseStartedMs;
+                    recordPaused = false;
+                    if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
+                    if (recordHint != null) recordHint.setText(recordLocked ? R.string.record_locked_hint : R.string.recording_in_progress);
                 }
-                if (shown == 0) results.addView(chatMenuItem(getString(R.string.search_no_results), v -> {}));
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("VOICE", "pause/resume failed: " + t);
             }
-        });
-        // Top-anchored so the keyboard (opened right away) never covers the field.
-        popup.showAtLocation(list != null ? list : root,
-                android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
-        field.requestFocus();
-    }
-
-    private void confirmClearHistory() {
-        showConfirm(R.string.menu_clear_history, R.string.clear_history_confirm, R.string.clear, () -> {
-            ChatStore.clearMessages(peer);
-            // Remember the moment of clearing: the MAM/archive sync that runs right
-            // after opening a chat must not pour the same history back in.
-            com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
-            com.haligali.messenger.util.PinnedStore.clear(this, peer);
-            pinnedSignature = null;
-            pendingUnread = 0;
-            refresh();
-        });
-    }
-
-    /** Re-pin the viewport to the newest message after the pinned bar changed height. */
-    private void keepBottomAfterBar(boolean nearBottom) {
-        if (!nearBottom || list == null || adapter == null || adapter.getItemCount() == 0) return;
-        list.post(() -> {
-            if (list == null || adapter == null || adapter.getItemCount() == 0) return;
-            if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
-            list.scrollToPosition(adapter.getItemCount() - 1);
-        });
-    }
-
-    private void confirmDeleteChat() {
-        showConfirm(R.string.menu_delete_chat, R.string.delete_chat_confirm, R.string.menu_delete_chat, () -> {
-            ChatStore.deleteConversation(peer);
-            finish();
-        });
-    }
-
-    /** Shared two-button confirmation sheet used by the destructive chat actions. */
-    private void showConfirm(int titleRes, int textRes, int okRes, final Runnable action) {
-        View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        ((TextView) menu.findViewById(R.id.confirmTitle)).setText(titleRes);
-        ((TextView) menu.findViewById(R.id.confirmText)).setText(textRes);
-        ((TextView) menu.findViewById(R.id.confirmOk)).setText(okRes);
-        menu.findViewById(R.id.confirmOk).setOnClickListener(v -> { popup.dismiss(); action.run(); });
-        menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
-        popup.showAtLocation(list != null ? list : menu, android.view.Gravity.CENTER, 0, 0);
-    }
-
-    private void updateJumpBottom() {
-        if (jumpBottom == null || adapter == null) return;
-        boolean show = adapter.getItemCount() > 0 && !isNearBottom();
-        jumpBottom.setVisibility(show ? View.VISIBLE : View.GONE);
-    }
-
-    private void scrollToBottom() {
-        if (list == null || adapter == null || adapter.getItemCount() == 0) return;
-        list.smoothScrollToPosition(adapter.getItemCount() - 1);
-    }
-
-    private android.view.View chatMenuItem(String label, android.view.View.OnClickListener l) {
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        tv.setTextSize(14);
-        tv.setPadding(dp(12), dp(12), dp(12), dp(12));
-        tv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-        tv.setBackgroundResource(R.drawable.tab_ripple);
-        tv.setOnClickListener(l);
-        return tv;
-    }
-
-    private void jumpToFirstUnread() {
-        int target = firstUnreadIndex();
-        if (target < 0) { jumpToFirstMessage(); return; }
-        if (list == null || adapter == null) return;
-        list.scrollToPosition(target);
-        Msg m = adapter.getItem(target);
-        if (m != null) adapter.pulse(m);
-    }
-
-    private void jumpToFirstMessage() {
-        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-        if (msgs.isEmpty()) { Toast.makeText(this, R.string.channel_no_messages, Toast.LENGTH_SHORT).show(); return; }
-        if (list == null || adapter == null) return;
-        String firstId = msgs.get(0).id;
-        int pos = firstId != null ? adapter.indexOfId(firstId) : 0;
-        list.scrollToPosition(Math.max(0, pos));
-    }
-
-    private void showChatHistory() {
-        java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-        View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(12));
-        PopupKit.close(root, popup::dismiss);
-        TextView title = root.findViewById(R.id.menuTitle);
-        if (title != null) title.setText(R.string.menu_history);
-        android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
-        // simple HG-style tabs
-        final String[] TABS = {"Медиа", "Ссылки", "Вложения"};
-        final int[] tab = {0};
-        final android.widget.LinearLayout tabRow = new android.widget.LinearLayout(this);
-        tabRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        tabRow.setPadding(dp(6), dp(4), dp(6), dp(4));
-        if (items != null) items.addView(tabRow);
-        for (int i = 0; i < TABS.length; i++) {
-            final int idx = i;
-            TextView t = new TextView(this);
-            t.setText(TABS[i]);
-            t.setTextSize(13);
-            t.setPadding(dp(8), dp(6), dp(8), dp(6));
-            t.setTextColor(ContextCompat.getColor(this, idx == 0 ? R.color.hg_primary : R.color.text_secondary));
-            t.setOnClickListener(v -> { tab[0] = idx; renderHistory(items, tabRow, msgs, tab, popup); });
-            tabRow.addView(t);
         }
-        renderHistory(items, tabRow, msgs, tab, popup);
-        popup.showAtLocation(list != null ? list : root, android.view.Gravity.CENTER, 0, 0);
-    }
 
-    private void renderHistory(android.widget.LinearLayout items, android.widget.LinearLayout tabRow,
-                               java.util.List<Msg> msgs, int[] tab, android.widget.PopupWindow popup) {
-        if (items == null) return;
-        // re-style tabs
-        for (int i = 0; i < tabRow.getChildCount(); i++) {
-            android.view.View c = tabRow.getChildAt(i);
-            if (c instanceof TextView) ((TextView) c).setTextColor(ContextCompat.getColor(this, i == tab[0] ? R.color.hg_primary : R.color.text_secondary));
-        }
-        // remove rows after tabs
-        while (items.getChildCount() > 1) items.removeViewAt(items.getChildCount() - 1);
-        if (tab[0] == 0) renderMediaGallery(items, msgs, popup);
-        else if (tab[0] == 1) renderLinkSection(items, msgs);
-        else renderAttachmentSection(items, msgs, popup);
-    }
 
-    /** Grid of photo and video thumbnails inside the history modal. */
-    private void renderMediaGallery(android.widget.LinearLayout items, java.util.List<Msg> msgs,
-                                    android.widget.PopupWindow popup) {
-        android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        grid.setColumnCount(3);
-        grid.setPadding(dp(8), dp(6), dp(8), dp(8));
-        int cell = dp(84);
-        int shown = 0;
-        for (Msg m : msgs) {
-            String kind = m.mediaKind == null ? "" : m.mediaKind;
-            boolean photo = "image".equals(kind);
-            boolean video = "video".equals(kind);
-            if (!photo && !video) continue;
-            if (shown++ >= 30) break;
-            grid.addView(galleryTile(m, video, cell, popup));
+        private void stopRecording() {
+            if (!recording) { resetRecordUi(); return; }
+            long now = SystemClock.elapsedRealtime();
+            long dur = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
+            if (dur < 0) dur = 0;
+            File f = recordFile;
+            String wave = buildWaveform(recordAmps, 48);
+            cleanupRecorder();
+            if (f == null || !f.exists() || dur < 1000) {
+                if (f != null) //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                recordPreview = false;
+                resetRecordUi();
+                return;
+            }
+            recordPreview = true;
+            recordPreviewFile = f;
+            recordPreviewDur = dur;
+            recordPreviewWave = wave;
+            // keep recordingBar visible for preview
+            input.setVisibility(View.INVISIBLE);
+            recordingBar.setVisibility(View.VISIBLE);
+            if (recordTimer != null) recordTimer.setText(formatDur(dur));
+            updateSendIcon();
         }
-        if (shown == 0) { items.addView(historyHint(R.string.media_gallery_empty)); return; }
-        items.addView(grid);
-    }
 
-    private android.view.View galleryTile(Msg m, boolean video, int cell, android.widget.PopupWindow popup) {
-        android.widget.FrameLayout tile = new android.widget.FrameLayout(this);
-        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
-        lp.width = cell;
-        lp.height = cell;
-        int gap = dp(3);
-        lp.setMargins(gap, gap, gap, gap);
-        tile.setLayoutParams(lp);
-        tile.setBackgroundResource(R.drawable.bg_photo_stroke);
-        android.widget.ImageView img = new android.widget.ImageView(this);
-        img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        img.setImageResource(video ? R.drawable.ic_video : R.drawable.ic_image);
-        tile.addView(img, new android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-        if (video) {
-            android.widget.ImageView play = new android.widget.ImageView(this);
-            play.setImageResource(R.drawable.ic_play);
-            play.setColorFilter(0xFFFFFFFF);
-            tile.addView(play, new android.widget.FrameLayout.LayoutParams(dp(26), dp(26),
-                    android.view.Gravity.CENTER));
-        }
-        final String src = MessageAdapter.sourceFor(m);
-        if (src != null) {
+        private void sendRecording() {
+            if (!recordPreview || recordPreviewFile == null) return;
+            final File f = recordPreviewFile;
+            final long duration = recordPreviewDur;
+            final String waveform = recordPreviewWave;
+            recordPreview = false;
+            recordPreviewFile = null;
+            resetRecordUi();
+            Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                android.graphics.Bitmap bmp = MessageAdapter.loadThumb(
-                        getApplicationContext(), src, cell * 2);
-                if (bmp != null) img.post(() -> img.setImageBitmap(bmp));
-            }, "hg-thumb").start();
+                xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
+                ui.post(this::refresh);
+            }, "send-voice").start();
         }
-        tile.setOnClickListener(v -> {
-            popup.dismiss();
-            if (m.id != null) jumpToMessage(m.id);
-        });
-        return tile;
-    }
 
-    private void renderLinkSection(android.widget.LinearLayout items, java.util.List<Msg> msgs) {
-        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
-        int shown = 0;
-        for (Msg m : msgs) {
-            for (String link : extractLinks(m.text)) {
-                if (!seen.add(link)) continue;
-                shown++;
-                final String url = link;
-                items.addView(historyCard(linkHost(link), link, v -> {
-                    try {
-                        android.content.Intent i = new android.content.Intent(
-                                android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
-                        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i);
-                    } catch (Throwable ignored) {}
-                }));
+        private void cancelRecording() {
+            File f = recordFile;
+            if (recordPreviewFile != null) { try { recordPreviewFile.delete(); } catch (Throwable ignored) {} }
+            recordPreview = false;
+            recordPreviewFile = null;
+            cleanupRecorder();
+            resetRecordUi();
+            if (f != null) //noinspection ResultOfMethodCallIgnored
+                f.delete();
+        }
+
+        private void cleanupRecorder() {
+            ui.removeCallbacks(recordTick);
+            if (recorder != null) {
+                try {
+                    if (recordPaused && android.os.Build.VERSION.SDK_INT >= 24) {
+                        // resume before stop to avoid IllegalStateException on some devices
+                        recorder.resume();
+                    }
+                } catch (Throwable ignored) {}
+                try { recorder.stop(); } catch (Throwable ignored) {}
+                try { recorder.release(); } catch (Throwable ignored) {}
+            }
+            recorder = null;
+            recording = false;
+            recordLocked = false;
+            recordPaused = false;
+            recordPausedAccumMs = 0;
+            recordPauseStartedMs = 0;
+        }
+
+        private void resetRecordUi() {
+            recordingBar.setVisibility(View.GONE);
+            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
+            View dot = findViewById(R.id.recordDot);
+            if (dot != null) { dot.animate().cancel(); dot.setAlpha(1f); }
+            if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setAlpha(1f); }
+            if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
+            input.setVisibility(View.VISIBLE);
+            updateSendIcon();
+        }
+
+        private static String buildWaveform(List<Integer> amps, int target) {
+            if (amps == null || amps.isEmpty()) return "";
+            int n = Math.min(target, amps.size());
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < n; i++) {
+                int idx = (int) ((long) i * amps.size() / n);
+                if (i > 0) sb.append(',');
+                sb.append(Math.max(4, amps.get(idx)));
+            }
+            return sb.toString();
+        }
+
+        private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
+
+        private static String formatDur(long ms) {
+            long s = Math.max(0, ms / 1000);
+            return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
+        }
+
+        /**
+         * Serialises chat-state stanzas so they stay ordered between themselves without
+         * blocking the UI thread: a synchronous stanza write on the main thread froze
+         * typing and made all queued list refreshes fire in a burst afterwards.
+         */
+        private static final java.util.concurrent.ExecutorService chatStateExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "chat-state");
+                    t.setDaemon(true);
+                    return t;
+                });
+
+        private void maybeSendComposing() {
+            long now = System.currentTimeMillis();
+            if (now - lastComposingSent < 3000) return;
+            lastComposingSent = now;
+            try {
+                chatStateExecutor.execute(() -> {
+                    try { xmpp.sendChatState(peer, "composing"); } catch (Throwable ignored) {}
+                });
+            } catch (Throwable ignored) {}
+        }
+
+        private void updateTypingTitle() {
+            if (adapter != null && adapter.isSelectionMode()) return;
+            bindHeaderStatus();
+        }
+
+        private void updateSelectionUi(int count) {
+            View actions = findViewById(R.id.selectionActions);
+            View statusDot = findViewById(R.id.statusDot);
+            TextView title = findViewById(R.id.title);
+            TextView sub = findViewById(R.id.subtitle);
+            boolean on = count > 0;
+            if (actions != null) actions.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (statusDot != null) statusDot.setVisibility(on ? View.GONE : View.VISIBLE);
+            // The chat menu and "jump to unread" only make sense outside multi-select.
+            View menuButton = findViewById(R.id.chatMenu);
+            if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
+            View muteBtn = findViewById(R.id.mute);
+            if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+            if (encLockButton != null && !ChatStore.isChannel(peer)) {
+                encLockButton.setVisibility(on ? View.GONE : View.VISIBLE);
+            }
+            if (on) {
+                View jump = findViewById(R.id.unreadJump);
+                if (jump != null) jump.setVisibility(View.GONE);
+                if (title != null) title.setText(String.valueOf(count));
+                if (sub != null) sub.setText(getString(R.string.selected_count));
+            } else {
+                if (title != null) title.setText(titleBase);
+                bindHeaderStatus();
+                updateUnreadJump();
             }
         }
-        if (shown == 0) items.addView(historyHint(R.string.media_links_empty));
-    }
 
-    private void renderAttachmentSection(android.widget.LinearLayout items, java.util.List<Msg> msgs,
+        private void deleteSelectedMessages() {
+            java.util.List<Msg> selected = adapter.getSelected();
+            if (selected.isEmpty()) return;
+            boolean roomSel = ChatStore.isChannel(peer) || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            if (roomSel) {
+                final boolean isGroupSel = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+                final java.util.List<Msg> selCopy = selected;
+                new Thread(() -> {
+                    boolean mgr = false;
+                    try { mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                    final boolean isMgrSel = mgr;
+                    ui.post(() -> {
+                        java.util.List<Msg> allowed = new java.util.ArrayList<>();
+                        for (Msg m : selCopy) if (isMgrSel || (isGroupSel && m.outgoing)) allowed.add(m);
+                        if (allowed.isEmpty()) {
+                            Toast.makeText(ChatKitChatActivity.this, R.string.msg_delete_no_rights, Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        confirmDeleteSelected(allowed);
+                    });
+                }, "sel-delete-gate").start();
+                return;
+            }
+            confirmDeleteSelected(selected);
+        }
+
+        private void confirmDeleteSelected(java.util.List<Msg> selected) {
+            View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            ((TextView) menu.findViewById(R.id.confirmTitle)).setText(R.string.msg_delete);
+            ((TextView) menu.findViewById(R.id.confirmText)).setText(getString(R.string.delete_selected_confirm, selected.size()));
+            ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.msg_delete);
+            menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
+                popup.dismiss();
+                for (Msg m : selected) com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
+                adapter.clearSelection();
+                refresh();
+            });
+            menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
+            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        }
+
+        private void exportSelectedMessages() {
+            java.util.List<Msg> selected = adapter.getSelected();
+            if (selected.isEmpty()) return;
+            StringBuilder sb = new StringBuilder();
+            for (Msg m : selected) {
+                String who = m.outgoing ? "Я" : (titleBase == null ? peer : titleBase);
+                String text = m.text == null ? "" : m.text;
+                sb.append(who).append(": ").append(text).append("\n");
+            }
+            android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(android.content.Intent.EXTRA_TEXT, sb.toString().trim());
+            adapter.clearSelection();
+            startActivity(android.content.Intent.createChooser(send, getString(R.string.export_chat)));
+        }
+
+        private void setupPinnedBar() {
+            // Cards are built dynamically in refreshPinnedBar().
+            refreshPinnedBar();
+        }
+
+        private void refreshPinnedBar() {
+            View bar = findViewById(R.id.pinnedBar);
+            View cardsView = findViewById(R.id.pinnedCards);
+            if (bar == null || !(cardsView instanceof android.widget.LinearLayout)) return;
+            final android.widget.LinearLayout row = (android.widget.LinearLayout) cardsView;
+            pinnedIds.clear();
+            pinnedIds.addAll(com.haligali.messenger.util.PinnedStore.list(this, peer));
+            // keep only ids that still exist
+            java.util.ArrayList<String> existing = new java.util.ArrayList<>();
+            for (String id : pinnedIds) { if (ChatStore.getMessage(peer, id) != null) existing.add(id); }
+            if (existing.size() != pinnedIds.size()) {
+                com.haligali.messenger.util.PinnedStore.save(this, peer, existing); // clean stale
+            }
+            // Rebuild only when the pins or their previews actually changed. Rebuilding on
+            // every store tick changed the bar height and nudged the list around.
+            StringBuilder sig = new StringBuilder();
+            for (String id : existing) {
+                Msg p = ChatStore.getMessage(peer, id);
+                sig.append(id).append('|').append(p == null ? 0 : p.timestamp).append('|')
+                   .append(p == null || p.text == null ? "" : p.text).append('\n');
+            }
+            boolean shown = !existing.isEmpty();
+            if (sig.toString().equals(pinnedSignature)
+                    && (bar.getVisibility() == View.VISIBLE) == shown) return;
+            pinnedSignature = sig.toString();
+            boolean nearBottom = isNearBottom();
+            row.removeAllViews();
+            if (existing.isEmpty()) {
+                bar.setVisibility(View.GONE);
+                keepBottomAfterBar(nearBottom);
+                return;
+            }
+            bar.setVisibility(View.VISIBLE);
+            // Compact strip: one/two cards fit inline, more than that scroll vertically.
+            View scroll = findViewById(R.id.pinnedScroll);
+            if (scroll != null) {
+                android.view.ViewGroup.LayoutParams slp = scroll.getLayoutParams();
+                int wanted = existing.size() > 2 ? dp(92) : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                if (slp.height != wanted) { slp.height = wanted; scroll.setLayoutParams(slp); }
+            }
+            keepBottomAfterBar(nearBottom);
+            TextView counter = findViewById(R.id.pinnedCounter);
+            if (counter != null) {
+                counter.setText(String.valueOf(existing.size()));
+                counter.setVisibility(existing.size() > 1 ? View.VISIBLE : View.GONE);
+            }
+            for (String id : existing) {
+                final String msgId = id;
+                Msg m = ChatStore.getMessage(peer, id);
+                if (m == null) continue;
+                View card = getLayoutInflater().inflate(R.layout.item_pinned, row, false);
+                TextView author = card.findViewById(R.id.pinAuthor);
+                TextView preview = card.findViewById(R.id.pinPreview);
+                author.setText(m.outgoing ? getString(R.string.you_sender)
+                        : (titleBase != null && !titleBase.isEmpty() ? titleBase : peer));
+                preview.setText(msgPreview(m));
+                card.setOnClickListener(v -> jumpToMessage(msgId));
+                View remove = card.findViewById(R.id.pinRemove);
+                if (remove != null) remove.setOnClickListener(v -> {
+                    com.haligali.messenger.util.PinnedStore.unpin(this, peer, msgId);
+                    Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
+                    refreshPinnedBar();
+                });
+                row.addView(card);
+            }
+        }
+
+        private void bindHeaderStatus() {
+            TextView sub = findViewById(R.id.subtitle);
+            TextView visibilityBadge = findViewById(R.id.headerVisibilityBadge);
+            com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, this, peer, ChatStore.typeOf(peer));
+            View statusDot = findViewById(R.id.statusDot);
+            ImageView headerAvatar = findViewById(R.id.headerAvatar);
+            boolean channel = ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            // Channels use the OMEMO switch on the channel screen; the chat lock is
+            // only for a direct chat.
+            if (encLockButton != null) {
+                encLockButton.setVisibility(channel ? View.GONE : View.VISIBLE);
+            }
+            if (channel) hideEncryptionBanner();
+            if (headerAvatar != null) {
+                android.graphics.Bitmap bmp = channel
+                        ? com.haligali.messenger.util.AvatarStore.load(this, peer) : null;
+                if (bmp != null) {
+                    headerAvatar.setImageBitmap(bmp);
+                    headerAvatar.setVisibility(View.VISIBLE);
+                } else {
+                    headerAvatar.setVisibility(View.GONE);
+                }
+            }
+            if (channel) {
+                if (statusDot != null) statusDot.setVisibility(View.GONE);
+                if (sub != null) {
+                    String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
+                    if (desc != null && !desc.trim().isEmpty()) {
+                        sub.setText(RichText.fromHtml(desc));
+                    } else {
+                        sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
+                                ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+                    }
+                }
+                return;
+            }
+            if (statusDot != null) statusDot.setVisibility(View.VISIBLE);
+            if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
+                if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
+                if (statusDot != null) statusDot.setBackgroundResource(R.drawable.status_online);
+                return;
+            }
+            String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
+            boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
+            boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
+            if (statusDot != null) {
+                statusDot.setBackgroundResource(online ? R.drawable.status_online
+                        : away ? R.drawable.status_away : R.drawable.status_offline);
+                statusDot.setContentDescription(getString(online ? R.string.presence_online
+                        : away ? R.string.presence_away : R.string.presence_offline));
+            }
+            if (sub != null) {
+                sub.setText(online ? getString(R.string.presence_online)
+                        : away ? getString(R.string.presence_away)
+                        : getString(R.string.presence_offline));
+            }
+        }
+
+        private void openPeerProfile() {
+            if (peer == null) return;
+            if (ChatStore.isChannel(peer)) {
+                openChannelSettings(false);
+                return;
+            }
+            android.content.Intent i = new android.content.Intent(this, ProfileActivity.class);
+            i.putExtra(ProfileActivity.EXTRA_JID, peer);
+            i.putExtra(ProfileActivity.EXTRA_TITLE, titleBase);
+            startActivity(i);
+        }
+
+        /** Opens the owner/member channel screen, optionally straight into "invite friends". */
+        private void openChannelSettings(boolean invite) {
+            android.content.Intent i = new android.content.Intent(this, ChannelSettingsActivity.class);
+            i.putExtra(ChannelSettingsActivity.EXTRA_JID, peer);
+            i.putExtra(ChannelSettingsActivity.EXTRA_TITLE, titleBase);
+            i.putExtra(ChannelSettingsActivity.EXTRA_INVITE, invite);
+            startActivity(i);
+        }
+
+        // ---------------- lifecycle / store ----------------
+        /**
+         * Channels are broadcast: subscribers get a read-only strip instead of the
+         * composer, the owner and admins keep it. Unknown roles keep posting so a
+         * failed affiliation lookup never locks the real owner out (the room itself
+         * rejects posts from non-admins).
+         */
+        private void applyChannelPermissions() {
+            if (peer == null || !(com.haligali.messenger.data.ChatStore.isChannel(peer)
+                    || com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP)) return;
+            final View host = findViewById(R.id.composerHost);
+            final View readOnly = findViewById(R.id.channelReadOnly);
+            if (host == null) return;
+            new Thread(() -> {
+                boolean canPost = true;
+                String role = "";
+                try {
+                    canPost = XmppManager.get(this).canPublishInChannel(peer);
+                    role = XmppManager.get(this).channelRole(peer);
+                } catch (Throwable ignored) {}
+                final boolean post = canPost;
+                final String resolvedRole = role == null ? "" : role;
+                ui.post(() -> {
+                    // The three-dot menu is built from this role when it opens.
+                    channelRole = resolvedRole;
+                    host.setVisibility(post ? View.VISIBLE : View.GONE);
+                    if (readOnly != null) readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
+                });
+            }, "channel-permissions").start();
+        }
+
+        @Override protected void onResume() {
+            super.onResume();
+            View wallpaperTarget = findViewById(R.id.chatContent);
+            View chatWallpaper = findViewById(R.id.chatWallpaper);
+            com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
+                    (android.widget.ImageView) chatWallpaper);
+            try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
+            applyChannelPermissions();
+            bindEncryptionUi();
+            bindHeaderStatus();
+            // MAM is synced on login/reconnect; don't re-read the archive on every
+            // onResume — that used to re-add old messages and bury new ones.
+            ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
+            ChatStore.setActivePeer(peer);
+            // Capture the unread count before markRead() resets it: the header button
+            // "к первому непрочитанному" needs to know how many messages were unread.
+            pendingUnread = ChatStore.unreadCount(peer);
+            ChatStore.markRead(peer);
+            com.haligali.messenger.util.Notifier.clear(this, peer);
+            // Remove tombstones left from previous session / older than grace period.
+            try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {}
+            try { ChatStore.purgeExpired(peer); } catch (Throwable ignored) {}
+            xmpp.addListener(this);
+            ChatStore.add(this);
+            refresh();
+            // Also purge after grace period while chat stays open.
+            ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
+            // Archive is already synced on connect/login. Re-reading it every time a
+            // chat opens re-inserted/re-timed history and made the thread visibly
+            // "re-sort" while it was open, so skip it here.
+            // Mark last incoming as displayed when opening chat.
+            new Thread(() -> {
+                try {
+                    String last = com.haligali.messenger.data.ChatStore.lastIncomingMessageId(peer);
+                    if (last != null) xmpp.sendDisplayed(peer, last);
+                } catch (Throwable ignored) {}
+            }, "displayed-on-open").start();
+        }
+
+        @Override protected void onPause() {
+            super.onPause();
+            // Keep whatever is typed in the composer as a draft for this chat.
+            if (input != null) {
+                com.haligali.messenger.util.DraftStore.save(this, peer, RichText.toHtml(input.getText()));
+            }
+            ChatStore.clearActivePeer(peer);
+            xmpp.removeListener(this);
+            ChatStore.remove(this);
+            if (recording) cancelRecording();
+        }
+
+        @Override protected void onDestroy() {
+            super.onDestroy();
+            cleanupRecorder();
+        }
+
+        @Override
+        public void onBackPressed() {
+            if (recording) {
+                new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setMessage(R.string.record_cancel_confirm)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> { cancelRecording(); super.onBackPressed(); })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+                return;
+            }
+            super.onBackPressed();
+        }
+
+        private boolean isNearBottom() {
+            if (list == null || adapter == null) return true;
+            LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
+            if (lm == null) return true;
+            int last = lm.findLastVisibleItemPosition();
+            int total = adapter.getItemCount();
+            return total == 0 || last >= total - 3;
+        }
+
+        /** True only when the very last message is fully visible: the auto-follow trigger. */
+        private boolean isAtBottom(LinearLayoutManager lm) {
+            if (lm == null) return true;
+            int total = adapter.getItemCount();
+            if (total == 0) return true;
+            int last = lm.findLastVisibleItemPosition();
+            if (last < total - 1) return false;
+            View child = lm.findViewByPosition(last);
+            if (child == null) return false;
+            return child.getBottom() <= list.getHeight() - list.getPaddingBottom() + dp(4);
+        }
+
+        private void refresh() {
+            if (list == null || adapter == null) return;
+            List<Msg> msgs = ChatStore.messagesFor(peer);
+            // A store tick can be presence, typing, another chat or a like. Rebuilding
+            // and re-scrolling on every tick made the chat look like it was constantly
+            // "loading" or re-sorting, so compare a cheap fingerprint first.
+            StringBuilder fp = new StringBuilder(msgs.size() * 16 + 16);
+            for (Msg m : msgs) {
+                fp.append(m.id).append(':').append(m.status).append(':')
+                        .append(m.liked ? 1 : 0).append(':').append(m.uploadProgress).append(':')
+                        .append(m.mediaLocalPath).append(':').append(m.imageUri).append(':')
+                        .append(m.text == null ? 0 : m.text.hashCode())
+                        .append('\n');
+            }
+            String signature = fp.toString();
+            if (signature.equals(lastRenderedSignature) && adapter.getItemCount() == msgs.size()) {
+                updateTypingTitle();
+                updateUnreadJump();
+                updateJumpBottom();
+                return;
+            }
+            lastRenderedSignature = signature;
+            LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
+                    ? (LinearLayoutManager) list.getLayoutManager() : null;
+            // Never fight the finger: while the user scrolls or a fling is settling, leave
+            // the viewport alone and let the next idle refresh reconcile it.
+            boolean userScrolling = list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
+            boolean followBottom = lm != null && isAtBottom(lm);
+            String anchorId = null;
+            int anchorTop = 0;
+            if (!followBottom && lm != null) {
+                int first = lm.findFirstVisibleItemPosition();
+                if (first != RecyclerView.NO_POSITION) {
+                    Msg anchor = adapter.getItem(first);
+                    if (anchor != null && anchor.id != null && !anchor.id.isEmpty()) anchorId = anchor.id;
+                    View child = lm.findViewByPosition(first);
+                    if (child != null) anchorTop = child.getTop();
+                }
+            }
+            adapter.setItems(msgs);
+            final String newLastId = msgs.isEmpty() ? null : msgs.get(msgs.size() - 1).id;
+            final boolean firstLoad = lastRenderedLastId == null && !msgs.isEmpty();
+            final boolean appended = newLastId != null && !newLastId.equals(lastRenderedLastId);
+            lastRenderedLastId = newLastId;
+            if (lm != null && adapter.getItemCount() > 0 && !userScrolling) {
+                final boolean toBottom = followBottom;
+                final String anchor = anchorId;
+                final int top = anchorTop;
+                final LinearLayoutManager layout = lm;
+                // Apply after layout: a changed pinned bar or re-grouped row changes heights,
+                // and anchoring to the message id (not its index) keeps the same content
+                // under the finger when old history is inserted above.
+                list.post(() -> {
+                    if (isFinishing() || list == null || adapter == null) return;
+                    // A finger may have landed between build time and layout time.
+                    if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+                    if (toBottom) {
+                        // Only follow when a message was actually added: re-scrolling on
+                        // every edit/heartbeat is what made the screen jitter.
+                        if (firstLoad || appended) list.scrollToPosition(adapter.getItemCount() - 1);
+                    } else if (anchor != null) {
+                        int idx = adapter.indexOfId(anchor);
+                        if (idx >= 0) layout.scrollToPositionWithOffset(idx, top);
+                    }
+                });
+            }
+            updateTypingTitle();
+            refreshPinnedBar();
+            updateUnreadJump();
+            updateJumpBottom();
+        }
+
+        /** Index of the first message that was unread when the chat was opened, -1 if none. */
+        private int firstUnreadIndex() {
+            if (pendingUnread <= 0) return -1;
+            int total = adapter == null ? 0 : adapter.getItemCount();
+            if (total <= 0) return -1;
+            return Math.max(0, total - Math.min(pendingUnread, total));
+        }
+
+        private void updateUnreadJump() {
+            View jump = findViewById(R.id.unreadJump);
+            if (jump == null) return;
+            jump.setVisibility(firstUnreadIndex() >= 0 ? View.VISIBLE : View.GONE);
+        }
+
+        private void toggleMute() {
+            boolean muted = com.haligali.messenger.util.MuteStore.toggle(this, peer);
+            updateMuteIcon();
+            Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
+        }
+
+        /**
+         * Lock in the chat header. A chat is encrypted by default; turning the lock
+         * off is the unusual step, so it asks first and can be cancelled.
+         */
+        private void toggleChatEncryption() {
+            // Encryption is always on; the header lock is informational only.
+        }
+
+        /** Store the new encryption state and tell the other side about it. */
+        private void applyChatEncryption(boolean on) {
+            if (peer == null) return;
+            com.haligali.messenger.util.ChannelSettings.setChatEncryption(this, peer, on);
+            updateEncryptionIcon();
+            if (on) hideEncryptionBanner();
+            final boolean state = on;
+            new Thread(() -> {
+                try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+                if (state) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+            }, "enc-state").start();
+            Toast.makeText(this, on ? R.string.chat_encryption_on : R.string.chat_encryption_off,
+                    Toast.LENGTH_SHORT).show();
+        }
+
+        private void updateEncryptionIcon() {
+            if (encLockButton == null || peer == null) return;
+            encLockButton.setImageResource(R.drawable.ic_lock);
+            encLockButton.setAlpha(1f);
+            encLockButton.setContentDescription(getString(R.string.chat_encryption_toggle_off));
+        }
+
+        private void showEncryptionBanner() {
+            if (encBanner == null || peer == null || ChatStore.isChannel(peer)) return;
+            encBanner.setVisibility(View.VISIBLE);
+        }
+
+        private void hideEncryptionBanner() {
+            if (encBanner != null) encBanner.setVisibility(View.GONE);
+        }
+
+        /** Reflect the saved per-chat state when the chat screen opens. */
+        private void bindEncryptionUi() {
+            updateEncryptionIcon();
+            if (peer == null || ChatStore.isChannel(peer)) { hideEncryptionBanner(); return; }
+            if (com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer)) {
+                hideEncryptionBanner();
+            } else {
+                showEncryptionBanner();
+            }
+            // Reconcile with the other side: a missed control message no longer
+            // leaves the two clients out of sync.
+            final boolean state = com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
+            new Thread(() -> {
+                try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+                // Start key exchange proactively so the very first message can be
+                // encrypted instead of falling back to plain text.
+                if (state) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+            }, "enc-reconcile").start();
+        }
+
+        private void updateMuteIcon() {
+            if (muteButton == null) return;
+            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+            muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
+            muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
+            muteButton.setAlpha(muted ? 0.6f : 1f);
+        }
+
+        private void onQuickLike(Msg msg, View anchor) {
+            if (msg == null || msg.id == null) return;
+            String cur = msg.myReaction == null ? "" : msg.myReaction;
+            String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
+            boolean liked = !neu.isEmpty();
+            try { xmpp.setMyReaction(msg.peer, msg.id, neu); }
+            catch (Throwable t) { msg.liked = liked; }
+            // The store shares Msg instances with the adapter, so DiffUtil alone would
+            // never notice the change and the heart appeared only after a later redraw.
+            if (adapter != null) adapter.refreshLike(msg);
+            if (liked) {
+                showHeartBurst(anchor);
+                try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
+            }
+        }
+
+        /** A burst of hearts flying away from the liked message/photo. */
+        private void showHeartBurst(View anchor) {
+            try {
+                android.view.View root = findViewById(android.R.id.content);
+                if (!(root instanceof android.view.ViewGroup)) return;
+                android.view.ViewGroup vg = (android.view.ViewGroup) root;
+                int[] rootLoc = new int[2];
+                vg.getLocationInWindow(rootLoc);
+                float cx = vg.getWidth() / 2f;
+                float cy = vg.getHeight() * 0.55f;
+                if (anchor != null && anchor.getWidth() > 0) {
+                    int[] aLoc = new int[2];
+                    anchor.getLocationInWindow(aLoc);
+                    cx = aLoc[0] - rootLoc[0] + anchor.getWidth() / 2f;
+                    cy = aLoc[1] - rootLoc[1] + anchor.getHeight() / 2f;
+                }
+                HeartBurstView burst = new HeartBurstView(this, cx, cy);
+                burst.setClickable(false);
+                vg.addView(burst, new android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            } catch (Throwable ignored) {}
+        }
+
+        /**
+         * One three-dot menu for both chat types. The common actions always come in
+         * the same order (search, notifications, then context actions, then danger),
+         * and only the middle block depends on the chat type and the channel role.
+         */
+        private void openWallpaperSettings() {
+            Intent i = new Intent(this, WallpaperSettingsActivity.class);
+            i.putExtra(WallpaperSettingsActivity.EXTRA_PEER, peer);
+            startActivity(i);
+        }
+
+        private void showChatMenu(View anchor) {
+            java.util.List<ChatMenu.Item> items = new java.util.ArrayList<>();
+            boolean channel = ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+            items.add(ChatMenu.Item.of(R.drawable.ic_search,
+                    getString(channel ? R.string.menu_channel_search : R.string.menu_search),
+                    this::showSearchInChat));
+            items.add(ChatMenu.Item.of(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
+                    getString(muted ? R.string.unmute_chat : R.string.mute_chat),
+                    this::toggleMute));
+            items.add(ChatMenu.Item.of(R.drawable.ic_settings,
+                    getString(R.string.menu_wallpaper),
+                    this::openWallpaperSettings));
+            items.add(ChatMenu.Item.gap());
+            if (channel) addChannelItems(items);
+            else addDirectChatItems(items);
+            ChatMenu.show(this, anchor, items);
+        }
+
+        /** Actions that only a direct chat has. */
+        private void addDirectChatItems(java.util.List<ChatMenu.Item> items) {
+            items.add(ChatMenu.Item.of(R.drawable.ic_jump_first,
+                    getString(R.string.menu_jump_first), this::jumpToFirstMessage));
+            items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                    getString(R.string.menu_history), this::showChatHistory));
+            items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                    getString(R.string.menu_clear_history), this::confirmClearHistory));
+            items.add(ChatMenu.Item.gap());
+            items.add(ChatMenu.Item.danger(R.drawable.ic_trash,
+                    getString(R.string.menu_delete_chat), this::confirmDeleteChat));
+        }
+
+        /**
+         * Actions of a channel, chosen by the role of this account: an owner or an
+         * admin manages the channel, a plain member reports or leaves it. An unknown
+         * role stays allowed, like posting does, so a failed lookup never hides the
+         * real owner's controls.
+         */
+        private void addChannelItems(java.util.List<ChatMenu.Item> items) {
+            boolean manager = !"SUBSCRIBER".equals(channelRole);
+            if (manager) {
+                items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_settings_title : R.string.channel_settings),
+                        () -> openChannelSettings(false)));
+                items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_invite_members : R.string.channel_invite_subscribers),
+                        () -> openChannelSettings(true)));
+                items.add(ChatMenu.Item.gap());
+            }
+            items.add(ChatMenu.Item.of(R.drawable.ic_jump_first,
+                    getString(R.string.menu_channel_jump_first), this::jumpToFirstMessage));
+            if (!manager) {
+                items.add(ChatMenu.Item.of(R.drawable.ic_flag,
+                        getString(R.string.menu_channel_report), this::showChannelReport));
+            }
+            items.add(ChatMenu.Item.gap());
+            items.add(ChatMenu.Item.danger(R.drawable.ic_logout,
+                    getString(R.string.menu_channel_leave), this::confirmLeaveChannel));
+        }
+
+        /** Channel complaint reasons; the report itself goes to the owners, not to the room. */
+        private void showChannelReport() {
+            final int[] reasons = {
+                    R.string.channel_report_spam, R.string.channel_report_abuse,
+                    R.string.channel_report_scam, R.string.channel_report_other
+            };
+            View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                    menuWidth(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
+            TextView title = menu.findViewById(R.id.menuTitle);
+            if (title != null) title.setText(R.string.channel_report_title);
+            android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+            if (items != null) {
+                items.removeAllViews();
+                for (final int reason : reasons) {
+                    items.addView(menuRow(0, reason, false, v -> {
+                        popup.dismiss();
+                        sendChannelReport(getString(reason));
+                    }));
+                }
+            }
+            popup.showAtLocation(list != null ? list : menu,
+                    android.view.Gravity.TOP | android.view.Gravity.END, dp(8), dp(56));
+        }
+
+        private void sendChannelReport(final String reason) {
+            new Thread(() -> {
+                boolean ok = false;
+                try { ok = xmpp.reportChannel(peer, reason); } catch (Throwable ignored) {}
+                final boolean sent = ok;
+                runOnUiThread(() -> Toast.makeText(this,
+                        sent ? R.string.channel_report_sent : R.string.channel_report_failed,
+                        Toast.LENGTH_SHORT).show());
+            }, "channel-report").start();
+        }
+
+        private void confirmLeaveChannel() {
+            showConfirm(R.string.menu_channel_leave, R.string.channel_leave_confirm,
+                    R.string.menu_channel_leave, () -> new Thread(() -> {
+                        boolean ok = false;
+                        try { ok = xmpp.leaveChannel(peer); } catch (Throwable ignored) {}
+                        final boolean left = ok;
+                        runOnUiThread(() -> {
+                            if (!left) {
+                                Toast.makeText(this, R.string.channel_leave_failed, Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            ChatStore.deleteConversation(peer);
+                            Toast.makeText(this, R.string.channel_left, Toast.LENGTH_SHORT).show();
+                            finish();
+                        });
+                    }, "channel-leave").start());
+        }
+
+        /** One icon + label row of the chat menu. */
+        private android.view.View menuRow(int iconRes, int labelRes, boolean danger,
+                                          android.view.View.OnClickListener l) {
+            android.view.View row = getLayoutInflater().inflate(R.layout.menu_row, null, false);
+            ImageView icon = row.findViewById(R.id.menuRowIcon);
+            if (iconRes != 0) icon.setImageResource(iconRes);
+            TextView label = row.findViewById(R.id.menuRowText);
+            label.setText(labelRes);
+            if (danger) {
+                int red = ContextCompat.getColor(this, R.color.hg_danger);
+                label.setTextColor(red);
+                icon.setColorFilter(red);
+            }
+            row.setOnClickListener(l);
+            return row;
+        }
+
+        private android.view.View menuSection(int titleRes) {
+            android.view.View v = getLayoutInflater().inflate(R.layout.menu_section, null, false);
+            if (v instanceof TextView) ((TextView) v).setText(titleRes);
+            return v;
+        }
+
+        private void showSearchInChat() {
+            final java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+            View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(12));
+            popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            PopupKit.close(root, popup::dismiss);
+            TextView title = root.findViewById(R.id.menuTitle);
+            if (title != null) title.setText(R.string.menu_search);
+            android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
+            if (items == null) return;
+            final EditText field = new EditText(this);
+            field.setHint(R.string.search_in_chat_hint);
+            field.setSingleLine(true);
+            field.setTextSize(15f);
+            field.setBackgroundResource(R.drawable.bg_input);
+            field.setPadding(dp(12), dp(10), dp(12), dp(10));
+            items.addView(field, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
+            results.setOrientation(android.widget.LinearLayout.VERTICAL);
+            results.setPadding(0, dp(6), 0, 0);
+            items.addView(results);
+            field.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void afterTextChanged(Editable s) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    results.removeAllViews();
+                    String q = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
+                    if (q.isEmpty()) return;
+                    int shown = 0;
+                    for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
+                        final Msg m = msgs.get(i);
+                        String text = msgPreview(m);
+                        if (text == null || !text.toLowerCase(Locale.getDefault()).contains(q)) continue;
+                        shown++;
+                        results.addView(chatMenuItem(text, v -> { popup.dismiss(); jumpToMessage(m.id); }));
+                    }
+                    if (shown == 0) results.addView(chatMenuItem(getString(R.string.search_no_results), v -> {}));
+                }
+            });
+            // Top-anchored so the keyboard (opened right away) never covers the field.
+            popup.showAtLocation(list != null ? list : root,
+                    android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
+            field.requestFocus();
+        }
+
+        private void confirmClearHistory() {
+            showConfirm(R.string.menu_clear_history, R.string.clear_history_confirm, R.string.clear, () -> {
+                // Clear here AND on the other side: the control message also makes the
+                // server drop the archive and the offline queue for this chat pair.
+                boolean synced = false;
+                try { synced = xmpp.clearChatHistory(peer); } catch (Throwable ignored) {}
+                if (!synced) {
+                    // Offline: clear locally and remember the moment, so the archive
+                    // replay after the next login cannot pour the same history back in.
+                    ChatStore.clearMessages(peer);
+                    com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
+                }
+                com.haligali.messenger.util.PinnedStore.clear(this, peer);
+                pinnedSignature = null;
+                pendingUnread = 0;
+                refresh();
+            });
+        }
+
+        /** Re-pin the viewport to the newest message after the pinned bar changed height. */
+        private void keepBottomAfterBar(boolean nearBottom) {
+            if (!nearBottom || list == null || adapter == null || adapter.getItemCount() == 0) return;
+            list.post(() -> {
+                if (list == null || adapter == null || adapter.getItemCount() == 0) return;
+                if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+                list.scrollToPosition(adapter.getItemCount() - 1);
+            });
+        }
+
+        private void confirmDeleteChat() {
+            showConfirm(R.string.menu_delete_chat, R.string.delete_chat_confirm, R.string.menu_delete_chat, () -> {
+                ChatStore.deleteConversation(peer);
+                finish();
+            });
+        }
+
+        /** Shared two-button confirmation sheet used by the destructive chat actions. */
+        private void showConfirm(int titleRes, int textRes, int okRes, final Runnable action) {
+            View menu = getLayoutInflater().inflate(R.layout.confirm_delete_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            PopupKit.close(menu, popup::dismiss);
+            ((TextView) menu.findViewById(R.id.confirmTitle)).setText(titleRes);
+            ((TextView) menu.findViewById(R.id.confirmText)).setText(textRes);
+            ((TextView) menu.findViewById(R.id.confirmOk)).setText(okRes);
+            menu.findViewById(R.id.confirmOk).setOnClickListener(v -> { popup.dismiss(); action.run(); });
+            menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
+            popup.showAtLocation(list != null ? list : menu, android.view.Gravity.CENTER, 0, 0);
+        }
+
+        private void updateJumpBottom() {
+            if (jumpBottom == null || adapter == null) return;
+            boolean show = adapter.getItemCount() > 0 && !isNearBottom();
+            jumpBottom.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+
+        private void scrollToBottom() {
+            if (list == null || adapter == null || adapter.getItemCount() == 0) return;
+            list.smoothScrollToPosition(adapter.getItemCount() - 1);
+        }
+
+        private android.view.View chatMenuItem(String label, android.view.View.OnClickListener l) {
+            TextView tv = new TextView(this);
+            tv.setText(label);
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            tv.setTextSize(14);
+            tv.setPadding(dp(12), dp(12), dp(12), dp(12));
+            tv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            tv.setBackgroundResource(R.drawable.tab_ripple);
+            tv.setOnClickListener(l);
+            return tv;
+        }
+
+        private void jumpToFirstUnread() {
+            int target = firstUnreadIndex();
+            if (target < 0) { jumpToFirstMessage(); return; }
+            if (list == null || adapter == null) return;
+            list.scrollToPosition(target);
+            Msg m = adapter.getItem(target);
+            if (m != null) adapter.pulse(m);
+        }
+
+        private void jumpToFirstMessage() {
+            java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+            if (msgs.isEmpty()) { Toast.makeText(this, R.string.channel_no_messages, Toast.LENGTH_SHORT).show(); return; }
+            if (list == null || adapter == null) return;
+            String firstId = msgs.get(0).id;
+            int pos = firstId != null ? adapter.indexOfId(firstId) : 0;
+            list.scrollToPosition(Math.max(0, pos));
+        }
+
+        private void showChatHistory() {
+            java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
+            View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(12));
+            PopupKit.close(root, popup::dismiss);
+            TextView title = root.findViewById(R.id.menuTitle);
+            if (title != null) title.setText(R.string.menu_history);
+            android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
+            // simple HG-style tabs
+            final String[] TABS = {"Медиа", "Ссылки", "Вложения"};
+            final int[] tab = {0};
+            final android.widget.LinearLayout tabRow = new android.widget.LinearLayout(this);
+            tabRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            tabRow.setPadding(dp(6), dp(4), dp(6), dp(4));
+            if (items != null) items.addView(tabRow);
+            for (int i = 0; i < TABS.length; i++) {
+                final int idx = i;
+                TextView t = new TextView(this);
+                t.setText(TABS[i]);
+                t.setTextSize(13);
+                t.setPadding(dp(8), dp(6), dp(8), dp(6));
+                t.setTextColor(ContextCompat.getColor(this, idx == 0 ? R.color.hg_primary : R.color.text_secondary));
+                t.setOnClickListener(v -> { tab[0] = idx; renderHistory(items, tabRow, msgs, tab, popup); });
+                tabRow.addView(t);
+            }
+            renderHistory(items, tabRow, msgs, tab, popup);
+            popup.showAtLocation(list != null ? list : root, android.view.Gravity.CENTER, 0, 0);
+        }
+
+        private void renderHistory(android.widget.LinearLayout items, android.widget.LinearLayout tabRow,
+                                   java.util.List<Msg> msgs, int[] tab, android.widget.PopupWindow popup) {
+            if (items == null) return;
+            // re-style tabs
+            for (int i = 0; i < tabRow.getChildCount(); i++) {
+                android.view.View c = tabRow.getChildAt(i);
+                if (c instanceof TextView) ((TextView) c).setTextColor(ContextCompat.getColor(this, i == tab[0] ? R.color.hg_primary : R.color.text_secondary));
+            }
+            // remove rows after tabs
+            while (items.getChildCount() > 1) items.removeViewAt(items.getChildCount() - 1);
+            if (tab[0] == 0) renderMediaGallery(items, msgs, popup);
+            else if (tab[0] == 1) renderLinkSection(items, msgs);
+            else renderAttachmentSection(items, msgs, popup);
+        }
+
+        /** Grid of photo and video thumbnails inside the history modal. */
+        private void renderMediaGallery(android.widget.LinearLayout items, java.util.List<Msg> msgs,
                                         android.widget.PopupWindow popup) {
-        int shown = 0;
-        for (Msg m : msgs) {
-            if (!m.hasMedia()) continue;
-            String kind = m.mediaKind == null ? "" : m.mediaKind;
-            if ("image".equals(kind) || "video".equals(kind) || "voice".equals(kind) || "audio".equals(kind)) continue;
-            shown++;
-            String name = m.fileName != null ? m.fileName : MediaStore.displayLabel(m);
-            items.addView(historyCard(name, m.mime != null ? m.mime : getString(R.string.attach), v -> {
+            android.widget.GridLayout grid = new android.widget.GridLayout(this);
+            grid.setColumnCount(3);
+            grid.setPadding(dp(8), dp(6), dp(8), dp(8));
+            int cell = dp(84);
+            int shown = 0;
+            for (Msg m : msgs) {
+                String kind = m.mediaKind == null ? "" : m.mediaKind;
+                boolean photo = "image".equals(kind);
+                boolean video = "video".equals(kind);
+                if (!photo && !video) continue;
+                if (shown++ >= 30) break;
+                grid.addView(galleryTile(m, video, cell, popup));
+            }
+            if (shown == 0) { items.addView(historyHint(R.string.media_gallery_empty)); return; }
+            items.addView(grid);
+        }
+
+        private android.view.View galleryTile(Msg m, boolean video, int cell, android.widget.PopupWindow popup) {
+            android.widget.FrameLayout tile = new android.widget.FrameLayout(this);
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+            lp.width = cell;
+            lp.height = cell;
+            int gap = dp(3);
+            lp.setMargins(gap, gap, gap, gap);
+            tile.setLayoutParams(lp);
+            tile.setBackgroundResource(0);
+            android.widget.ImageView img = new android.widget.ImageView(this);
+            img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            img.setImageResource(video ? R.drawable.ic_video : R.drawable.ic_image);
+            tile.addView(img, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            if (video) {
+                android.widget.ImageView play = new android.widget.ImageView(this);
+                play.setImageResource(R.drawable.ic_play);
+                play.setColorFilter(0xFFFFFFFF);
+                tile.addView(play, new android.widget.FrameLayout.LayoutParams(dp(26), dp(26),
+                        android.view.Gravity.CENTER));
+            }
+            final String src = MessageAdapter.sourceFor(m);
+            if (src != null) {
+                new Thread(() -> {
+                    android.graphics.Bitmap bmp = MessageAdapter.loadThumb(
+                            getApplicationContext(), src, cell * 2);
+                    if (bmp != null) img.post(() -> img.setImageBitmap(bmp));
+                }, "hg-thumb").start();
+            }
+            tile.setOnClickListener(v -> {
                 popup.dismiss();
                 if (m.id != null) jumpToMessage(m.id);
-            }));
+            });
+            return tile;
         }
-        if (shown == 0) items.addView(historyHint(R.string.media_files_empty));
-    }
 
-    /** One rounded card row used by the links and attachments sections. */
-    private android.view.View historyCard(String title, String subtitle,
-                                         android.view.View.OnClickListener l) {
-        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
-        card.setOrientation(android.widget.LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_card);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(dp(10), dp(3), dp(10), dp(3));
-        card.setLayoutParams(clp);
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        t.setTextSize(14);
-        t.setMaxLines(1);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        card.addView(t);
-        if (subtitle != null && !subtitle.isEmpty()) {
-            TextView sub = new TextView(this);
-            sub.setText(subtitle);
-            sub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-            sub.setTextSize(12);
-            sub.setMaxLines(1);
-            sub.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            card.addView(sub);
+        private void renderLinkSection(android.widget.LinearLayout items, java.util.List<Msg> msgs) {
+            java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+            int shown = 0;
+            for (Msg m : msgs) {
+                for (String link : extractLinks(m.text)) {
+                    if (!seen.add(link)) continue;
+                    shown++;
+                    final String url = link;
+                    items.addView(historyCard(linkHost(link), link, v -> {
+                        try {
+                            android.content.Intent i = new android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(i);
+                        } catch (Throwable ignored) {}
+                    }));
+                }
+            }
+            if (shown == 0) items.addView(historyHint(R.string.media_links_empty));
         }
-        card.setOnClickListener(l);
-        return card;
-    }
 
-    private TextView historyHint(int stringRes) {
-        TextView tv = new TextView(this);
-        tv.setText(stringRes);
-        tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        tv.setTextSize(13);
-        tv.setPadding(dp(14), dp(16), dp(14), dp(16));
-        return tv;
-    }
+        private void renderAttachmentSection(android.widget.LinearLayout items, java.util.List<Msg> msgs,
+                                            android.widget.PopupWindow popup) {
+            int shown = 0;
+            for (Msg m : msgs) {
+                if (!m.hasMedia()) continue;
+                String kind = m.mediaKind == null ? "" : m.mediaKind;
+                if ("image".equals(kind) || "video".equals(kind) || "voice".equals(kind) || "audio".equals(kind)) continue;
+                shown++;
+                String name = m.fileName != null ? m.fileName : MediaStore.displayLabel(m);
+                items.addView(historyCard(name, m.mime != null ? m.mime : getString(R.string.attach), v -> {
+                    popup.dismiss();
+                    if (m.id != null) jumpToMessage(m.id);
+                }));
+            }
+            if (shown == 0) items.addView(historyHint(R.string.media_files_empty));
+        }
 
-    private String linkHost(String link) {
-        try {
-            String host = new java.net.URL(link).getHost();
-            if (host != null && host.startsWith("www.")) host = host.substring(4);
-            if (host != null && !host.isEmpty()) return host;
-        } catch (Throwable ignored) {}
-        return link;
-    }
+        /** One rounded card row used by the links and attachments sections. */
+        private android.view.View historyCard(String title, String subtitle,
+                                             android.view.View.OnClickListener l) {
+            android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+            card.setOrientation(android.widget.LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_card);
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.setMargins(dp(10), dp(3), dp(10), dp(3));
+            card.setLayoutParams(clp);
+            TextView t = new TextView(this);
+            t.setText(title);
+            t.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            t.setTextSize(14);
+            t.setMaxLines(1);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(t);
+            if (subtitle != null && !subtitle.isEmpty()) {
+                TextView sub = new TextView(this);
+                sub.setText(subtitle);
+                sub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                sub.setTextSize(12);
+                sub.setMaxLines(1);
+                sub.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                card.addView(sub);
+            }
+            card.setOnClickListener(l);
+            return card;
+        }
 
-    private java.util.List<String> extractLinks(String text) {
-        java.util.ArrayList<String> out = new java.util.ArrayList<>();
-        if (text == null) return out;
-        java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("https?://[\\S]+|www\\.[\\S]+").matcher(text);
-        while (matcher.find()) out.add(matcher.group());
-        return out;
-    }
+        private TextView historyHint(int stringRes) {
+            TextView tv = new TextView(this);
+            tv.setText(stringRes);
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tv.setTextSize(13);
+            tv.setPadding(dp(14), dp(16), dp(14), dp(16));
+            return tv;
+        }
 
-    private void scheduleRefresh() {
-        if (refreshPending.compareAndSet(false, true)) {
-            ui.postDelayed(refreshRunnable, 120);
+        private String linkHost(String link) {
+            try {
+                String host = new java.net.URL(link).getHost();
+                if (host != null && host.startsWith("www.")) host = host.substring(4);
+                if (host != null && !host.isEmpty()) return host;
+            } catch (Throwable ignored) {}
+            return link;
+        }
+
+        private java.util.List<String> extractLinks(String text) {
+            java.util.ArrayList<String> out = new java.util.ArrayList<>();
+            if (text == null) return out;
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("https?://[\\S]+|www\\.[\\S]+").matcher(text);
+            while (matcher.find()) out.add(matcher.group());
+            return out;
+        }
+
+        private void scheduleRefresh() {
+            if (refreshPending.compareAndSet(false, true)) {
+                ui.postDelayed(refreshRunnable, 120);
+            }
+        }
+
+        @Override public void onStoreChanged() { scheduleRefresh(); }
+        @Override public void onConnected(String ownBareJid) {}
+        @Override public void onDisconnected(String reason) {}
+        @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
+        @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
+        @Override public void onEncryptionChanged(String p, boolean on) {
+            if (peer == null || p == null || !peer.equalsIgnoreCase(p)) return;
+            // Encryption is always on; ignore any "turned off" notification.
+            if (!on) return;
+            try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+            ui.post(() -> {
+                updateEncryptionIcon();
+                hideEncryptionBanner();
+            });
+        }
+        @Override public void onError(String message) {
+            // "MAM: загружено N" is routine background sync, not an error worth a toast
+            // in the open chat (it looked like the chat kept reloading).
+            if (message == null || message.isEmpty() || message.startsWith("MAM: загружено")) return;
+            ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
         }
     }
-
-    @Override public void onStoreChanged() { scheduleRefresh(); }
-    @Override public void onConnected(String ownBareJid) {}
-    @Override public void onDisconnected(String reason) {}
-    @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
-    @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
-    @Override public void onError(String message) {
-        // "MAM: загружено N" is routine background sync, not an error worth a toast
-        // in the open chat (it looked like the chat kept reloading).
-        if (message == null || message.isEmpty() || message.startsWith("MAM: загружено")) return;
-        ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
-    }
-}

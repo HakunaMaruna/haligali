@@ -27,6 +27,7 @@ public class RegisterActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register);
+        ((HydraBrandView) findViewById(R.id.hydraBrand)).setStaticMode(true);
 
         username = findViewById(R.id.username);
         password = findViewById(R.id.password);
@@ -83,11 +84,14 @@ public class RegisterActivity extends AppCompatActivity {
         String u = user.trim().toLowerCase(Locale.ROOT);
         if (u.length() < 5) return getString(R.string.err_username_short);
         if (u.length() > 32) return getString(R.string.err_username_long);
-        if (!u.matches("[a-z0-9._-]+")) return getString(R.string.err_username_chars);
+        if (!u.matches("[\\p{L}0-9._+\\-]+")) return getString(R.string.err_username_chars);
         if (u.startsWith(".") || u.startsWith("-") || u.startsWith("_")) return getString(R.string.err_username_start);
         String[] banned = {"admin","administrator","moderator","moder","support","system","root","owner","haligali",
                 "server","xmpp","jabber","postmaster","hostmaster","webmaster","abuse","security","info","help",
-                "contact","official","staff","team","service","bot","null","test","guest","user"};
+                "contact","official","staff","team","service","bot","null","test","guest","user",
+                "api","app","mail","news","channel","channels","group","groups","chat","chats",
+                "message","messages","media","auth","login","register","account","accounts",
+                "settings","profile","store","pay","payment","advertising","ads","press","office","company"};
         for (String b : banned) {
             if (u.equals(b)) return getString(R.string.err_username_reserved);
         }

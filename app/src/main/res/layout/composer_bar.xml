@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:background="@color/screen_bg">
+    android:orientation="vertical" android:background="@android:color/transparent">
 
     <LinearLayout
         android:id="@+id/recordLockHint"
@@ -19,7 +19,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
         android:paddingStart="12dp" android:paddingEnd="8dp" android:paddingTop="6dp" android:paddingBottom="6dp"
-        android:background="@color/screen_bg" android:visibility="gone">
+        android:background="@color/hg_composer_island_bg" android:visibility="gone">
         <View android:layout_width="3dp" android:layout_height="match_parent"
             android:minHeight="32dp" android:background="@color/hg_primary"/>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -36,27 +36,7 @@
             android:contentDescription="@string/cancel" android:padding="8dp"/>
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/formatBar"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="2dp"
-        android:visibility="visible">
-        <TextView android:id="@+id/fmtBold" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="B" android:textStyle="bold" android:textSize="14sp" android:padding="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-        <TextView android:id="@+id/fmtItalic" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="I" android:textStyle="italic" android:textSize="14sp" android:padding="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-        <TextView android:id="@+id/fmtCode" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="&lt;/&gt;" android:textSize="12sp" android:padding="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-        <TextView android:id="@+id/fmtQuote" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="❝" android:textSize="14sp" android:padding="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-        <TextView android:id="@+id/fmtLink" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="🔗" android:textSize="14sp" android:padding="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-    </LinearLayout>
+    <include layout="@layout/composer_format_panel"/>
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -65,7 +45,8 @@
 
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:background="@drawable/bg_input" android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:background="@drawable/bg_composer_island" android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:elevation="6dp"
             android:minHeight="48dp">
 
             <ImageButton android:id="@+id/emoji" android:layout_width="44dp" android:layout_height="44dp"
@@ -74,7 +55,7 @@
 
             <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:clipChildren="false" android:clipToPadding="false">
-                <EditText android:id="@+id/input" android:layout_width="match_parent" android:layout_height="wrap_content"
+                <com.haligali.messenger.ui.RichEditText android:id="@+id/input" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:hint="@string/type_message" android:background="@null" android:paddingTop="10dp" android:paddingBottom="10dp"
                     android:paddingStart="4dp" android:paddingEnd="4dp"
                     android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
@@ -96,17 +77,16 @@
                         android:layout_marginStart="8dp" android:text="0:00"
                         android:fontFeatureSettings="tnum"
                         android:textColor="@color/text_primary" android:textSize="15sp" />
-                    <TextView android:id="@+id/recordHint" android:layout_width="0dp" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:layout_marginStart="10dp"
-                        android:minWidth="0dp" android:minHeight="0dp"
+                    <TextView android:id="@+id/recordHint" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp" android:visibility="gone"
                         android:text="@string/recording_in_progress" android:textColor="@color/text_secondary"
                         android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
                     <ImageButton android:id="@+id/recordPause" android:layout_width="36dp" android:layout_height="36dp"
                         android:src="@drawable/ic_pause" android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/record_pause" android:padding="6dp" android:scaleType="centerInside"/>
-                    <ImageButton android:id="@+id/recordLock" android:layout_width="36dp" android:layout_height="36dp"
-                        android:src="@drawable/ic_lock" android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/record_lock" android:padding="6dp" android:scaleType="centerInside"/>
+                    <com.haligali.messenger.ui.WaveformView android:id="@+id/recordWave"
+                        android:layout_width="0dp" android:layout_height="24dp" android:layout_weight="1"
+                        android:layout_marginStart="8dp" android:layout_marginEnd="8dp"/>
                 </LinearLayout>
             </FrameLayout>
 

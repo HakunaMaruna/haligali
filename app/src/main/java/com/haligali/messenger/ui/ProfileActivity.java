@@ -1,5 +1,6 @@
 package com.haligali.messenger.ui;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageView;
@@ -31,6 +32,22 @@ public class ProfileActivity extends AppCompatActivity {
 
         String own = XmppManager.get(this).ownBareJid();
         boolean self = bare(own).equalsIgnoreCase(bare(jid));
+
+        View phoneBook = findViewById(R.id.phoneBook);
+        if (phoneBook != null) {
+            if (self) {
+                phoneBook.setVisibility(View.VISIBLE);
+                phoneBook.setOnClickListener(v -> startActivity(new Intent(this, ContactsActivity.class)));
+            } else {
+                phoneBook.setVisibility(View.GONE);
+            }
+        }
+
+        View qrButton = findViewById(R.id.qrButton);
+        if (qrButton != null) {
+            final String qrJid = jid;
+            qrButton.setOnClickListener(v -> showQrDialog(qrJid));
+        }
 
         TextView avatar = findViewById(R.id.avatar);
         ImageView photo = findViewById(R.id.avatarPhoto);
@@ -75,8 +92,12 @@ public class ProfileActivity extends AppCompatActivity {
         if (addFriend != null) {
             boolean friend = !self && com.haligali.messenger.util.FriendsStore.isFriend(this, jid);
             boolean requested = !self && com.haligali.messenger.util.FriendsStore.hasOutgoing(this, jid);
-            if (self || friend) {
+            if (self) {
                 addFriend.setVisibility(View.GONE);
+            } else if (friend) {
+                addFriend.setVisibility(View.VISIBLE);
+                addFriend.setEnabled(false);
+                ((TextView) addFriend).setText(R.string.friend_already);
             } else if (requested) {
                 // Already asked: keep the state visible instead of offering a duplicate.
                 addFriend.setVisibility(View.VISIBLE);
@@ -105,13 +126,33 @@ public class ProfileActivity extends AppCompatActivity {
         if (self) {
             // A chat with yourself makes no sense; the profile tab is a read-only card for now.
             openChat.setVisibility(View.GONE);
+            View logout = findViewById(R.id.logout);
+            if (logout != null) {
+                logout.setVisibility(View.VISIBLE);
+                logout.setOnClickListener(v -> {
+                    XmppManager.get(this).logout();
+                    android.content.Intent i = new android.content.Intent(this, LoginActivity.class);
+                    i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(i);
+                    finish();
+                });
+            }
         } else {
             openChat.setOnClickListener(v -> {
-                android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
-                i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
-                i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
-                startActivity(i);
-                finish();
+                new Thread(() -> {
+                    boolean exists = com.haligali.messenger.XmppManager.get(this).userExists(finalJid);
+                    runOnUiThread(() -> {
+                        if (!exists) {
+                            android.widget.Toast.makeText(this, "Пользователь не найден", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
+                        i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
+                        i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
+                        startActivity(i);
+                        finish();
+                    });
+                }, "profile-open-chat").start();
             });
         }
     }
@@ -138,5 +179,12 @@ public class ProfileActivity extends AppCompatActivity {
             sb.append(clean.charAt(i));
         }
         return sb.toString().trim();
+    }
+
+    private void showQrDialog(String forJid) {
+        String local = forJid == null ? "" : forJid.split("@")[0];
+        if (local.isEmpty()) return;
+        com.haligali.messenger.util.QrUtil.show(this, "@" + local,
+                "https://hydra.h2onetwork.pro/chat/" + local);
     }
 }

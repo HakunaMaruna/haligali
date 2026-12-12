@@ -20,6 +20,8 @@ public class Msg {
     public String waveform;       // comma-separated amplitudes 0..100
     public String mediaLocalPath; // decrypted local file (cache) once available
     public String mediaKind;      // "image" | "voice" | "video" | "audio" | "file"
+    /** Sent without client-side recompression (original bytes kept). */
+    public boolean original;
 
     // reply / forward / edit / delete
     public String replyToId;
@@ -32,6 +34,7 @@ public class Msg {
     public long expiresAt;      // auto-delete timestamp (0 = never)
     // ---- channel post content (stage 4) ----
     public java.util.List<String> albumMediaUrls;
+    public java.util.List<String> albumMediaKeys;
     public String pollQuestion;
     public java.util.List<String> pollOptions;
     public int pollCorrectIndex = -1;
@@ -48,6 +51,14 @@ public class Msg {
     public boolean authoritativeTimestamp = false;
     /** Local Instagram-style "like" reaction on this message. */
     public boolean liked = false;
+    // ---- synced emoji reactions (HGREACT1) ----
+    /** Per-sender reactions "key\u0001emoji;key\u0001emoji" (U+0001 between key and emoji). */
+    public String reactionUsers;
+    /** My own reaction emoji, "" when none. */
+    public String myReaction = "";
+    // ---- synced repost counter (HGREPOST1) ----
+    /** ';'-joined dedupe keys "senderKey@targetPeer"; count = number of keys. */
+    public String repostUsers;
 
     public Msg() {}
 
