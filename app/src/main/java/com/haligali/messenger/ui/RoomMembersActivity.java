@@ -16,25 +16,38 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.ChannelInviteStore;
+import com.haligali.messenger.util.RoleStore;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Searchable members page for a room (settings inline list does not scale). */
+/**
+ * Searchable members page for a room, sectioned like Telegram:
+ * administrators, participants, banned. Managers tap to ban/unban and
+ * long-press to mute/unmute; everyone else opens the member profile.
+ */
 public class RoomMembersActivity extends AppCompatActivity {
     public static final String EXTRA_ROOM = "room";
 
+    private static final int TYPE_HEADER = 0;
+    private static final int TYPE_MEMBER = 1;
+
     private String roomJid;
     private boolean isMgr;
-    private final List<String> all = new ArrayList<>();
-    private final List<String> shown = new ArrayList<>();
-    private final Set<String> pending = new HashSet<>();
+    private final List<String> admins = new ArrayList<>();
+    private final Set<String> owners = new HashSet<>();
+    private final List<String> participants = new ArrayList<>();
+    private final List<String> bannedList = new ArrayList<>();
     private final Set<String> banned = new HashSet<>();
+    private final Set<String> pending = new HashSet<>();
+    private final List<Object> rows = new ArrayList<>();
     private MembersAdapter adapter;
     private TextView emptyView;
+    private String query = "";
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -51,7 +64,10 @@ public class RoomMembersActivity extends AppCompatActivity {
         android.widget.EditText search = findViewById(R.id.memberSearch);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { applyFilter(s == null ? "" : s.toString()); }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                query = s == null ? "" : s.toString();
+                applyFilter();
+            }
             @Override public void afterTextChanged(Editable s) {}
         });
 
@@ -62,58 +78,101 @@ public class RoomMembersActivity extends AppCompatActivity {
             startActivity(i);
         });
 
+        try { RoleStore.refreshAsync(this); } catch (Throwable ignored) {}
         load();
     }
 
     private void load() {
         new Thread(() -> {
-            List<String> members = new ArrayList<>();
+            List<String> adminList = new ArrayList<>();
+            Set<String> ownerSet = new HashSet<>();
+            Set<String> partSet = new LinkedHashSet<>();
+            Set<String> banSet = new LinkedHashSet<>();
             Set<String> pend = new HashSet<>();
-            Set<String> ban = new HashSet<>();
             boolean mgr = false;
             try {
                 XmppManager xmpp = XmppManager.get(this);
-                List<String> m = xmpp.channelMembers(roomJid);
-                if (m != null) members.addAll(m);
                 try {
-                    List<String> out = xmpp.roomOutcasts(roomJid);
-                    if (out != null) {
-                        for (String j : out) {
-                            ban.add(j.toLowerCase(Locale.ROOT));
-                            if (!members.contains(j)) members.add(j);
-                        }
-                    }
+                    for (String j : xmpp.channelOwners(roomJid)) ownerSet.add(j.toLowerCase(Locale.ROOT));
+                } catch (Throwable ignored) {}
+                try { adminList.addAll(xmpp.channelAdmins(roomJid)); } catch (Throwable ignored) {}
+                try {
+                    for (String j : xmpp.roomOutcasts(roomJid)) banSet.add(j);
+                } catch (Throwable ignored) {}
+                try {
+                    List<String> m = xmpp.channelMembers(roomJid);
+                    if (m != null) partSet.addAll(m);
+                } catch (Throwable ignored) {}
+                try {
+                    List<String> occ = xmpp.roomOccupantBareJids(roomJid);
+                    if (occ != null) partSet.addAll(occ);
                 } catch (Throwable ignored) {}
                 List<String> p = ChannelInviteStore.sent(this, roomJid);
                 if (p != null) for (String j : p) pend.add(j.toLowerCase(Locale.ROOT));
                 mgr = xmpp.isRoomManager(roomJid, xmpp.ownBareJid());
             } catch (Throwable ignored) {}
-            final List<String> fm = members;
-            final Set<String> fp = pend;
-            final Set<String> fb = ban;
+            // Banned and admins are not participants even if an old affiliation lingers.
+            Set<String> adminLower = new HashSet<>();
+            for (String j : adminList) adminLower.add(j.toLowerCase(Locale.ROOT));
+            partSet.removeIf(j -> adminLower.contains(j.toLowerCase(Locale.ROOT))
+                    || banSet.contains(j));
+            final List<String> fAdmins = adminList;
+            final Set<String> fOwners = ownerSet;
+            final List<String> fParts = new ArrayList<>(partSet);
+            final List<String> fBanned = new ArrayList<>(banSet);
+            final Set<String> fPend = pend;
             final boolean fmgr = mgr;
             runOnUiThread(() -> {
                 isMgr = fmgr;
-                all.clear(); all.addAll(fm);
-                pending.clear(); pending.addAll(fp);
-                banned.clear(); banned.addAll(fb);
-                applyFilter("");
+                admins.clear(); admins.addAll(fAdmins);
+                owners.clear(); owners.addAll(fOwners);
+                participants.clear(); participants.addAll(fParts);
+                bannedList.clear(); bannedList.addAll(fBanned);
+                banned.clear();
+                for (String j : fBanned) banned.add(j.toLowerCase(Locale.ROOT));
+                pending.clear(); pending.addAll(fPend);
+                applyFilter();
             });
         }, "room-members").start();
     }
 
-    private void applyFilter(String q) {
-        shown.clear();
-        String needle = q.trim().toLowerCase(Locale.ROOT);
-        for (String jid : all) {
-            if (needle.isEmpty()
-                    || jid.toLowerCase(Locale.ROOT).contains(needle)
-                    || XmppManager.displayName(jid).toLowerCase(Locale.ROOT).contains(needle)) {
-                shown.add(jid);
-            }
-        }
+    private boolean matches(String jid) {
+        String needle = query.trim().toLowerCase(Locale.ROOT);
+        if (needle.isEmpty()) return true;
+        return jid.toLowerCase(Locale.ROOT).contains(needle)
+                || XmppManager.displayName(jid).toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    private void addSection(String title, List<String> jids) {
+        List<String> filtered = new ArrayList<>();
+        for (String j : jids) if (matches(j)) filtered.add(j);
+        if (filtered.isEmpty()) return;
+        rows.add(title);
+        rows.addAll(filtered);
+    }
+
+    private void applyFilter() {
+        rows.clear();
+        addSection(getString(R.string.room_section_admins), admins);
+        addSection(getString(R.string.room_section_participants), participants);
+        addSection(getString(R.string.room_section_banned), bannedList);
         if (adapter != null) adapter.notifyDataSetChanged();
-        if (emptyView != null) emptyView.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+        if (emptyView != null) emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void confirmKick(String jid) {
+        String own = XmppManager.get(this).ownBareJid();
+        if (own != null && own.equalsIgnoreCase(jid)) return;
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.room_member_kick_confirm)
+                .setPositiveButton(R.string.room_member_kick, (d, w) -> {
+                    new Thread(() -> {
+                        try { XmppManager.get(this).removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
+                        runOnUiThread(this::load);
+                    }, "member-kick").start();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void confirmUnban(String jid) {
@@ -146,26 +205,31 @@ public class RoomMembersActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void confirmKick(String jid) {
-        String own = XmppManager.get(this).ownBareJid();
-        if (own != null && own.equalsIgnoreCase(jid)) return;
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setMessage(R.string.room_member_kick_confirm)
-                .setPositiveButton(R.string.room_member_kick, (d, w) -> {
-                    new Thread(() -> {
-                        try { XmppManager.get(this).removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
-                        runOnUiThread(this::load);
-                    }, "member-kick").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    private void openProfile(String jid) {
+        Intent i = new Intent(this, ProfileActivity.class);
+        i.putExtra(ProfileActivity.EXTRA_JID, jid);
+        i.putExtra(ProfileActivity.EXTRA_TITLE, XmppManager.displayName(jid));
+        startActivity(i);
     }
 
     private class MembersAdapter extends RecyclerView.Adapter<MembersAdapter.Holder> {
+        @Override public int getItemViewType(int pos) {
+            return rows.get(pos) instanceof String ? TYPE_HEADER : TYPE_MEMBER;
+        }
+
         @Override public Holder onCreateViewHolder(ViewGroup parent, int vt) {
+            if (vt == TYPE_HEADER) {
+                TextView tv = new TextView(RoomMembersActivity.this);
+                tv.setPadding(dp(16), dp(18), dp(16), dp(6));
+                tv.setTextColor(getColor(R.color.hg_primary_text));
+                tv.setTextSize(12);
+                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+                return new Holder(tv, null, null);
+            }
             LinearLayout row = new LinearLayout(RoomMembersActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            row.setBackgroundResource(android.R.drawable.list_selector_background);
             TextView name = new TextView(RoomMembersActivity.this);
             name.setTextColor(getColor(R.color.text_primary));
             name.setTextSize(15);
@@ -178,28 +242,52 @@ public class RoomMembersActivity extends AppCompatActivity {
         }
 
         @Override public void onBindViewHolder(Holder h, int pos) {
-            final String jid = shown.get(pos);
+            Object row = rows.get(pos);
+            if (row instanceof String) {
+                ((TextView) h.row).setText(((String) row).toUpperCase(Locale.getDefault()));
+                h.row.setOnClickListener(null);
+                h.row.setOnLongClickListener(null);
+                return;
+            }
+            final String jid = (String) row;
+            String lower = jid.toLowerCase(Locale.ROOT);
             h.name.setText(XmppManager.displayName(jid) + "  ·  " + jid);
             String mark = "";
-            if (banned.contains(jid.toLowerCase(Locale.ROOT))) {
+            if (banned.contains(lower)) {
                 mark = "  ·  " + getString(R.string.room_member_banned_label);
-            } else if (com.haligali.messenger.util.RoleStore.isModerator(RoomMembersActivity.this, jid)) {
-                mark = "  ·  " + getString(R.string.tag_moderator);
-            } else if (pending.contains(jid.toLowerCase(Locale.ROOT))) {
+            } else if (owners.contains(lower)) {
+                mark = "  ·  " + getString(R.string.room_owner_label);
+            } else if (adminsContains(lower)) {
+                mark = "  ·  " + getString(R.string.room_admin_label);
+            }
+            if (RoleStore.isModerator(RoomMembersActivity.this, jid)) {
+                mark += "  ·  " + getString(R.string.tag_moderator);
+            }
+            if (mark.isEmpty() && pending.contains(lower)) {
                 mark = "  ·  " + getString(R.string.channel_invited);
             }
             h.mark.setText(mark);
-            h.row.setOnClickListener(isMgr ? v -> {
-                if (banned.contains(jid.toLowerCase(Locale.ROOT))) confirmUnban(jid);
-                else confirmKick(jid);
-            } : null);
-            h.row.setOnLongClickListener(isMgr ? v -> {
-                showMuteMenu(jid);
-                return true;
-            } : null);
+            if (isMgr) {
+                h.row.setOnClickListener(v -> {
+                    if (banned.contains(lower)) confirmUnban(jid);
+                    else confirmKick(jid);
+                });
+                h.row.setOnLongClickListener(v -> {
+                    showMuteMenu(jid);
+                    return true;
+                });
+            } else {
+                h.row.setOnClickListener(v -> openProfile(jid));
+                h.row.setOnLongClickListener(null);
+            }
         }
 
-        @Override public int getItemCount() { return shown.size(); }
+        private boolean adminsContains(String lower) {
+            for (String a : admins) if (a.toLowerCase(Locale.ROOT).equals(lower)) return true;
+            return false;
+        }
+
+        @Override public int getItemCount() { return rows.size(); }
 
         class Holder extends RecyclerView.ViewHolder {
             final View row; final TextView name; final TextView mark;
