@@ -237,33 +237,243 @@
     }
   }
 
+  let usersState = { q:'', status:'all', sort:'jid', dir:'asc', page:1, limit:50, selected:{} };
+
+  function genPassword(len=18){
+    const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%_-';
+    const a = new Uint32Array(len);
+    (window.crypto||window.msCrypto).getRandomValues(a);
+    return Array.from(a).map(n=>chars[n % chars.length]).join('');
+  }
+  async function copyText(text){
+    try { await navigator.clipboard.writeText(text); return true; } catch(e) {
+      const t=document.createElement('textarea'); t.value=text; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); return true; } catch(_) { return false; } finally { t.remove(); }
+    }
+  }
+  function showModal(title, bodyHtml, actionsHtml=''){
+    closeModal();
+    const wrap=document.createElement('div');
+    wrap.id='modalRoot';
+    wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+    wrap.innerHTML=`<div class="panel" style="max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:18px 18px 16px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px">
+        <div><h2 style="margin:0;font-size:20px">${esc(title)}</h2></div>
+        <button class="btn btnSm" id="modalClose">Закрыть</button>
+      </div>
+      <div id="modalBody">${bodyHtml}</div>
+      ${actionsHtml?`<div class="rowActions" style="margin-top:14px;justify-content:flex-end;flex-wrap:wrap">${actionsHtml}</div>`:''}
+    </div>`;
+    wrap.addEventListener('click', (e)=>{ if(e.target===wrap) closeModal(); });
+    document.body.appendChild(wrap);
+    wrap.querySelector('#modalClose')?.addEventListener('click', closeModal);
+    return wrap;
+  }
+  function closeModal(){ document.getElementById('modalRoot')?.remove(); }
+
+  async function openUserCard(localpart){
+    showModal('Пользователь ' + localpart, '<div class="empty">Загрузка…</div>');
+    let d;
+    try { d = await apiFetch('/api/users/' + encodeURIComponent(localpart) + '/card'); }
+    catch(e){ showModal('Пользователь ' + localpart, `<div class="empty">Ошибка: ${esc(e.message||e)}</div>`); return; }
+    const u = d.user || {};
+    const sessions = d.sessions || [];
+    const rooms = d.rooms || [];
+    const last = d.lastActivity || {};
+    const lastText = last.status === 'never' ? 'никогда' : (last.last || last.text || 'недоступно');
+    const body = `
+      <div class="cards" style="margin-bottom:12px">
+        ${card('Сессии', sessions.length, u.online ? 'online' : 'offline')}
+        ${card('MAM', d.mamCount||0, 'сообщений в архиве')}
+        ${card('Offline', d.offlineCount||0, 'в очереди')}
+      </div>
+      <div class="tableWrap"><table><tbody>
+        <tr><th style="width:180px">JID</th><td class="mono">${esc(u.jid||'')}</td></tr>
+        <tr><th>Статус</th><td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')} ${u.online?pill('online','pillGreen'):pill('offline')}</td></tr>
+        <tr><th>Последняя активность</th><td class="mono muted">${esc(String(lastText))}</td></tr>
+        <tr><th>Комнаты (аффилиация)</th><td>${rooms.length ? rooms.map(r=>`<span class="pill pillPurple" style="margin:2px 4px 2px 0">${esc(r.name)}${r.affiliation?': '+esc(r.affiliation):''}</span>`).join('') : '<span class="muted">нет данных / не найдено</span>'}</td></tr>
+      </tbody></table></div>
+      <div style="margin-top:12px"><div class="muted" style="margin-bottom:6px">Активные сессии</div>
+        <div class="tableWrap"><table><thead><tr><th>Ресурс</th><th>IP</th><th>Приоритет</th></tr></thead><tbody>
+          ${sessions.length ? sessions.map(s=>`<tr><td class="mono">${esc((s.fullJid||'').split('/').slice(1).join('/')||'—')}</td><td class="mono muted">${esc(s.ip||'—')}</td><td>${esc(s.priority ?? '—')}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">Нет активных сессий</td></tr>'}
+        </tbody></table></div></div>`;
+    const actions = `
+      <button class="btn" id="ucPass">Сменить пароль</button>
+      <button class="btn" id="ucKick">Force logout</button>
+      ${u.banned ? `<button class="btn" id="ucUnban">Разбан</button>` : `<button class="btn btnDanger" id="ucBan">Бан</button>`}
+      <button class="btn btnDanger" id="ucDelete">Удалить</button>`;
+    showModal('Пользователь ' + (u.localpart||localpart), body, actions);
+    document.getElementById('ucPass')?.addEventListener('click', ()=>changeUserPassword(u.localpart||localpart));
+    document.getElementById('ucKick')?.addEventListener('click', async()=>{
+      if(!confirm('Сбросить все сессии пользователя '+(u.localpart||localpart)+'?')) return;
+      await apiFetch('/api/users/'+encodeURIComponent(u.localpart||localpart)+'/kick',{method:'POST'});
+      openUserCard(u.localpart||localpart); renderUsers();
+    });
+    document.getElementById('ucBan')?.addEventListener('click', async()=>{
+      const reason=prompt('Причина бана','admin panel')||'admin panel';
+      if(!confirm('Заблокировать '+(u.localpart||localpart)+'?')) return;
+      await apiFetch('/api/users/'+encodeURIComponent(u.localpart||localpart)+'/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});
+      closeModal(); renderUsers();
+    });
+    document.getElementById('ucUnban')?.addEventListener('click', async()=>{
+      await apiFetch('/api/users/'+encodeURIComponent(u.localpart||localpart)+'/unban',{method:'POST'});
+      closeModal(); renderUsers();
+    });
+    document.getElementById('ucDelete')?.addEventListener('click', async()=>{
+      const name=u.localpart||localpart;
+      const typed=prompt('Удалить пользователя. Введите имя для подтверждения:', '');
+      if(typed !== name) return;
+      await apiFetch('/api/users/'+encodeURIComponent(name),{method:'DELETE'});
+      closeModal(); renderUsers();
+    });
+  }
+
+  async function changeUserPassword(localpart){
+    const generated = genPassword();
+    const password = prompt('Новый пароль для ' + localpart + ' (можно заменить сгенерированный):', generated);
+    if(!password) return;
+    await apiFetch('/api/users/'+encodeURIComponent(localpart)+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+    const copied = await copyText(password);
+    alert('Пароль обновлён.' + (copied ? ' Новый пароль скопирован в буфер обмена.' : ''));
+  }
+
   async function renderUsers(){
     if(!$content) return;
     renderLoading('Пользователи');
-    let users=[];
-    try { users=await apiFetch('/api/users'); } catch(e){ users=[]; }
-    if(users.error) users=[];
-    $content.innerHTML = `
-      <div class="pageHead"><div><h1>Пользователи</h1><p>Аккаунты, presence, бан, роли, создание и удаление.</p></div><button class="btn btnPrimary" id="newUser">+ Пользователь</button></div>
-      <div class="panel">
-        <div class="toolbar"><input id="userFilter" placeholder="Фильтр по JID"/><button class="btn" id="applyFilter">Применить</button></div>
-        <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>JID</th><th>Presence</th><th>Сессии</th><th>Статус</th><th class="right">Действия</th></tr></thead><tbody id="userRows">
-        ${users.length?users.map(u=>`<tr data-jid="${esc(u.localpart)}">
-          <td><div class="userCell"><div class="avatar">${esc((u.localpart||'?').slice(0,1).toUpperCase())}</div><strong>${esc(u.localpart)}</strong></div></td>
-          <td class="mono muted">${esc(u.jid)}</td><td>${u.online?pill('online','pillGreen'):pill('offline')}</td><td class="right">${esc(u.sessions||0)}</td><td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')}</td>
-          <td class="actions"><button class="btn btnSm" data-act="password">Пароль</button> ${u.banned?`<button class="btn btnSm" data-act="unban">Разбан</button>`:`<button class="btn btnSm btnDanger" data-act="ban">Бан</button>`} <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет пользователей</td></tr>'}
-        </tbody></table></div></div>`;
-    document.getElementById('newUser')?.addEventListener('click', async()=>{
-      const user=prompt('Имя пользователя (localpart)'); if(!user) return; const password=prompt('Пароль'); if(!password) return;
-      await apiFetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user,password})}); renderUsers();
+    const params = new URLSearchParams({
+      q: usersState.q, status: usersState.status, sort: usersState.sort, dir: usersState.dir,
+      page: String(usersState.page), limit: String(usersState.limit)
     });
-    document.getElementById('applyFilter')?.addEventListener('click',()=>{ const q=(document.getElementById('userFilter')?.value||'').toLowerCase(); document.querySelectorAll('#userRows tr[data-jid]').forEach(r=>{ r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'; }); });
+    let d;
+    try { d = await apiFetch('/api/users?' + params.toString()); } catch(e){ pageError('Пользователи', e); return; }
+    const rows = (d && d.items) || [];
+    const counts = d.counts || {total:rows.length, online:0, offline:0, banned:0};
+    const total = Number(d.total || 0);
+    const from = total ? ((d.page-1)*d.limit + 1) : 0;
+    const to = (d.page-1)*d.limit + rows.length;
+    const exportQs = new URLSearchParams({q: usersState.q, status: usersState.status, sort: usersState.sort, dir: usersState.dir, format:'csv'});
+    const allChecked = rows.length>0 && rows.every(r=>usersState.selected[r.localpart]);
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Пользователи</h1><p>Аккаунты, presence, сессии, бан/разбан, пароль, force logout, экспорт.</p></div>
+        <div class="rowActions"><a class="btn" href="/api/users?${exportQs.toString()}">Экспорт CSV</a><button class="btn btnPrimary" id="newUser">+ Пользователь</button></div></div>
+      <div class="cards">
+        ${card('Всего', counts.total||0, 'registered')}
+        ${card('Online', counts.online||0, 'сессии активны')}
+        ${card('Offline', counts.offline||0, 'нет активных сессий')}
+        ${card('Banned', counts.banned||0, 'заблокированы')}
+      </div>
+      <div class="panel">
+        <div class="toolbar">
+          <input id="userQ" placeholder="Поиск по JID / имени" value="${esc(usersState.q)}"/>
+          <select id="userStatus">
+            <option value="all">Все</option>
+            <option value="online">Online</option>
+            <option value="offline">Offline</option>
+            <option value="banned">Banned</option>
+          </select>
+          <select id="userSort">
+            <option value="jid">Сортировка: JID</option>
+            <option value="online">Сортировка: online</option>
+            <option value="sessions">Сортировка: сессии</option>
+            <option value="status">Сортировка: статус</option>
+          </select>
+          <select id="userDir">
+            <option value="asc">По возрастанию</option>
+            <option value="desc">По убыванию</option>
+          </select>
+          <button class="btn btnPrimary" id="usersApply">Применить</button>
+          <button class="btn" id="usersReset">Сброс</button>
+        </div>
+        <div class="toolbar" id="bulkBar" style="display:${Object.keys(usersState.selected).length?'flex':'none'}">
+          <span class="muted">Выбрано: <strong id="selCount">${Object.keys(usersState.selected).length}</strong></span>
+          <button class="btn" data-bulk="kick">Force logout</button>
+          <button class="btn" data-bulk="ban">Бан</button>
+          <button class="btn" data-bulk="unban">Разбан</button>
+          <button class="btn btnDanger" data-bulk="delete">Удалить</button>
+          <button class="btn" id="clearSel">Снять выбор</button>
+        </div>
+        <div class="tableWrap"><table>
+          <thead><tr>
+            <th style="width:36px"><input type="checkbox" id="usersSelAll" ${allChecked?'checked':''}/></th>
+            <th>Пользователь</th><th>JID</th><th>Presence</th><th>Сессии</th><th>Статус</th><th class="right">Действия</th>
+          </tr></thead>
+          <tbody id="userRows">
+          ${rows.length?rows.map(u=>`<tr data-jid="${esc(u.localpart)}">
+            <td><input type="checkbox" class="userSel" data-user="${esc(u.localpart)}" ${usersState.selected[u.localpart]?'checked':''}/></td>
+            <td><div class="userCell"><div class="avatar">${esc((u.localpart||'?').slice(0,1).toUpperCase())}</div><strong><a href="#" data-open-user="${esc(u.localpart)}" style="color:inherit;text-decoration:none">${esc(u.localpart)}</a></strong></div></td>
+            <td class="mono muted">${esc(u.jid)}</td>
+            <td>${u.online?pill('online','pillGreen'):pill('offline')}</td>
+            <td class="right">${esc(u.sessions||0)}</td>
+            <td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')}</td>
+            <td class="actions">
+              <button class="btn btnSm" data-act="open">Карточка</button>
+              <button class="btn btnSm" data-act="password">Пароль</button>
+              ${u.banned?`<button class="btn btnSm" data-act="unban">Разбан</button>`:`<button class="btn btnSm btnDanger" data-act="ban">Бан</button>`}
+              <button class="btn btnSm btnDanger" data-act="delete">Удалить</button>
+            </td></tr>`).join(''):'<tr><td colspan="7" class="empty">Пользователи не найдены</td></tr>'}
+          </tbody></table></div>
+        <div class="tableFooter"><span>Показано ${from}–${to} из ${total}</span>
+          <div class="pagination">
+            <button id="usersPrev" ${d.page<=1?'disabled':''}>‹</button>
+            <span class="muted" style="padding:0 8px">${d.page||1} / ${d.pages||1}</span>
+            <button id="usersNext" ${d.page>=d.pages?'disabled':''}>›</button>
+          </div></div>
+      </div>`;
+    const statusSel=document.getElementById('userStatus'); if(statusSel) statusSel.value=usersState.status;
+    const sortSel=document.getElementById('userSort'); if(sortSel) sortSel.value=usersState.sort;
+    const dirSel=document.getElementById('userDir'); if(dirSel) dirSel.value=usersState.dir;
+    const apply=()=>{ usersState.q=(document.getElementById('userQ')?.value||'').trim(); usersState.status=document.getElementById('userStatus')?.value||'all'; usersState.sort=document.getElementById('userSort')?.value||'jid'; usersState.dir=document.getElementById('userDir')?.value||'asc'; usersState.page=1; renderUsers(); };
+    document.getElementById('usersApply')?.addEventListener('click', apply);
+    document.getElementById('userQ')?.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); } });
+    document.getElementById('usersReset')?.addEventListener('click', ()=>{ usersState={q:'',status:'all',sort:'jid',dir:'asc',page:1,limit:usersState.limit,selected:usersState.selected}; renderUsers(); });
+    document.getElementById('usersPrev')?.addEventListener('click', ()=>{ usersState.page=Math.max(1, usersState.page-1); renderUsers(); });
+    document.getElementById('usersNext')?.addEventListener('click', ()=>{ usersState.page=usersState.page+1; renderUsers(); });
+    document.getElementById('newUser')?.addEventListener('click', async()=>{
+      const user=prompt('Имя пользователя (localpart)'); if(!user) return;
+      const password=prompt('Пароль (оставьте пустым для автогенерации)', genPassword());
+      if(!password) return;
+      await apiFetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user,password})});
+      await copyText(password);
+      alert('Пользователь создан. Пароль скопирован в буфер обмена.');
+      renderUsers();
+    });
+
+    const updateBulkBar=()=>{ const n=Object.keys(usersState.selected).length; const bar=document.getElementById('bulkBar'); if(bar) bar.style.display=n?'flex':'none'; const c=document.getElementById('selCount'); if(c) c.textContent=String(n); };
+    document.getElementById('usersSelAll')?.addEventListener('change', (e)=>{
+      rows.forEach(r=>{ if(e.target.checked) usersState.selected[r.localpart]=true; else delete usersState.selected[r.localpart]; });
+      renderUsers();
+    });
+    document.querySelectorAll('.userSel').forEach(cb=>cb.addEventListener('change', ()=>{ const u=cb.dataset.user; if(!u) return; if(cb.checked) usersState.selected[u]=true; else delete usersState.selected[u]; updateBulkBar(); }));
+    document.getElementById('clearSel')?.addEventListener('click', ()=>{ usersState.selected={}; renderUsers(); });
+    document.querySelectorAll('[data-bulk]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const action=btn.dataset.bulk; const selected=Object.keys(usersState.selected);
+      if(!selected.length) return;
+      let reason='admin panel';
+      if(action==='ban') reason=prompt('Причина бана для '+selected.length+' польз.', 'admin panel') || 'admin panel';
+      const label={kick:'сбросить сессии',ban:'заблокировать',unban:'разблокировать',delete:'УДАЛИТЬ'}[action]||action;
+      let ok=true;
+      if(action==='delete'){
+        const typed=prompt('Введите DELETE чтобы '+label+' '+selected.length+' пользователей:', '');
+        ok = typed === 'DELETE';
+      } else {
+        ok = confirm('Подтвердите: '+label+' '+selected.length+' пользователей?');
+      }
+      if(!ok) return;
+      const res = await apiFetch('/api/users/bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,users:selected,reason})});
+      usersState.selected={};
+      const msg = `Готово: ${res.okCount||0}/${res.count||0}` + ((res.results||[]).some(r=>!r.ok) ? '\nОшибки: '+(res.results||[]).filter(r=>!r.ok).map(r=>r.user+': '+r.error).join(', ') : '');
+      alert(msg);
+      renderUsers();
+    }));
+
+    document.querySelectorAll('[data-open-user]').forEach(a=>a.addEventListener('click',(e)=>{ e.preventDefault(); openUserCard(a.dataset.openUser); }));
     document.querySelectorAll('#userRows [data-act]').forEach(b=>b.addEventListener('click', async()=>{
       const row=b.closest('tr'); const user=row?.dataset.jid; const act=b.dataset.act; if(!user||!act) return;
-      if(act==='password'){ const password=prompt('Новый пароль'); if(!password) return; await apiFetch('/api/users/'+encodeURIComponent(user)+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})}); return; }
-      if(act==='ban'){ const reason=prompt('Причина бана')||''; if(!confirm('Заблокировать '+user+'?')) return; await apiFetch('/api/users/'+encodeURIComponent(user)+'/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); renderUsers(); return; }
+      if(act==='open'){ openUserCard(user); return; }
+      if(act==='password'){ await changeUserPassword(user); return; }
+      if(act==='ban'){ const reason=prompt('Причина бана','admin panel')||'admin panel'; if(!confirm('Заблокировать '+user+'?')) return; await apiFetch('/api/users/'+encodeURIComponent(user)+'/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); renderUsers(); return; }
       if(act==='unban'){ await apiFetch('/api/users/'+encodeURIComponent(user)+'/unban',{method:'POST'}); renderUsers(); return; }
-      if(act==='delete'){ if(!confirm('Удалить пользователя '+user+'?')) return; await apiFetch('/api/users/'+encodeURIComponent(user),{method:'DELETE'}); renderUsers(); }
+      if(act==='delete'){ const typed=prompt('Удалить пользователя. Введите имя для подтверждения:',''); if(typed!==user) return; await apiFetch('/api/users/'+encodeURIComponent(user),{method:'DELETE'}); renderUsers(); }
     }));
   }
 
@@ -486,7 +696,7 @@
     'admin.login': 'Вход', 'admin.login_failed': 'Неудачный вход', 'admin.login_blocked': 'Вход заблокирован',
     'admin.logout': 'Выход',
     'user.create': 'Создан пользователь', 'user.ban': 'Бан', 'user.unban': 'Разбан',
-    'user.password': 'Смена пароля', 'user.delete': 'Удаление пользователя',
+    'user.password': 'Смена пароля', 'user.delete': 'Удаление пользователя', 'user.kick': 'Принудительный выход',
     'bot.create': 'Создан бот', 'bot.delete': 'Удалён бот', 'bot.token': 'Новый токен бота',
     'bot.webhook': 'Webhook бота', 'bot.webhook_clear': 'Webhook удалён',
     'room.create': 'Создана комната', 'room.destroy': 'Удалена комната', 'room.affiliation': 'Аффилиация',

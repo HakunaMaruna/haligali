@@ -400,7 +400,20 @@ def registered_users():
 
 def user_rows():
     online = connected_users(); onlineBare = {x.split("/")[0].lower() for x in online};
-    bannedOut = ej(["list_banned"]); banned = [x.strip().split("@")[0].lower() for x in lines(bannedOut)]
+    bannedOut = ej(["list_banned", DOMAIN])
+    if not bannedOut:
+        bannedOut = ej(["list_banned"])  # fallback for older ejabberd
+    banned = set()
+    for line in lines(bannedOut):
+        v = line.strip().lower()
+        if not v or v.startswith("command name") or v.startswith("arguments") or v.startswith("result"):
+            continue
+        # format: user@host or user@host/reason-like; take bare jid localpart
+        bare = v.split("/")[0]
+        local = bare.split("@")[0] if "@" in bare else bare
+        if local:
+            banned.add(local)
+            banned.add(bare)
     # One call for every session instead of one ejabberdctl per user.
     sessions_by_bare = {}
     try:
@@ -420,7 +433,102 @@ def user_rows():
             "resources": n_sessions, "banned": user.lower() in banned or u.lower() in banned,
             "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else "user",
         })
+    rows.sort(key=lambda r: (not r["online"], r["localpart"]))
     return rows
+
+
+def users_snapshot(q="", status="all", sort="jid", direction="asc", page=1, limit=50):
+    rows = cached("users", 10, user_rows)
+    total_all = len(rows)
+    counts = {
+        "total": total_all,
+        "online": sum(1 for r in rows if r.get("online")),
+        "offline": sum(1 for r in rows if not r.get("online")),
+        "banned": sum(1 for r in rows if r.get("banned")),
+    }
+    q = (q or "").strip().lower()
+    if q:
+        rows = [r for r in rows if q in (r.get("jid") or "").lower() or q in (r.get("localpart") or "").lower()]
+    if status == "online":
+        rows = [r for r in rows if r.get("online")]
+    elif status == "offline":
+        rows = [r for r in rows if not r.get("online")]
+    elif status == "banned":
+        rows = [r for r in rows if r.get("banned")]
+    reverse = str(direction).lower() == "desc"
+    sort_key = {
+        "jid": lambda r: (r.get("localpart") or "").lower(),
+        "online": lambda r: (1 if r.get("online") else 0, r.get("sessions") or 0),
+        "sessions": lambda r: (r.get("sessions") or 0),
+        "status": lambda r: (1 if r.get("banned") else 0, r.get("localpart") or ""),
+    }.get(sort, lambda r: (r.get("localpart") or "").lower())
+    rows = sorted(rows, key=sort_key, reverse=reverse)
+    total = len(rows)
+    page = max(1, int(page or 1))
+    limit = max(1, min(500, int(limit or 50)))
+    pages = max(1, (total + limit - 1) // limit)
+    page = min(page, pages)
+    start = (page - 1) * limit
+    items = rows[start:start + limit]
+    return {"items": items, "total": total, "page": page, "pages": pages, "limit": limit,
+            "counts": counts, "q": q, "status": status, "sort": sort, "dir": "desc" if reverse else "asc"}
+
+
+def user_card(localpart):
+    if not valid_localpart(localpart):
+        raise ValueError("bad_localpart")
+    user = localpart.strip().lower()
+    host = DOMAIN
+    bare = (user + "@" + host).lower()
+    rows = cached("users", 10, user_rows)
+    base = next((r for r in rows if (r.get("jid") or "").lower() == bare), None)
+    if not base:
+        base = {"jid": bare, "localpart": user, "host": host, "online": False, "sessions": 0,
+                "resources": 0, "banned": False, "registered": False, "role": "user"}
+    try:
+        sessions = [s for s in connected_sessions() if (s.get("jid") or "").lower() == bare]
+    except Exception:
+        sessions = []
+    mam = ejabberd_int(["get_mam_count", user, host])
+    offline = ejabberd_int(["get_offline_count", user, host])
+    last = {"status": "unknown", "last": None, "text": None}
+    out, err, code = ej_result(["get_last", user, host], timeout=8)
+    if code == 0:
+        txt = (out or "").strip()
+        last["text"] = txt[:300]
+        if not txt or txt.lower().startswith("never") or txt == "0":
+            last["status"] = "never"
+            last["last"] = None
+        else:
+            last["status"] = "ok"
+            last["last"] = txt
+    else:
+        last = {"status": "unavailable", "last": None, "text": (err or out or "")[:200]}
+    # rooms where user is currently present (best effort, by nick/resource scan is not reliable;
+    # we report rooms from MUC online rooms where occupant jid matches - expensive but bounded)
+    rooms_in = []
+    try:
+        for room in cached("rooms", 10, rooms):
+            rname = room.get("name") or (room.get("jid") or "").split("@")[0]
+            if not rname:
+                continue
+            aff_out = ej(["get_room_affiliations", rname, MUC_SERVICE])
+            for line in lines(aff_out):
+                # format: "user@host<TAB>affiliation"
+                parts = line.split()
+                if parts and parts[0].lower() == bare:
+                    rooms_in.append({"name": rname, "jid": room.get("jid") or (rname + "@" + MUC_SERVICE), "affiliation": parts[1] if len(parts) > 1 else ""})
+                    break
+    except Exception:
+        rooms_in = []
+    return {
+        "user": {**base, "jid": bare},
+        "sessions": sessions,
+        "mamCount": mam,
+        "offlineCount": offline,
+        "lastActivity": last,
+        "rooms": rooms_in,
+    }
 
 def connected_count():
     s = ej(["connected_users_number"]); 
@@ -1137,21 +1245,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
         self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
 
-    def send_csv(self, filename, rows):
+    def _csv_safe(self, v):
+        s = str(v if v is not None else "")
+        return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+    def send_csv_rows(self, filename, headers, rows):
         import csv, io
-        def _csv_safe(v):
-            s = str(v if v is not None else "")
-            return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
         buf = io.StringIO()
         buf.write("\ufeff")
         w = csv.writer(buf)
-        w.writerow(["id", "ts", "time", "action", "target", "user", "ip", "result", "details"])
+        w.writerow(headers)
         for r in rows:
-            ts = int(r.get("ts") or 0)
-            w.writerow([r.get("id", ""), ts,
-                        time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts / 1000)) if ts else "",
-                        _csv_safe(r.get("action", "")), _csv_safe(r.get("target", "")), _csv_safe(r.get("user", "")),
-                        _csv_safe(r.get("ip", "")), _csv_safe(r.get("result", "")), _csv_safe(r.get("details", ""))])
+            w.writerow([self._csv_safe(r.get(h, "")) for h in headers])
         body = buf.getvalue().encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -1159,6 +1264,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers(); self.wfile.write(body)
+
+    def send_csv(self, filename, rows):
+        headers = ["id", "ts", "time", "action", "target", "user", "ip", "result", "details"]
+        out = []
+        for r in rows:
+            ts = int(r.get("ts") or 0)
+            out.append({
+                "id": r.get("id", ""), "ts": ts,
+                "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts / 1000)) if ts else "",
+                "action": r.get("action", ""), "target": r.get("target", ""), "user": r.get("user", ""),
+                "ip": r.get("ip", ""), "result": r.get("result", ""), "details": r.get("details", ""),
+            })
+        self.send_csv_rows(filename, headers, out)
 
     def client_ip(self):
         xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
@@ -1256,7 +1374,41 @@ class Handler(BaseHTTPRequestHandler):
                 qs = urllib.parse.parse_qs(parsed.query)
                 rk = ((qs.get("range") or ["1h"])[0] or "1h").strip()
                 self.send_json(history(rk))
-            elif path == "/api/users": self.send_json(cached("users", 10, user_rows))
+            elif path == "/api/users":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _q(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                fmt = (_q("format") or "").strip().lower()
+                try:
+                    page = int(_q("page", "1") or 1)
+                    limit = int(_q("limit", "10000" if fmt == "csv" else "50") or 50)
+                except ValueError:
+                    page, limit = 1, 50
+                if fmt == "csv":
+                    page, limit = 1, 50000
+                args = dict(
+                    q=(_q("q") or "").strip()[:100],
+                    status=(_q("status") or "all").strip().lower(),
+                    sort=(_q("sort") or "jid").strip().lower(),
+                    direction=(_q("dir") or "asc").strip().lower(),
+                    page=page,
+                    limit=limit,
+                )
+                data = users_snapshot(**args)
+                if fmt == "csv":
+                    rows = []
+                    for r in data.get("items", []):
+                        rows.append({"jid": r.get("jid",""), "localpart": r.get("localpart",""), "host": r.get("host",""),
+                                     "online": "yes" if r.get("online") else "no", "sessions": r.get("sessions",0),
+                                     "banned": "yes" if r.get("banned") else "no", "role": r.get("role","")})
+                    return self.send_csv_rows("users-" + time.strftime("%Y%m%d-%H%M%S") + ".csv",
+                                              ["jid","localpart","host","online","sessions","banned","role"], rows)
+                self.send_json(data)
+            elif path.startswith("/api/users/") and path.endswith("/card"):
+                localpart = urllib.parse.unquote(path[len("/api/users/"):-len("/card")].strip("/"))
+                if not valid_localpart(localpart):
+                    return self.send_json({"error": "bad_localpart"}, 400)
+                self.send_json(user_card(localpart))
             elif path == "/api/rooms": self.send_json(cached("rooms", 10, rooms))
             elif path == "/api/sessions": self.send_json(cached("sessions", 5, connected_sessions))
             elif path == "/api/messages": self.send_json(cached("messages", 15, messages_snapshot))
@@ -1424,6 +1576,43 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
                 if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
                 ej(["register", user, DOMAIN, password]); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
+            if path == "/api/users/bulk":
+                action = (body.get("action") or "").strip().lower()
+                users = body.get("users") or []
+                reason = (body.get("reason") or "admin panel")
+                if not isinstance(reason, str): reason = "admin panel"
+                reason = reason[:200]
+                if action not in ("ban", "unban", "delete", "kick"):
+                    return self.send_json({"error": "bad_action"}, 400)
+                if not isinstance(users, list) or not users:
+                    return self.send_json({"error": "bad_users"}, 400)
+                users = list(dict.fromkeys([str(u).strip().lower() for u in users if str(u).strip()]))[:200]
+                results = []
+                ok_count = 0
+                for localpart in users:
+                    if not valid_localpart(localpart):
+                        results.append({"user": localpart, "ok": False, "error": "bad_localpart"})
+                        continue
+                    try:
+                        if action == "ban":
+                            out, err, code = ej_result(["ban_account", localpart, DOMAIN, reason])
+                        elif action == "unban":
+                            out, err, code = ej_result(["unban_account", localpart, DOMAIN])
+                        elif action == "delete":
+                            out, err, code = ej_result(["unregister", localpart, DOMAIN])
+                        else:  # kick
+                            _kicked, kicked_ok = kick_user(localpart, DOMAIN)
+                            code = 0 if kicked_ok else 1
+                            err = "" if kicked_ok else "kick_failed"
+                        if code == 0:
+                            ok_count += 1
+                            self.audit("user." + action, localpart, details="bulk")
+                            results.append({"user": localpart, "ok": True})
+                        else:
+                            results.append({"user": localpart, "ok": False, "error": (err or "failed")[:120]})
+                    except Exception as e:
+                        results.append({"user": localpart, "ok": False, "error": str(e)[:120]})
+                return self.send_json({"ok": True, "action": action, "count": len(results), "okCount": ok_count, "results": results})
             parts = [x for x in path.split("/") if x]
             if len(parts)==4 and parts[:2]==["api","rooms"]:
                 room=(parts[2] or "").strip().lower(); 
@@ -1439,9 +1628,20 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
-                if parts[3]=="ban": ej(["ban_account", user, DOMAIN, body.get("reason","admin panel")]); self.audit("user.ban", user)
-                else: ej(["unban_account", user, DOMAIN]); self.audit("user.unban", user)
+                if parts[3]=="ban":
+                    reason = body.get("reason","admin panel")
+                    if not isinstance(reason, str): reason = "admin panel"
+                    ej(["ban_account", user, DOMAIN, reason[:200]]); self.audit("user.ban", user, details=("reason=" + reason[:120]))
+                else:
+                    ej(["unban_account", user, DOMAIN]); self.audit("user.unban", user)
                 return self.send_json({"ok": True})
+            if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="kick":
+                user=(parts[2] or "").strip().lower()
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                kicked_sessions, ok = kick_user(user, DOMAIN)
+                if not ok: return self.send_json({"error":"kick_user_failed"}, 502)
+                self.audit("user.kick", user + "@" + DOMAIN, details=("sessions=" + str(kicked_sessions)))
+                return self.send_json({"ok": True, "kickedSessions": kicked_sessions})
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="password":
                 user=(parts[2] or "").strip().lower(); password=body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
