@@ -158,6 +158,9 @@
             android:label="@string/bot_username_label" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ChannelCommentsActivity" android:exported="false"
             android:label="@string/channel_comments_title" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.VideoViewerActivity" android:exported="false"
+            android:label="@string/media_play" android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".ui.WallActivity" android:exported="false" android:label="@string/tab_wall" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:label="@string/tab_settings" />
         <activity android:name=".ui.WallpaperSettingsActivity" android:exported="false" android:label="Обои чатов" />

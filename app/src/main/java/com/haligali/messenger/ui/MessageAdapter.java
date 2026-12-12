@@ -644,6 +644,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         // reset
         h.imageWrap.setVisibility(View.GONE);
+        stopInlineVideo(h);
         if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
         // A photo sets these again; a recycled video row must not keep a fixed card.
         android.view.ViewGroup.LayoutParams wrapLp = h.imageWrap.getLayoutParams();
@@ -1043,6 +1044,38 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         attachMessageGestures(h.itemView, h, false);
     }
 
+    /** Stop and hide the inline muted video player (recycled rows, any rebind). */
+    private void stopInlineVideo(H h) {
+        if (h == null || h.inlineVideo == null) return;
+        try { h.inlineVideo.stopPlayback(); } catch (Throwable ignored) {}
+        h.inlineVideo.setTag(null);
+        h.inlineVideo.setVisibility(View.GONE);
+    }
+
+    // Fullscreen video viewer long-press: the host chat shows the message
+    // menu when it resumes (the viewer cannot reuse the chat's menu code).
+    private static volatile String pendingMenuPeer;
+    private static volatile String pendingMenuId;
+
+    public static void requestMenuOnReturn(String peer, String msgId) {
+        pendingMenuPeer = peer;
+        pendingMenuId = msgId;
+    }
+
+    /** Returns {peer,msgId} once and clears it, or null. */
+    public static String[] consumePendingMenu() {
+        String peer = pendingMenuPeer;
+        String id = pendingMenuId;
+        pendingMenuPeer = null;
+        pendingMenuId = null;
+        return (peer != null && id != null) ? new String[]{peer, id} : null;
+    }
+
+    @Override public void onViewRecycled(@NonNull H h) {
+        super.onViewRecycled(h);
+        stopInlineVideo(h);
+    }
+
     /**
      * Manual article long-press: the menu opens only after a deliberate
      * ~450ms hold without moving. Quick taps (including double-tap like
@@ -1124,7 +1157,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         ViewGroup group = (ViewGroup) parent;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child == h.image || child == h.fileRow || child == h.articleImage) continue;
+            if (child == h.image || child == h.fileRow || child == h.articleImage
+                    || child == h.inlineVideo) continue;
             boolean art = inArticle || child == h.articleCard;
             View.OnTouchListener listener = art ? h.articleTouchListener : h.likeTouchListener;
             if (listener != null) child.setOnTouchListener(listener);
@@ -1853,8 +1887,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bindVideo(H h, Msg m) {
         Context ctx = h.itemView.getContext();
-        String path = resolvePath(m);
-        boolean hasFrame = path != null;
+        Uri videoUri = resolveVideoUri(m);
+        boolean hasFrame = videoUri != null;
         boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
                 && !m.text.trim().startsWith("🎬")
                 && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
@@ -1883,10 +1917,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             h.image.setBackgroundResource(0);
             h.image.setPadding(0, 0, 0, 0);
-            loadVideoFrame(h, m, path);
-            if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            loadVideoFrame(h, m, videoUri);
+            startInlineVideo(h, m, videoUri);
+            if (h.inlineVideo != null && h.photoTouchListener != null) {
+                h.inlineVideo.setOnTouchListener(h.photoTouchListener);
+            }
             h.imageAction.setVisibility(View.GONE);
         } else {
+            stopInlineVideo(h);
             // No local copy yet: keep the existing file row with the play action,
             // and fetch the file in the background so the frame replaces it.
             maybeDownloadVideo(h, m);
@@ -1934,9 +1972,67 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileRow.setOnClickListener(open);
     }
 
+    /**
+     * Inline muted autoplay, Telegram-style: plays looped without sound
+     * over the poster frame until tapped (tap opens the fullscreen
+     * viewer). Stale prepared callbacks from recycled holders are ignored
+     * via the msg-id tag.
+     */
+    private void startInlineVideo(final H h, final Msg m, final Uri uri) {
+        if (h.inlineVideo == null || uri == null) return;
+        stopInlineVideo(h);
+        if (!com.haligali.messenger.util.MediaPrefs.isAutoplay(h.itemView.getContext())) {
+            if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            return;
+        }
+        h.inlineVideo.setTag(m.id);
+        h.inlineVideo.setOnPreparedListener(mp -> {
+            if (m.id == null || !m.id.equals(h.inlineVideo.getTag()) || h.currentMsg != m) return;
+            try {
+                mp.setVolume(0f, 0f);
+                mp.setLooping(true);
+            } catch (Throwable ignored) {}
+            h.inlineVideo.setVisibility(View.VISIBLE);
+            h.inlineVideo.start();
+            if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
+        });
+        h.inlineVideo.setOnErrorListener((mp, what, extra) -> {
+            if (m.id != null && m.id.equals(h.inlineVideo.getTag())) {
+                h.inlineVideo.setVisibility(View.GONE);
+                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            }
+            return true;
+        });
+        if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+        try {
+            h.inlineVideo.setVideoURI(uri);
+        } catch (Throwable t) {
+            h.inlineVideo.setVisibility(View.GONE);
+        }
+    }
+
+    /** Playable local video source: a real file, or the picked content/file URI. */
+    private static Uri resolveVideoUri(Msg m) {
+        String p = m.mediaLocalPath;
+        if (p != null && !p.isEmpty()) {
+            if (p.startsWith("content://") || p.startsWith("file://")) return Uri.parse(p);
+            File f = new File(p);
+            if (f.exists()) return Uri.fromFile(f);
+        }
+        String iu = m.imageUri;
+        if (iu != null && !iu.isEmpty()) {
+            if (iu.startsWith("content://") || iu.startsWith("file://")) return Uri.parse(iu);
+            if (iu.startsWith("/")) {
+                File f = new File(iu);
+                if (f.exists()) return Uri.fromFile(f);
+            }
+        }
+        return null;
+    }
+
     /** First frame of a local video, rendered into the bubble card. */
-    private void loadVideoFrame(final H h, final Msg m, final String path) {
-        final String cacheKey = "video:" + path;
+    private void loadVideoFrame(final H h, final Msg m, final Uri uri) {
+        final String cacheKey = "video:" + uri;
         android.graphics.Bitmap cached = IMG_CACHE.get(cacheKey);
         if (cached != null && !cached.isRecycled()) {
             h.image.setImageBitmap(cached);
@@ -1944,11 +2040,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         h.image.setTag(cacheKey);
         h.image.setImageDrawable(null);
+        final Context ctx = h.itemView.getContext();
         new Thread(() -> {
             android.graphics.Bitmap frame = null;
             android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
             try {
-                mmr.setDataSource(path);
+                mmr.setDataSource(ctx, uri);
                 frame = mmr.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
             } catch (Throwable ignored) {
             } finally {
@@ -2176,8 +2273,27 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         openNow(h, m);
     }
 
+    private void openVideoViewer(Context ctx, Uri uri, String path, Msg m) {
+        Intent i = new Intent(ctx, VideoViewerActivity.class);
+        if (uri != null) i.putExtra(VideoViewerActivity.EXTRA_URI, uri.toString());
+        if (path != null) i.putExtra(VideoViewerActivity.EXTRA_PATH, path);
+        if (m != null) {
+            i.putExtra(VideoViewerActivity.EXTRA_PEER, m.peer);
+            i.putExtra(VideoViewerActivity.EXTRA_MSG_ID, m.id);
+        }
+        if (!(ctx instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+    }
+
     private void openNow(H h, Msg m) {
         try {
+            if ("video".equals(m.mediaKind)) {
+                Uri vuri = resolveVideoUri(m);
+                if (vuri != null) {
+                    openVideoViewer(h.itemView.getContext(), vuri, resolvePath(m), m);
+                    return;
+                }
+            }
             String path = resolvePath(m);
             if (path == null && m.mediaUrl != null && m.mediaKey != null) {
                 downloadAndOpen(h, m);
@@ -2282,12 +2398,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     android.widget.Toast.makeText(ctx, ctx.getString(R.string.download_saved_to, out.getName()), android.widget.Toast.LENGTH_LONG).show();
                     if (openAfter && !backgrounded[0]) {
                         try {
-                            Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
-                            Intent i = new Intent(Intent.ACTION_VIEW);
-                            String mime = m.mime != null ? m.mime : "*/*";
-                            i.setDataAndType(uri, mime);
-                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.open_file)));
+                            if ("video".equals(m.mediaKind)) {
+                                openVideoViewer(ctx, Uri.fromFile(out), out.getAbsolutePath(), m);
+                            } else {
+                                Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
+                                Intent i = new Intent(Intent.ACTION_VIEW);
+                                String mime = m.mime != null ? m.mime : "*/*";
+                                i.setDataAndType(uri, mime);
+                                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.open_file)));
+                            }
                         } catch (Throwable ignored) {
                             // Saved is enough; file is in hg_download.
                         }
@@ -2550,6 +2670,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
         final ImageView imageAction, fileAction;
         final ImageView videoBadge;
+        final android.widget.VideoView inlineVideo;
         final View likeHeart;
         final View articleLikeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer, btnRow;
@@ -2588,6 +2709,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             progressWrap = v.findViewById(R.id.progressWrap);
             progressText = v.findViewById(R.id.progressText);
             image = v.findViewById(R.id.image);
+            inlineVideo = v.findViewById(R.id.inlineVideo);
             videoBadge = v.findViewById(R.id.videoBadge);
             voiceRow = v.findViewById(R.id.voiceRow);
             btnRow = (android.widget.LinearLayout) v.findViewById(R.id.btnRow);
