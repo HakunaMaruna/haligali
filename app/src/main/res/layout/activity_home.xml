@@ -4,14 +4,16 @@
     android:background="@color/screen_bg" android:fillViewport="true">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:gravity="center_horizontal"
-        android:padding="28dp">
+        android:orientation="vertical" android:gravity="center"
+        android:padding="16dp">
 
         <!-- Single подложка card: brand artwork on top, controls inside it
-             (same standard as login/register screens). -->
+             (same standard as login/register screens). Wider/taller and
+             vertically centered on the welcome screen. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="@drawable/bg_hydra_card"
-            android:padding="20dp">
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:paddingTop="28dp" android:paddingBottom="28dp">
 
             <com.haligali.messenger.ui.HydraBrandView
                 android:id="@+id/hydraBrand"
@@ -19,7 +21,7 @@
                 android:layout_height="wrap_content"
                 android:importantForAccessibility="no" />
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="20dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="24dp">
                 <Button android:id="@+id/btnLogin" android:layout_width="match_parent" android:layout_height="54dp"
                     android:text="@string/btn_login" android:textAllCaps="false" android:textSize="16sp"
                     android:textColor="@color/white" android:background="@drawable/bg_button"/>
@@ -28,7 +30,7 @@
                     android:textColor="@color/hg_primary_text" android:background="@drawable/chip_bg"/>
             </LinearLayout>
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp"
                 android:orientation="horizontal" android:gravity="center" android:padding="8dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/noir_theme" android:textColor="@color/text_secondary" android:textSize="13sp"/>
