@@ -2137,7 +2137,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // centered inside it with equal insets on both sides instead of
             // sizing the plate to a fixed-width player.
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 6);
+                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 4);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
@@ -2148,7 +2148,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            setChildMarginsDp(h, h.metaRow, 12, 2, 12, 10);
+            setChildMarginsDp(h, h.metaRow, 12, 4, 12, 6);
             if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
