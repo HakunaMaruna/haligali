@@ -84,6 +84,36 @@
 
   function card(title,kpi,sub,extra=''){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div>${extra}</div>`; }
 
+  function monitorBlock(d, sys){
+    const problems=[];
+    const srv = d.server||{}; const mem=sys.memory||{}; const disk=sys.disk||{}; const cpu=sys.cpu||{};
+    if(!srv.online) problems.push('ejabberd недоступен');
+    if((mem.percent||0) >= 90) problems.push('Память: ' + (mem.percent||0) + '%');
+    if((disk.percent||0) >= 90) problems.push('Диск: ' + (disk.percent||0) + '%');
+    if((cpu.percent||0) >= 95) problems.push('CPU: ' + (cpu.percent||0) + '%');
+    const ok = problems.length===0;
+    const n = problems.length;
+    const word = n===1 ? 'проблема' : (n>=2 && n<=4 ? 'проблемы' : 'проблем');
+    const title = ok ? 'Всё доступно' : ('Найдено ' + n + ' ' + word);
+    const icon = ok ? '&#10003;' : '&#9888;';
+    const color = ok ? 'var(--green,#4caf7d)' : 'var(--amber,#f0b45c)';
+    const bg = ok ? 'rgba(74,216,127,.10)' : 'rgba(240,180,92,.12)';
+    const border = ok ? 'rgba(74,216,127,.35)' : 'rgba(240,180,92,.45)';
+    const details = ok
+      ? '<span class="muted">Сервисы и ресурсы в норме</span>'
+      : '<span class="muted">' + problems.map(esc).join(' · ') + '</span>';
+    return `<div class="panel" style="padding:14px 16px;display:flex;align-items:center;gap:14px;border:1px solid ${border};background:${bg}">
+      <div style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:${color};color:#111;font-weight:700;font-size:18px;flex:0 0 36px">${icon}</div>
+      <div style="min-width:0"><div style="font-weight:700;color:var(--fg);font-size:15px">${esc(title)}</div><div style="margin-top:2px;font-size:13px">${details}</div></div>
+      <div style="margin-left:auto">${ok?pill('OK','pillGreen'):pill('attention','pillAmber')}</div>
+    </div>`;
+  }
+
+  function renderLoading(title){
+    if(!$content) return;
+    $content.innerHTML = `<div class="pageHead"><div><h1>${esc(title)}</h1><p>Загрузка данных…</p></div></div><div class="panel"><div class="empty">Загрузка…</div></div>`;
+  }
+
   let dashboardLoading=false;
   async function renderDashboard(){
     if(!$content || dashboardLoading) return;
@@ -92,18 +122,30 @@
   }
   async function renderDashboardInner(){
     if(!$content) return;
+    renderLoading('Дашборд');
     let d=null,h=[];
-    try { d=await apiFetch('/api/dashboard'); h=await apiFetch('/api/dashboard/history'); } catch(e){}
+    try {
+      const [dr, hr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history')]);
+      if (dr.status==='fulfilled') d = dr.value;
+      if (hr.status==='fulfilled') h = hr.value;
+    } catch(e){}
     if(!d || d.error){
-      $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд ejabberd</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
+      $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
     }
     const sys=d.system||{}; const mem=sys.memory||{}; const disk=sys.disk||{}; const cpu=sys.cpu||{}; const xmpp=d.xmpp||{};
     const cards=d.cards||{}; 
     const users=d.users||[]; const onlineSet=new Set((d.onlineSessions||[]).map(j=>j.split('/')[0]));
     const channels=d.channels||[];
     const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${title}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${value}</div><div class="sub">${sub||''}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
+    // update header
+    const hdrStatus = document.getElementById('hdrStatus');
+    if(hdrStatus){ const on = !!(d.server&&d.server.online); hdrStatus.textContent = on ? 'online' : 'offline'; hdrStatus.className = 'pill ' + (on ? 'pillGreen' : 'pillRed'); }
+    const hdrDomain = document.getElementById('hdrDomain');
+    if(hdrDomain) hdrDomain.textContent = (d.server&&d.server.domain) || '—';
+
     $content.innerHTML = `
-      <div class="pageHead"><div><h1>Дашборд ejabberd</h1><p>Live ejabberd + XMPP + серверные метрики.</p></div><div class="rowActions"><button class="btn" id="refresh">Обновить</button><button class="btn btnPrimary">+ Канал</button></div></div>
+      <div class="pageHead"><div><h1>Дашборд</h1><p>Состояние сервера и ejabberd.</p></div><div class="rowActions"><button class="btn" id="refresh">Обновить</button></div></div>
+      ${monitorBlock(d, sys)}
       <div class="cards">
         ${card('Пользователи',cards.users||0,'registered')}
         ${card('Активные сессии',cards.online||0,'online')}
@@ -136,6 +178,7 @@
 
   async function renderUsers(){
     if(!$content) return;
+    renderLoading('Пользователи');
     let users=[];
     try { users=await apiFetch('/api/users'); } catch(e){ users=[]; }
     if(users.error) users=[];
@@ -165,6 +208,7 @@
 
   async function renderBots(){
     if(!$content) return;
+    renderLoading('Боты');
     let bots=[];
     try{ const d=await apiFetch('/api/bots'); bots=(d&&d.bots)||[]; }catch(e){ bots=[]; }
     $content.innerHTML=`
@@ -198,7 +242,7 @@
   }
 
   async function renderRooms(){
-    if(!$content) return; let rooms=[];
+    if(!$content) return; renderLoading('MUC-комнаты / Каналы'); let rooms=[];
     try { rooms=await apiFetch('/api/rooms'); } catch(e){ rooms=[]; } if(rooms.error) rooms=[];
     $content.innerHTML=`
       <div class="pageHead"><div><h1>MUC-комнаты / Каналы</h1><p>MUC ` + '`XEP-0045`' + `, persistent/moderated/members-only/public, MAM, roles.</p></div><button class="btn btnPrimary" id="newRoom">+ Канал</button></div>
@@ -226,7 +270,8 @@
   function card(title,kpi,sub){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div></div>`; }
 
   async function renderMessages(){
-    if(!$content) return; let d={};
+    if(!$content) return;
+    renderLoading('Сообщения / MAM'); let d={};
     try { d=await fetchAdminJson('/api/messages'); } catch(e){ pageError('Сообщения / MAM',e); return; }
     const accounts=d.accounts||d.userRows||[];
     $content.innerHTML=`
@@ -261,21 +306,24 @@
   }
 
   async function renderVhosts(){
-    if(!$content) return; let rows=[];
+    if(!$content) return;
+    renderLoading('Домены / vhosts'); let rows=[];
     try { rows=await fetchAdminJson('/api/vhosts'); } catch(e){ pageError('Домены',e); return; }
     if(!Array.isArray(rows)) rows=[]; const registered=rows.reduce((a,r)=>a+(r.registered||0),0); const online=rows.reduce((a,r)=>a+(r.online||0),0);
     $content.innerHTML=`<div class="pageHead"><div><h1>Домены / Vhosts</h1><p>` + '`registered_vhosts`' + `, ` + '`registered_users`' + `, ` + '`connected_users_vhost`' + `.</p></div></div><div class="cards">${card('Vhosts',rows.length,'registered')}${card('Registered',registered,'users')}${card('Online',online,'sessions')}</div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Vhost</th><th class="right">Registered</th><th class="right">Online</th><th class="right">Sessions</th></tr></thead><tbody>${rows.length?rows.map(v=>`<tr><td class="mono">${esc(v.vhost||v.host)}</td><td class="right">${esc(v.registered||0)}</td><td class="right">${esc(v.online||0)}</td><td class="right">${esc(v.onlineSessions||v.connected||0)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">Нет vhosts</td></tr>'}</tbody></table></div></div>`;
   }
 
   async function renderModules(){
-    if(!$content) return; let d={};
+    if(!$content) return;
+    renderLoading('Модули ejabberd'); let d={};
     try { d=await fetchAdminJson('/api/modules'); } catch(e){ pageError('Модули',e); return; }
     const installed=d.installed||[]; const available=d.available||[];
     $content.innerHTML=`<div class="pageHead"><div><h1>Модули</h1><p>` + '`modules_installed`' + ` + ` + '`modules_available`' + `. Read-only; не устанавливаем contributed modules.</p></div></div><div class="cards">${card('Installed',installed.length,'contributed installed')}${card('Available',available.length,'contributed available')}</div><div class="grid2"><div class="panel"><div class="panelHead"><h2>Installed</h2></div><div class="tableWrap"><table><tbody>${installed.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет contributed modules</td></tr>'}</tbody></table></div></div><div class="panel"><div class="panelHead"><h2>Available</h2></div><div class="tableWrap"><table><tbody>${available.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет available modules</td></tr>'}</tbody></table></div></div></div>`;
   }
 
   async function renderLogs(){
-    if(!$content) return; let d={};
+    if(!$content) return;
+    renderLoading('Логи'); let d={};
     try { d=await fetchAdminJson('/api/logs'); } catch(e){ pageError('Логи',e); return; }
     $content.innerHTML=`<div class="pageHead"><div><h1>Логи</h1><p>Только ` + '`get_loglevel`' + `; содержимое логов не выдаётся, сообщения не показываются.</p></div><div class="rowActions"><button class="btn" id="refreshLogs">Обновить</button><button class="btn" id="rotateLogs">Rotate</button><button class="btn" id="reopenLogs">Reopen</button></div></div><div class="cards">${card('Log level',d.loglevel||d.level||'—','current')}</div><div class="panel"><p class="muted">` + '`rotate_log`' + ` + ` + '`reopen_log`' + `; ` + '`set_loglevel`' + ` в панель не вынесен.</p></div>`;
     document.getElementById('refreshLogs')?.addEventListener('click',renderLogs);
@@ -288,7 +336,8 @@
   }
 
   async function renderSettings(){
-    if(!$content) return; let d={};
+    if(!$content) return;
+    renderLoading('Настройки'); let d={};
     try { d=await fetchAdminJson('/api/settings'); } catch(e){ pageError('Настройки',e); return; }
     const entries=Object.entries(d).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
     $content.innerHTML=`<div class="pageHead"><div><h1>Настройки</h1><p>Безопасный read-only runtime summary. ` + '`dump_config`' + ` не выдаётся, секреты не показываются, конфиг не меняется.</p></div></div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('')}</tbody></table></div></div>`;
@@ -299,13 +348,15 @@
   }
 
   async function renderAcl(){
-    if(!$content) return; let d={};
+    if(!$content) return;
+    renderLoading('ACL / права'); let d={};
     try { d=await fetchAdminJson('/api/acl'); } catch(e){ pageError('ACL / права',e); return; }
     $content.innerHTML=`<div class="pageHead"><div><h1>ACL / права</h1><p>Read-only ` + '`acl`' + `, ` + '`access_rules`' + `, ` + '`api_permissions`' + `. Секреты вычищаются; ` + '`api_permissions`' + `/` + '`acl`' + ` не изменяются.</p></div></div>${jsonPanel('acl',d.acl)}${jsonPanel('access_rules',d.access_rules)}${jsonPanel('api_permissions',d.api_permissions)}`;
   }
 
   async function renderSessions(){
     if(!$content) return;
+    renderLoading('Сессии');
     let sessions=[]; let loadError='';
     try {
       const data=await apiFetch('/api/sessions');
