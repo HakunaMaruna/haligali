@@ -177,6 +177,12 @@
     const hdrDomain = document.getElementById('hdrDomain');
     if(hdrDomain) hdrDomain.textContent = (d.server&&d.server.domain) || '—';
 
+    const net = (sys && sys.net) || {};
+    const bkp = d.backups || {};
+    const rxRate = fmtBytes(net.rxBps||0) + '/s';
+    const txRate = fmtBytes(net.txBps||0) + '/s';
+    const lastBackupAge = bkp.lastAgeSec!=null ? fmtUptime(bkp.lastAgeSec) + ' назад' : 'нет';
+    const bkpDisk = bkp.disk || {};
     $content.innerHTML = `
       <div class="pageHead"><div><h1>Дашборд</h1><p>Состояние сервера и ejabberd.</p></div><div class="rowActions"><span class="muted" id="dataFresh">Данные: ${esc(fmtAgo(updatedAt))}${esc(sourceLabel)}</span><button class="btn" id="refresh">Обновить</button></div></div>
       <div id="monitorBox">${monitorBlock(d, sys, null)}</div>
@@ -193,7 +199,10 @@
         ${serverMetric('Uptime',fmtUptime(sys.uptimeSeconds),'server',Math.min(100,(sys.uptimeSeconds||0)/86400),'#8ff0b4','uptimeSeconds')}
       </div>
       <div class="cards">
-        ${card('Load 1 / 5 / 15',[(cpu.load||[])[0],(cpu.load||[])[1],(cpu.load||[])[2]].map(x=>Number(x||0).toFixed(2)).join(' / '),'CPU load') + ''}
+        ${card('Трафик ↓ RX', rxRate, 'всего ' + fmtBytes(net.rxBytes||0))}
+        ${card('Трафик ↑ TX', txRate, 'всего ' + fmtBytes(net.txBytes||0))}
+        ${card('Бэкапы', bkp.count||0, 'последний: ' + lastBackupAge)}
+        ${card('Хранилище бэкапов', fmtBytes(bkp.totalSize||0), fmtBytes(bkpDisk.free||0) + ' свободно')}
       </div>
       <div class="panel" style="padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <span class="muted">История:</span>
@@ -202,7 +211,19 @@
       </div>
       <div class="grid2">
         <div class="panel"><div class="panelHead"><h2>Метрики CPU / Memory / Disk</h2><span class="muted">${h.length} точек</span></div><div class="card">${spark(h,'cpu','#7c5cff')}${spark(h,'memoryPercent','#4ad8ff')}${spark(h,'diskPercent','#ffb454')}</div></div>
+        <div class="panel"><div class="panelHead"><h2>Трафик сети (реальный)</h2><span class="muted">RX/TX</span></div><div class="card"><div class="muted" style="margin-bottom:8px">↓ ${esc(rxRate)} · ↑ ${esc(txRate)}</div>${spark(h,'rxBps','#4ad8ff')}${spark(h,'txBps','#8ff0b4')}</div></div>
+      </div>
+      <div class="grid2">
         <div class="panel"><div class="panelHead"><h2>XMPP</h2></div><div class="card">MAM ${xmpp.mamCount||0} · Offline ${xmpp.offline||0} · Occupants ${xmpp.mucOccupants||0}${spark(h,'mamCount','#d4b7ff')}</div></div>
+        <div class="panel"><div class="panelHead"><h2>Сервер бэкапов / хранилище</h2>${pill((bkp.count||0)+' файлов',(bkp.count>0?'pillGreen':'pillYellow'))}</div>
+          <div class="card" style="display:flex;flex-direction:column;gap:8px">
+            <div><span class="muted">Путь:</span> <span class="mono">${esc(bkp.path||'/var/lib/hg-server-admin/backups')}</span></div>
+            <div><span class="muted">Последний бэкап:</span> <strong>${esc(lastBackupAge)}</strong>${bkp.last?.name?` <span class="muted mono">(${esc(bkp.last.name)})</span>`:''}</div>
+            <div><span class="muted">Размер хранилища:</span> ${esc(fmtBytes(bkp.totalSize||0))} · <span class="muted">свободно на диске:</span> ${esc(fmtBytes(bkpDisk.free||0))}</div>
+            <div class="rowActions" style="margin-top:4px"><button class="btn btnSm" id="dashBackupNow">Создать бэкап</button><button class="btn btnSm" id="dashBackupRefresh">Обновить</button></div>
+            <div id="dashBackupOut" class="muted" style="font-size:12px"></div>
+          </div>
+        </div>
       </div>
       <div class="panel"><div class="panelHead"><h2>Каналы и MUC-комнаты</h2>${pill(channels.length+' total','pillPurple')}</div><div class="tableWrap"><table>
         <thead><tr><th>Канал</th><th>JID</th><th class="right">Occupants</th></tr></thead><tbody>
@@ -213,6 +234,12 @@
         ${users.length?users.map(u=>{const bare=(u.jid||'').split('/')[0]; return `<tr><td><div class="userCell"><div class="avatar">${esc((u.jid||'?').slice(0,1).toUpperCase())}</div><strong>${esc((u.jid||'').split('@')[0])}</strong></div></td><td class="mono muted">${esc(u.jid)}</td><td>${(u.online||onlineSet.has(bare))?pill('online','pillGreen'):pill('offline')}</td></tr>`;}).join(''):'<tr><td colspan="3" class="empty">Нет пользователей</td></tr>'}
       </tbody></table></div></div>`;
     document.getElementById('refresh')?.addEventListener('click', renderDashboard);
+    document.getElementById('dashBackupRefresh')?.addEventListener('click', renderDashboard);
+    document.getElementById('dashBackupNow')?.addEventListener('click', async ()=>{
+      const out=document.getElementById('dashBackupOut'); if(out) out.textContent='Создаю бэкап...';
+      try{ const r=await apiFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if(out) out.textContent='Готово: '+(r.backup?.name||r.name||'ok'); renderDashboard(); }
+      catch(e){ if(out) out.textContent='Ошибка: '+(e.message||e); }
+    });
     document.querySelectorAll('[data-range]').forEach(btn=>btn.addEventListener('click', ()=>{
       metricsRange = btn.getAttribute('data-range') || '1h';
       renderDashboard();

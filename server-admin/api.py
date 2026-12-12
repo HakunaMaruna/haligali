@@ -351,6 +351,41 @@ def read_cpu():
     except Exception:
         return 0, 0
 
+_net_prev = None
+
+def net_bytes():
+    rx = tx = 0
+    try:
+        with open('/proc/net/dev') as f:
+            for line in f.readlines()[2:]:
+                if ':' not in line:
+                    continue
+                iface, rest = line.split(':', 1)
+                iface = iface.strip()
+                if iface == 'lo':
+                    continue
+                parts = rest.split()
+                if len(parts) >= 16:
+                    rx += int(parts[0])
+                    tx += int(parts[8])
+    except Exception:
+        pass
+    return rx, tx
+
+def net_rate():
+    global _net_prev
+    now = time.time()
+    rx, tx = net_bytes()
+    if _net_prev is None:
+        _net_prev = (now, rx, tx)
+        return {"rxBytes": rx, "txBytes": tx, "rxBps": 0.0, "txBps": 0.0}
+    pt, prx, ptx = _net_prev
+    dt = max(0.001, now - pt)
+    rx_bps = max(0.0, (rx - prx) / dt)
+    tx_bps = max(0.0, (tx - ptx) / dt)
+    _net_prev = (now, rx, tx)
+    return {"rxBytes": rx, "txBytes": tx, "rxBps": round(rx_bps, 2), "txBps": round(tx_bps, 2)}
+
 def cpu_percent():
     global _prev_cpu
     total, idle = read_cpu()
@@ -842,14 +877,46 @@ def acl_snapshot():
         try: os.unlink(tmp_host)
         except FileNotFoundError: pass
 
+def backup_metrics():
+    try:
+        items = list_backups()
+        if isinstance(items, dict):
+            items = items.get("items", [])
+    except Exception:
+        items = []
+    total_size = sum(int(x.get("size") or 0) for x in items)
+    last = items[0] if items else None
+    last_age = None
+    if last and last.get("mtime"):
+        try:
+            mt = last["mtime"]
+            if isinstance(mt, (int, float)):
+                last_age = int(time.time() - (mt / 1000.0))
+            else:
+                last_age = int(time.time() - time.mktime(time.strptime(str(mt), "%Y-%m-%dT%H:%M:%SZ")))
+        except Exception:
+            last_age = None
+    # disk for backup dir
+    path = BACKUP_DIR
+    bdisk = {"total":0,"used":0,"free":0,"percent":0}
+    try:
+        u = shutil.disk_usage(path if os.path.exists(path) else "/")
+        bdisk = {"total": u.total, "used": u.used, "free": u.free, "percent": round(u.used / u.total * 100, 1) if u.total else 0}
+    except Exception:
+        pass
+    return {"count": len(items), "totalSize": total_size, "last": last, "lastAgeSec": last_age, "path": path, "disk": bdisk}
+
 def snapshot():
     online = connected_users(); registered = registered_users(); muc = rooms()
     cpu = cpu_percent(); m = mem(); d = disk(); l = loadavg(); up = uptime()
+    net = net_rate()
+    bkp = backup_metrics()
     metrics = {
         "cpu": cpu, "memoryPercent": m["percent"], "diskPercent": d["percent"],
         "load1": round(l[0],2), "load5": round(l[1],2), "load15": round(l[2],2),
         "uptimeSeconds": up, "users": len(registered), "online": len(online),
         "muc": len(muc), "mamCount": mam_count(), "offline": offline_count(),
+        "rxBps": net.get("rxBps", 0.0), "txBps": net.get("txBps", 0.0),
     }
     sample = {"time": int(time.time() * 1000), **metrics}
     with _lock: _history.append(sample)
@@ -859,8 +926,9 @@ def snapshot():
         "generatedAt": sample["time"],
         "server": {"domain": DOMAIN, "muc": MUC_SERVICE, "online": len(online) > 0},
         "cards": {"users": len(registered), "online": len(online), "muc": len(muc), "messages": sample["mamCount"] + sample["offline"]},
-        "system": {"cpu": {"percent": cpu, "load": l}, "memory": m, "disk": d, "uptimeSeconds": up},
+        "system": {"cpu": {"percent": cpu, "load": l}, "memory": m, "disk": d, "uptimeSeconds": up, "net": net},
         "xmpp": {"mamCount": sample["mamCount"], "offline": sample["offline"], "mucOccupants": sum(x.get("occupants") or 0 for x in muc)},
+        "backups": bkp,
         "channels": muc,
         "users": [{"jid": u, "online": u.split("/")[0].lower() in online_bare} for u in registered],
         "onlineSessions": online,
@@ -880,7 +948,7 @@ _metrics_writes = 0
 _last_metrics_ts = 0
 
 _METRICS_COLUMNS = ("cpu", "memoryPercent", "diskPercent", "load1", "load5", "load15",
-                    "uptimeSeconds", "users", "online", "muc", "mamCount", "offline")
+                    "uptimeSeconds", "users", "online", "muc", "mamCount", "offline", "rxBps", "txBps")
 
 
 def metrics_init():
@@ -898,8 +966,14 @@ def metrics_init():
                     cpu REAL, memoryPercent REAL, diskPercent REAL,
                     load1 REAL, load5 REAL, load15 REAL,
                     uptimeSeconds INTEGER, users INTEGER, online INTEGER,
-                    muc INTEGER, mamCount INTEGER, offline INTEGER
+                    muc INTEGER, mamCount INTEGER, offline INTEGER,
+                    rxBps REAL, txBps REAL
                 )""")
+            for col in ("rxBps", "txBps"):
+                try:
+                    conn.execute(f"ALTER TABLE metrics ADD COLUMN {col} REAL")
+                except Exception:
+                    pass
             conn.execute("CREATE INDEX IF NOT EXISTS idx_metrics_ts ON metrics(ts)")
             conn.commit()
             metrics_prune(conn)
@@ -944,10 +1018,10 @@ def record_metrics(sample):
                 return
             conn = sqlite3.connect(METRICS_DB, timeout=5)
             try:
+                cols = ", ".join(_METRICS_COLUMNS)
+                placeholders = ", ".join(["?"] * (1 + len(_METRICS_COLUMNS)))
                 conn.execute(
-                    "INSERT INTO metrics(ts, cpu, memoryPercent, diskPercent, load1, load5, load15,"
-                    " uptimeSeconds, users, online, muc, mamCount, offline)"
-                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    f"INSERT INTO metrics(ts, {cols}) VALUES({placeholders})",
                     (now,) + tuple(sample.get(k) for k in _METRICS_COLUMNS),
                 )
                 conn.commit()
@@ -996,7 +1070,8 @@ def history(range_key="1h", points=240):
                         " AVG(cpu) AS cpu, AVG(memoryPercent) AS memoryPercent, AVG(diskPercent) AS diskPercent,"
                         " AVG(load1) AS load1, AVG(load5) AS load5, AVG(load15) AS load15,"
                         " MAX(uptimeSeconds) AS uptimeSeconds, AVG(users) AS users, AVG(online) AS online,"
-                        " AVG(muc) AS muc, MAX(mamCount) AS mamCount, MAX(offline) AS offline"
+                        " AVG(muc) AS muc, MAX(mamCount) AS mamCount, MAX(offline) AS offline,"
+                        " AVG(rxBps) AS rxBps, AVG(txBps) AS txBps"
                         " FROM metrics WHERE ts >= ? GROUP BY bucket ORDER BY bucket ASC",
                         (bucket, since),
                     )
@@ -1127,12 +1202,18 @@ def status_snapshot():
 
     # Host resources
     try:
-        m = mem(); d = disk(); cpu = cpu_percent()
+        m = mem(); d = disk(); cpu = cpu_percent(); net = net_rate()
     except Exception:
-        m = {"percent": 0}; d = {"percent": 0}; cpu = 0
+        m = {"percent": 0}; d = {"percent": 0}; cpu = 0; net = {"rxBps":0,"txBps":0}
     components["memory"] = {"ok": m.get("percent", 0) < 90, "percent": m.get("percent", 0)}
     components["disk"] = {"ok": d.get("percent", 0) < 90, "percent": d.get("percent", 0)}
     components["cpu"] = {"ok": cpu < 95, "percent": cpu}
+    components["net"] = {"ok": True, "rxBps": net.get("rxBps", 0), "txBps": net.get("txBps", 0)}
+    try:
+        bkp = backup_metrics()
+        components["backup"] = {"ok": bkp.get("count", 0) > 0, "count": bkp.get("count", 0), "lastAgeSec": bkp.get("lastAgeSec"), "totalSize": bkp.get("totalSize")}
+    except Exception:
+        components["backup"] = {"ok": None}
     if m.get("percent", 0) >= 90:
         problems.append({"code": "memory", "title": "Память: %s%%" % m.get("percent"), "severity": "critical"})
     if d.get("percent", 0) >= 90:
@@ -1616,6 +1697,15 @@ class Handler(BaseHTTPRequestHandler):
         if disk.get("percent") is not None: add("ejabberd_host_disk_percent", disk.get("percent"), "Host disk percent", "gauge")
         if disk.get("used") is not None: add("ejabberd_host_disk_used_bytes", int(disk.get("used") or 0), "Host disk used bytes", "gauge")
         if sysm.get("uptimeSeconds") is not None: add("ejabberd_host_uptime_seconds", int(sysm.get("uptimeSeconds") or 0), "Host uptime seconds", "gauge")
+        net = sysm.get("net") or {}
+        if net.get("rxBps") is not None: add("ejabberd_host_net_rx_bps", float(net.get("rxBps") or 0), "Host network RX bytes/sec", "gauge")
+        if net.get("txBps") is not None: add("ejabberd_host_net_tx_bps", float(net.get("txBps") or 0), "Host network TX bytes/sec", "gauge")
+        if net.get("rxBytes") is not None: add("ejabberd_host_net_rx_bytes_total", int(net.get("rxBytes") or 0), "Host network RX bytes total", "counter")
+        if net.get("txBytes") is not None: add("ejabberd_host_net_tx_bytes_total", int(net.get("txBytes") or 0), "Host network TX bytes total", "counter")
+        bkp = snap.get("backups") or {}
+        if bkp.get("count") is not None: add("ejabberd_backups_count", int(bkp.get("count") or 0), "Backup files count", "gauge")
+        if bkp.get("totalSize") is not None: add("ejabberd_backups_total_bytes", int(bkp.get("totalSize") or 0), "Backup files total size bytes", "gauge")
+        if bkp.get("lastAgeSec") is not None: add("ejabberd_backup_last_age_seconds", int(bkp.get("lastAgeSec") or 0), "Seconds since last backup", "gauge")
         # cert
         tls = comps.get("tls") or {}
         if tls.get("daysLeft") is not None:
