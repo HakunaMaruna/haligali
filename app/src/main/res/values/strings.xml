@@ -190,6 +190,13 @@
     <string name="channel_invite_cancel">Отмена</string>
     <string name="channel_invite_failed">Не удалось пригласить</string>
     <string name="channel_invite_pick">Выберите друзей для приглашения</string>
+    <string name="channel_members_all">Все участники</string>
+    <string name="channel_members_subtitle">Администраторы, участники и забаненные</string>
+    <string name="room_section_admins">Администраторы</string>
+    <string name="room_section_participants">Участники</string>
+    <string name="room_section_banned">Забаненные</string>
+    <string name="room_owner_label">владелец</string>
+    <string name="room_admin_label">админ</string>
     <string name="channel_invite_subscribers">Пригласить подписчиков</string>
     <string name="channel_invite_screen_hint">Выберите друзей или найдите пользователя. В канал попадут только те, кто примет приглашение.</string>
     <string name="channel_invite_already">Приглашение уже отправлено</string>

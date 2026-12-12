@@ -753,6 +753,52 @@ public class XmppManager {
     }
 
     /** Bare JIDs of channel members (owner/admin list may be unavailable to subscribers). */
+    /** Owners of a room (affiliation), bare JIDs. */
+    public java.util.List<String> channelOwners(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null || roomJid == null) return out;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return out;
+            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getOwners()) {
+                try {
+                    org.jxmpp.jid.Jid j = a.getJid();
+                    if (j != null) out.add(j.asBareJid().toString());
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
+        }
+        return out;
+    }
+
+    /** Bare JIDs of currently present room occupants (real JID when the room is not anonymous). */
+    public java.util.List<String> roomOccupantBareJids(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null || roomJid == null) return out;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return out;
+            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
+                try {
+                    org.jivesoftware.smackx.muc.Occupant occ = muc.getOccupant(full);
+                    String bare = null;
+                    if (occ != null && occ.getJid() != null) {
+                        String js = occ.getJid().toString();
+                        if (!js.startsWith(roomJid)) bare = occ.getJid().asBareJid().toString();
+                    }
+                    if (bare == null && occ != null && occ.getNick() != null) {
+                        bare = occ.getNick().toString() + "@" + domain;
+                    }
+                    if (bare != null && !out.contains(bare)) out.add(bare);
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "occupants failed " + roomJid + ": " + t);
+        }
+        return out;
+    }
+
     public java.util.List<String> channelMembers(String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null || roomJid == null) return out;

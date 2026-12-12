@@ -56,7 +56,6 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private EditText descriptionField;
     private SwitchCompat omemoSwitch;
     private TextView memberCount;
-    private LinearLayout memberList;
 
     // Roles / privacy / admins (channel one-way publishing).
     private TextView roleLabel;
@@ -129,7 +128,6 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         descriptionField = findViewById(R.id.channelDescription);
         omemoSwitch = findViewById(R.id.omemoSwitch);
         memberCount = findViewById(R.id.memberCount);
-        memberList = findViewById(R.id.memberList);
 
         channelNameField = findViewById(R.id.channelName);
         if (channelNameField != null) channelNameField.setText(title);
@@ -516,7 +514,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     /** The subscriber list changes after an invitation; refresh it on return. */
     @Override protected void onResume() {
         super.onResume();
-        if (memberList != null && roomJid != null && !roomJid.isEmpty()) loadMembers();
+        if (roomJid != null && !roomJid.isEmpty()) loadMembers();
     }
 
     /** Open the full-screen invite list: invitations only, never a direct add. */
@@ -897,12 +895,17 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void loadMembers() {
+        // Settings shows only the count; the full searchable list (with
+        // sections for admins/participants/banned) lives in RoomMembersActivity.
         new Thread(() -> {
             List<String> members = new ArrayList<>();
+            List<String> admins = new ArrayList<>();
             try { members = xmpp.channelMembers(roomJid); } catch (Throwable ignored) {}
+            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
             final List<String> list = members;
+            final List<String> adminList = admins;
             // An invitation is not a subscription: people who have not accepted
-            // yet are listed with the "Приглашён" mark and left out of the count.
+            // yet are left out of the count.
             final List<String> pending = com.haligali.messenger.util.ChannelInviteStore.sent(this, roomJid);
             runOnUiThread(() -> {
                 int accepted = 0;
@@ -913,34 +916,16 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     }
                     if (!waiting) accepted++;
                 }
-                memberCount.setText(getResources().getQuantityString(
-                        R.plurals.channel_members_count, accepted, accepted));
-                if (memberList.getVisibility() == android.view.View.VISIBLE) {
-                memberList.removeAllViews();
-                for (String jid : list) {
-                    boolean waiting = false;
-                    for (String p : pending) {
-                        if (p.equalsIgnoreCase(jid)) { waiting = true; break; }
+                for (String a : adminList) {
+                    boolean known = false;
+                    for (String jid : list) {
+                        if (jid.equalsIgnoreCase(a)) { known = true; break; }
                     }
-                    LinearLayout line = new LinearLayout(this);
-                    line.setOrientation(LinearLayout.HORIZONTAL);
-                    line.setPadding(0, 4, 0, 4);
-                    TextView name = new TextView(this);
-                    name.setText(XmppManager.displayName(jid));
-                    name.setTextColor(getColor(R.color.text_secondary));
-                    name.setTextSize(13);
-                    line.addView(name);
-                    final String memberJid = jid;
-                    line.setOnClickListener(v -> showMemberActions(memberJid));
-                    if (waiting) {
-                        TextView mark = new TextView(this);
-                        mark.setText(" · " + getString(R.string.channel_invited));
-                        mark.setTextColor(getColor(R.color.hg_accent));
-                        mark.setTextSize(13);
-                        line.addView(mark);
-                    }
-                    memberList.addView(line);
+                    if (!known) accepted++;
                 }
+                if (memberCount != null) {
+                    memberCount.setText(getResources().getQuantityString(
+                            R.plurals.channel_members_count, accepted, accepted));
                 }
             });
         }, "channel-members").start();
