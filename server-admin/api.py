@@ -2,6 +2,7 @@
 """HaliGali ejabberd admin dashboard API. Run on server; admin-only."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import html as _html
 import json
 import math
 import os
@@ -344,6 +345,26 @@ def public_rooms_snapshot():
         return out
     return {"generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "rooms": cached("public-rooms", 30, load)}
+
+
+def _landing_meta(kind, name):
+    """(title, description, image_url) for a public landing/OpenGraph preview."""
+    lname = (name or "").strip().lower()
+    if kind in ("b", "u", "chat"):
+        for bot in public_bots_snapshot().get("bots", []):
+            if bot.get("name") == lname:
+                image = "https://xmpp.h2onetwork.pro/api/public/bots/%s/avatar" % lname
+                return (bot.get("displayName") or lname,
+                        bot.get("description") or bot.get("about") or "Бот Hydra.", image)
+    if kind in ("c", "join"):
+        for room in public_rooms_snapshot().get("rooms", []):
+            if room.get("name") == lname:
+                return (room.get("title") or lname,
+                        room.get("description") or "Канал Hydra.", "")
+        return ("@" + lname, "Откройте канал в приложении Hydra.", "")
+    if kind in ("u", "chat"):
+        return ("@" + lname, "Пользователь Hydra.", "")
+    return ("Hydra", "Откройте ссылку в приложении Hydra.", "")
 
 
 def bot_avatar_bytes(name):
@@ -955,6 +976,55 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def serve_landing(self, path):
+        """Landing page with per-entity OpenGraph tags (link previews unfurl
+        channel/group/bot name, description and bot photo like website links)."""
+        m = re.fullmatch(r"/(c|join|chat|u|b)/([a-z0-9._-]+)", path or "")
+        kind = m.group(1) if m else ""
+        name = m.group(2) if m else ""
+        title, desc, image = _landing_meta(kind, name)
+        template = None
+        for cand in (os.path.join(STATIC_ROOT, "landing", "link.html"),
+                     os.path.join(STATIC_ROOT, "link.html"),
+                     "/opt/haligali-server-admin/landing/link.html"):
+            try:
+                with open(cand, encoding="utf-8") as f:
+                    template = f.read()
+                break
+            except OSError:
+                continue
+        if template is None:
+            template = ("<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
+                        "<title>Hydra</title></head><body><h1>Hydra</h1>"
+                        "<p>Откройте ссылку в приложении Hydra.</p></body></html>")
+        metas = [
+            '<meta property="og:type" content="website">',
+            '<meta property="og:site_name" content="Hydra">',
+            '<meta property="og:title" content="%s">' % _html.escape(title, quote=True),
+            '<meta property="og:description" content="%s">' % _html.escape(desc, quote=True),
+            '<meta name="description" content="%s">' % _html.escape(desc, quote=True),
+            '<meta name="twitter:card" content="summary">',
+            '<meta name="twitter:title" content="%s">' % _html.escape(title, quote=True),
+            '<meta name="twitter:description" content="%s">' % _html.escape(desc, quote=True),
+        ]
+        if image:
+            metas.append('<meta property="og:image" content="%s">' % _html.escape(image, quote=True))
+            metas.append('<meta name="twitter:image" content="%s">' % _html.escape(image, quote=True))
+        head = "<title>%s — Hydra</title>\n%s" % (_html.escape(title), "\n".join(metas))
+        if "<title>Hydra — открыть ссылку</title>" in template:
+            out = template.replace("<title>Hydra — открыть ссылку</title>", head, 1)
+        elif "</head>" in template:
+            out = template.replace("</head>", head + "\n</head>", 1)
+        else:
+            out = head + template
+        body = out.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "public, max-age=60")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def serve_static(self, path):
         if not SERVE_STATIC:
             return self.send_json({"error": "not_found", "path": path}, 404)
@@ -1012,6 +1082,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/services": self.send_json(cached("services", 10, services_snapshot))
             elif path == "/api/health": self.send_json({"ok": True})
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
+            elif re.fullmatch(r"/(c|join|chat|u|b)/[a-z0-9._-]+", path) or path == "/share":
+                self.serve_landing(path)
             elif SERVE_STATIC: self.serve_static(path)
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)

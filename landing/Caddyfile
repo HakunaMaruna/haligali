@@ -4,8 +4,9 @@ hydra.h2onetwork.pro {
 
 	@link path /c/* /join/* /chat/* /u/* /b/* /share
 	handle @link {
-		rewrite * /link.html
-		file_server
+		# Admin API renders the landing page with per-entity OpenGraph tags
+		# (preview unfurl) and serves the same link.html UI to browsers.
+		reverse_proxy 172.17.0.1:8787
 	}
 
 	handle {

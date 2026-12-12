@@ -2324,13 +2324,35 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (channel) {
                 if (statusDot != null) statusDot.setVisibility(View.GONE);
                 if (sub != null) {
+                    String uname = com.haligali.messenger.util.ChannelAddress.username(peer);
+                    String at = uname.isEmpty() ? "" : "@" + uname;
                     String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
                     if (desc != null && !desc.trim().isEmpty()) {
-                        sub.setText(RichText.fromHtml(desc));
+                        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(at);
+                        if (!at.isEmpty()) sb.append(" · ");
+                        sb.append(RichText.fromHtml(desc));
+                        sub.setText(sb);
+                    } else if (!at.isEmpty()) {
+                        sub.setText(at);
                     } else {
                         sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
                                 ? R.string.channel_status_encrypted : R.string.channel_status_plain));
                     }
+                    // Long-press the subtitle to copy the clean external channel link.
+                    sub.setOnLongClickListener(v -> {
+                        try {
+                            String link = com.haligali.messenger.util.ChannelAddress.publicLink(peer);
+                            if (link.isEmpty()) return false;
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                    getSystemService(CLIPBOARD_SERVICE);
+                            if (cm != null) {
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("hydra", link));
+                                Toast.makeText(this, R.string.channel_address_copied, Toast.LENGTH_SHORT).show();
+                                return true;
+                            }
+                        } catch (Throwable ignored) {}
+                        return false;
+                    });
                 }
                 return;
             }

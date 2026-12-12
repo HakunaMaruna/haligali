@@ -304,7 +304,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             });
         }
         findViewById(R.id.copyPublicLink).setOnClickListener(
-                v -> copyText(ChannelAddress.publicLink(roomJid) + "\n" + ChannelAddress.deeplink(roomJid)));
+                v -> copyText(ChannelAddress.publicLink(roomJid)));
         findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
         renderInviteLinks();
 
@@ -744,8 +744,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private void bindAddress() {
         String username = ChannelAddress.username(roomJid);
         if (channelUsername != null) {
-            channelUsername.setText(username.isEmpty() ? roomJid
-                    : getString(R.string.channel_address_username, username));
+            final String at = username.isEmpty() ? roomJid : "@" + username;
+            channelUsername.setText(at);
+            channelUsername.setOnClickListener(v -> copyText(at));
         }
         if (channelPublicLink != null) {
             channelPublicLink.setText(ChannelAddress.publicLink(roomJid));

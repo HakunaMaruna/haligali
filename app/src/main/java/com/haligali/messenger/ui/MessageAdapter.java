@@ -70,6 +70,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
+    private static final java.util.regex.Pattern MENTION_RE =
+            java.util.regex.Pattern.compile("(?<![A-Za-z0-9_])@([A-Za-z0-9_]{3,32})");
     private ActionListener actionListener;
     private SelectionListener selectionListener;
     private final java.util.LinkedHashSet<String> selectedIds = new java.util.LinkedHashSet<>();
@@ -1141,13 +1143,75 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
+    /**
+     * A pasted @channelname / @botname resolves to our public https link, so the
+     * normal OG preview pipeline renders name, description and photo for it.
+     * Plain user mentions intentionally get no preview card.
+     */
+    private static String internalMentionLink(String text) {
+        if (text == null) return null;
+        try {
+            String plain = RichText.toPlain(text);
+            java.util.regex.Matcher mt = MENTION_RE.matcher(plain);
+            while (mt.find()) {
+                String name = mt.group(1).toLowerCase(Locale.ROOT);
+                String room = name + "@conference.localhost";
+                if (com.haligali.messenger.data.ChatStore.hasThread(room)) {
+                    return com.haligali.messenger.util.ChannelAddress.publicLink(room);
+                }
+                if (com.haligali.messenger.util.Usernames.isBot(name + "@localhost")) {
+                    return com.haligali.messenger.util.ChannelAddress.botLink(name);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Open hydra.h2onetwork.pro entity links inside the app instead of the browser. */
+    private static boolean openInternalLink(Context ctx, String link) {
+        try {
+            Uri u = Uri.parse(link);
+            String host = u.getHost();
+            if (host == null || !host.equalsIgnoreCase("hydra.h2onetwork.pro")) return false;
+            String path = u.getPath() == null ? "" : u.getPath();
+            String[] seg = path.split("/");
+            if (seg.length < 3) return false;
+            String section = seg[1];
+            String arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+            if (arg.isEmpty()) return false;
+            if ("c".equals(section) || "join".equals(section)) {
+                final String room = arg + "@conference.localhost";
+                new Thread(() -> {
+                    try { com.haligali.messenger.XmppManager.get(ctx).acceptChannelInvite(room); }
+                    catch (Throwable ignored) {}
+                }, "preview-join").start();
+                Intent i = new Intent(ctx, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, room);
+                i.putExtra(ChatActivity.EXTRA_TITLE, arg);
+                ctx.startActivity(i);
+                return true;
+            }
+            if ("b".equals(section) || "u".equals(section) || "chat".equals(section)) {
+                String user = arg + "@localhost";
+                Intent i = new Intent(ctx, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, user);
+                i.putExtra(ChatActivity.EXTRA_TITLE, com.haligali.messenger.XmppManager.displayName(user));
+                ctx.startActivity(i);
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     private void bindLinkPreview(H h, Msg m) {
         if (h.linkPreview == null) return;
         h.linkPreview.setVisibility(View.GONE);
         if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
         if (m.deletedForAll) return;
-        final String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
+        String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
+        if (link == null) link = internalMentionLink(m.text);
         if (link == null) return;
+        final String previewLink = link;
         h.linkPreview.setVisibility(View.VISIBLE);
         Context lpCtx = h.itemView.getContext();
         h.linkPreview.setBackgroundResource(m.outgoing
@@ -1169,13 +1233,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final H holder = h;
         h.linkPreview.setOnClickListener(v -> {
             try {
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+                if (openInternalLink(v.getContext(), previewLink)) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(previewLink));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 v.getContext().startActivity(i);
             } catch (Throwable ignored) {}
         });
         final int pos = h.getBindingAdapterPosition();
-        com.haligali.messenger.util.LinkPreviewFetcher.fetch(link, p -> holder.itemView.post(() -> {
+        com.haligali.messenger.util.LinkPreviewFetcher.fetch(previewLink, p -> holder.itemView.post(() -> {
             if (p == null || holder.getBindingAdapterPosition() != pos) return;
             if (holder.linkTitle != null && p.title != null && !p.title.isEmpty()) holder.linkTitle.setText(p.title);
             if (holder.linkDesc != null && p.description != null && !p.description.isEmpty()) {

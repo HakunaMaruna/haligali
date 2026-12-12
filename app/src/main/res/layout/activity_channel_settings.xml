@@ -275,9 +275,12 @@
                 android:layout_marginTop="8dp" android:orientation="vertical"
                 android:background="@drawable/bg_card" android:paddingStart="16dp"
                 android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="12dp">
-                <TextView android:id="@+id/channelUsername" android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary" android:textSize="15sp"/>
+                <TextView android:id="@+id/channelUsername" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+                    android:background="@drawable/bg_bot_address_pill"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="7dp" android:paddingBottom="7dp"
+                    android:clickable="true" android:focusable="true"
+                    android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"/>
                 <TextView android:id="@+id/channelPublicLink" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="2dp"
                     android:textColor="@color/hg_primary_text" android:textSize="13sp"/>

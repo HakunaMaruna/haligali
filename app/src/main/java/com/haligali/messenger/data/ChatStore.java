@@ -498,6 +498,10 @@ public final class ChatStore {
         return countReplies(discussion, postId);
     }
 
+    public static synchronized boolean hasThread(String peer) {
+        return peer != null && threads.containsKey(peer);
+    }
+
     /** Number of in-memory threads; used by chat-open diagnostics. */
     public static synchronized int threadCount() {
         init(appCtx);
