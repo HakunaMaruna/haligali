@@ -210,6 +210,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         peer = getIntent().getStringExtra(EXTRA_PEER);
         if (peer != null) peer = com.haligali.messenger.XmppManager.get(this).normalizeJid(peer);
+        // A crash-restarted or mis-launched activity can arrive without a peer.
+        // Without one every ChatStore lookup is empty, which looks like "history
+        // disappeared". Never show a blank chat: close it instead.
+        if (peer == null || peer.isEmpty()) {
+            com.haligali.messenger.util.DiagLog.w("CHAT", "open with empty peer, finishing");
+            finish();
+            return;
+        }
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
@@ -498,6 +506,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         loadMentionCandidates();
         handleIncomingShare(getIntent());
         refresh();
+        try {
+            com.haligali.messenger.util.DiagLog.i("CHAT", "open peer=" + peer
+                    + " cached=" + ChatStore.messagesFor(peer).size()
+                    + " threads=" + ChatStore.threadCount());
+        } catch (Throwable ignored) {}
         // Opened from the wall: land on the exact post, not on the newest one.
         String focusId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_FOCUS_ID);
         if (focusId != null && !focusId.isEmpty() && list != null) {
@@ -1054,6 +1067,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
             } catch (Throwable ignored) {}
+            // The menu grew to 9 rows + reactions + quick actions and could fill the
+            // whole screen on shorter devices. Keep it a card: max 340dp wide and at
+            // most 72% of the screen tall, with the action list scrolling inside.
+            int maxW = Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(32));
+            int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+            menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
+            popup.setWidth(menu.getMeasuredWidth());
+            popup.setHeight(Math.min(menu.getMeasuredHeight(), maxH));
             com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id);
             popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
@@ -2476,6 +2498,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 fp.append(m.id).append(':').append(m.status).append(':')
                         .append(m.liked ? 1 : 0).append(':').append(m.uploadProgress).append(':')
                         .append(m.mediaLocalPath).append(':').append(m.imageUri).append(':')
+                        // Reactions are part of the visible row: without them the
+                        // signature stayed identical and refresh() returned early,
+                        // so new reaction chips never appeared until a restart.
+                        .append(m.reactionUsers).append(':').append(m.myReaction).append(':')
+                        .append(m.repostUsers).append(':')
                         .append(m.text == null ? 0 : m.text.hashCode())
                         .append('\n');
             }

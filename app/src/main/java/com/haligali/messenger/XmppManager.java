@@ -1441,7 +1441,22 @@ public class XmppManager {
                     }
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = argsBuilder.build();
                     com.haligali.messenger.util.DiagLog.i("MAM", "query start=" + startFrom);
-                    org.jivesoftware.smackx.mam.MamManager.MamQuery q = mam.queryArchive(args);
+                    // ejabberd occasionally answers MAM later than the default 5s
+                    // reply timeout (the same hiccup also hits avatar publish and
+                    // MUC joins). Give archive queries more room and retry once
+                    // instead of silently showing an empty history.
+                    long oldTimeout = connection.getReplyTimeout();
+                    try { connection.setReplyTimeout(Math.max(oldTimeout, 20000L)); } catch (Throwable ignored) {}
+                    org.jivesoftware.smackx.mam.MamManager.MamQuery q;
+                    try {
+                        q = mam.queryArchive(args);
+                    } catch (org.jivesoftware.smack.SmackException.NoResponseException first) {
+                        com.haligali.messenger.util.DiagLog.w("MAM", "no response, retrying once");
+                        try { Thread.sleep(700); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+                        q = mam.queryArchive(args);
+                    } finally {
+                        try { connection.setReplyTimeout(oldTimeout); } catch (Throwable ignored) {}
+                    }
                     ext.addAll(q.getMamResultExtensions());
                     int pages = 0;
                     // Key-exchange announcements can flood the archive; scan deeper so real

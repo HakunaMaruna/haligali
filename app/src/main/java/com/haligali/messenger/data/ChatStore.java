@@ -43,6 +43,7 @@ public final class ChatStore {
     private static final Map<String, String> statuses = new HashMap<>();
     private static Context appCtx = null;
     private static boolean loaded = false;
+    private static int loadAttempts = 0;
     private static final String PREF = "chat_store";
     private static final String KEY = "data_v1";
 
@@ -467,6 +468,12 @@ public final class ChatStore {
         // open (or a timestamp was corrected late) can otherwise expose raw order.
         MsgOrder.sort(out);
         return out;
+    }
+
+    /** Number of in-memory threads; used by chat-open diagnostics. */
+    public static synchronized int threadCount() {
+        init(appCtx);
+        return threads.size();
     }
 
     /** Toggle an Instagram-style "like" on a message; returns the new state. */
@@ -1261,6 +1268,7 @@ public final class ChatStore {
     private static synchronized void load() {
         if (appCtx == null) return;
         loaded = true;
+        loadAttempts++;
         // 1) load from Room
         try {
             AppDatabase db = AppDatabase.get(appCtx);
@@ -1349,12 +1357,23 @@ public final class ChatStore {
                 if (c.unread > 0) unread.put(c.peer, c.unread);
                 if (c.mention) mentions.put(c.peer, true);
             }
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.e("STORE", "load failed attempt=" + loadAttempts + ": " + t);
+                        // Never leave the process thinking the cache is loaded after a
+                        // failed read: that made messagesFor() return empty forever,
+                        // which looked like the whole local history had vanished.
+                        if (loadAttempts < 3) loaded = false;
+                    }
         try { purgeMarketThreads(); } catch (Throwable ignored) {}
         try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}
 
-        // 2) if Room empty, import legacy JSON once
-        if (threads.isEmpty()) {
+        int totalMsgs = 0;
+        for (List<Msg> l : threads.values()) if (l != null) totalMsgs += l.size();
+        // 2) if Room has no messages at all, import the legacy JSON backup once.
+        // Conversations still create empty thread entries, so the old
+        // threads.isEmpty() check skipped this restore exactly when the message
+        // table failed to load.
+        if (totalMsgs == 0) {
             importLegacyJson();
             // persist imported into Room
             try {

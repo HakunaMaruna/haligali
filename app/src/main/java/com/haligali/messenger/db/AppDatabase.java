@@ -57,7 +57,9 @@ public abstract class AppDatabase extends RoomDatabase {
                 if (INSTANCE == null) {
                     INSTANCE = Room.databaseBuilder(ctx.getApplicationContext(), AppDatabase.class, "haligali.db")
                             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                            .fallbackToDestructiveMigration()
+                            // No fallbackToDestructiveMigration(): a missing migration
+                            // must fail loudly instead of silently wiping local chat
+                            // history on an app update.
                             .allowMainThreadQueries() // demo/simple; keep UI responsive by small data
                             .build();
                 }
