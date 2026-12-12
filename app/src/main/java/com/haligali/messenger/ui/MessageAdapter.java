@@ -689,11 +689,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 || (m.replyPreview != null && !m.replyPreview.isEmpty()));
         if (hasReply && h.replyBlock != null) {
             h.replyBlock.setVisibility(View.VISIBLE);
-            // Restore the layout-default quote margins (voice replies zero them
-            // so quote and player share the same inset inside the bubble).
+            // Restore the layout-default quote margins/width (voice replies
+            // stretch the quote to the player width with zeroed margins).
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
                 mlp.setMargins(dp(h, 8), dp(h, 7), dp(h, 8), dp(h, 2));
+                mlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 h.replyBlock.setLayoutParams(mlp);
             }
             // The quote needs to read as a separate card inside the bubble, and to
@@ -1787,16 +1788,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the compact player inside one bubble (Telegram-style).
-            // Uniform 8dp frame: bubble padding provides the inset for the
-            // player and the quote (quote's own margins are zeroed here), and
-            // the meta line aligns with the player's edges.
-            h.bubble.setPadding(dp(h, 8), dp(h, 8), dp(h, 8), dp(h, 8));
+            // Uniform 10dp frame: bubble padding provides the inset for both
+            // the quote and the player (quote stretched to the player width
+            // with its own margins zeroed), and the meta line aligns with
+            // the player's edges on all four sides.
+            h.bubble.setPadding(dp(h, 10), dp(h, 10), dp(h, 10), dp(h, 10));
             if (h.replyBlock != null
                     && h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp =
                         (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
                 mlp.setMargins(0, 0, 0, dp(h, 6));
+                mlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(mlp);
+            }
+            if (h.voiceRow != null
+                    && h.voiceRow.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams vlp =
+                        (ViewGroup.MarginLayoutParams) h.voiceRow.getLayoutParams();
+                vlp.setMargins(0, 0, 0, 0);
+                h.voiceRow.setLayoutParams(vlp);
             }
             if (h.meta != null) h.meta.setPadding(0, dp(h, 2), 0, 0);
         } else {
