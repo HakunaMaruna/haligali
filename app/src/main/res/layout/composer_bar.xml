@@ -4,17 +4,6 @@
     android:orientation="vertical" android:background="@android:color/transparent">
 
     <LinearLayout
-        android:id="@+id/recordLockHint"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="end" android:layout_marginEnd="16dp" android:layout_marginBottom="4dp"
-        android:orientation="vertical" android:gravity="center" android:visibility="gone">
-        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_lock"
-            android:contentDescription="@string/record_lock"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▲"
-            android:textColor="@color/text_secondary" android:textSize="12sp"/>
-    </LinearLayout>
-
-    <LinearLayout
         android:id="@+id/replyBar"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"

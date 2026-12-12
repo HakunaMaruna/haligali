@@ -73,7 +73,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private volatile String channelRole = "";
     private long lastComposingSent = 0;
     private View recordingBar;
-    private View recordLockHint;
+
     private TextView recordTimer;
     private TextView recordHint;
     private ImageButton sendBtn;
@@ -448,7 +448,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         ImageButton attachBtn = findViewById(R.id.attach);
         ImageButton emojiBtn = findViewById(R.id.emoji);
         recordingBar = findViewById(R.id.recordingBar);
-        recordLockHint = findViewById(R.id.recordLockHint);
+
         recordTimer = findViewById(R.id.recordTimer);
         recordHint = findViewById(R.id.recordHint);
         recordPauseBtn = findViewById(R.id.recordPause);
@@ -1955,7 +1955,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 recordPaused = false;
                 input.setVisibility(View.INVISIBLE);
                 recordingBar.setVisibility(View.VISIBLE);
-                if (recordLockHint != null) recordLockHint.setVisibility(View.VISIBLE);
+
                 if (recordHint != null) recordHint.setText(R.string.recording_in_progress);
                 if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setContentDescription(getString(R.string.record_pause)); }
                 if (recordLockBtn != null) recordLockBtn.setAlpha(1f);
@@ -2067,7 +2067,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void resetRecordUi() {
             recordingBar.setVisibility(View.GONE);
-            if (recordLockHint != null) recordLockHint.setVisibility(View.GONE);
+
             View dot = findViewById(R.id.recordDot);
             if (dot != null) { dot.animate().cancel(); dot.setAlpha(1f); }
             if (recordPauseBtn != null) { recordPauseBtn.setImageResource(R.drawable.ic_pause); recordPauseBtn.setAlpha(1f); }
