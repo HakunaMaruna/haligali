@@ -63,6 +63,7 @@ public class HydraBrandView extends View {
     private Bitmap brand;
     private SweepGradient shader;
     private boolean staticMode;
+    private boolean embeddedMode;
     private ValueAnimator animator;
     private float phase;
     private float emblemCx;
@@ -148,13 +149,13 @@ public class HydraBrandView extends View {
 
         canvas.save();
         canvas.clipPath(cardPath);
-        canvas.drawRect(cardRect, cardPaint);
+        if (!embeddedMode) canvas.drawRect(cardRect, cardPaint);
         if (brand != null && !brand.isRecycled()) {
             canvas.drawBitmap(brand, SRC, cardRect, imagePaint);
         }
         canvas.restore();
 
-        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardLinePaint);
+        if (!embeddedMode) canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardLinePaint);
 
         if (shader != null) {
             sweepMatrix.setRotate(phase, emblemCx, emblemCy);
@@ -199,6 +200,16 @@ public class HydraBrandView extends View {
         super.onWindowVisibilityChanged(visibility);
         if (visibility == VISIBLE && isAttachedToWindow()) startRotation();
         else stopRotation();
+    }
+
+    /**
+     * Embedded in a shared card container (welcome/login/register screens):
+     * skip drawing our own подложка fill/stroke — the parent card provides it,
+     * controls sit below the artwork inside the same rounded board.
+     */
+    public void setEmbeddedMode(boolean on) {
+        embeddedMode = on;
+        invalidate();
     }
 
     /** Single-color static ring: no rotation, no glow gradient (login/register screens). */

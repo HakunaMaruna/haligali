@@ -26,7 +26,9 @@ public class LoginActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
-        ((HydraBrandView) findViewById(R.id.hydraBrand)).setStaticMode(true);
+        HydraBrandView brand = findViewById(R.id.hydraBrand);
+        brand.setStaticMode(true);
+        brand.setEmbeddedMode(true);
 
         username = findViewById(R.id.username);
         password = findViewById(R.id.password);
