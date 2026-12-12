@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import shutil
+import ssl
 import subprocess
 import threading
 import time
@@ -47,6 +48,7 @@ _EJ_READ_TTL = {
     "get_loglevel": 60,
     "modules_installed": 300,
     "modules_available": 300,
+    "status": 10,
 }
 
 def _cache_get(store, key):
@@ -76,9 +78,10 @@ def _refresh_in_background(key, ttl, fn, ev, gen):
             _inflight.pop(key, None)
         ev.set()
 
-def cached(key, ttl, fn):
-    """Return a cached snapshot. Expired values are served stale while a single
-    background thread refreshes them, so requests never wait for a cold read."""
+def cached(key, ttl, fn, allow_stale=True):
+    """Return a cached snapshot. When allow_stale is true, expired values are
+    served immediately while a background thread refreshes them. Health/status
+    checks pass allow_stale=False so they never report a stale "all good"."""
     while True:
         now = time.time()
         with _cache_lock:
@@ -96,12 +99,12 @@ def cached(key, ttl, fn):
             stale = hit[1] if hit is not None else None
 
         if not owner:
-            if stale is not None:
+            if stale is not None and allow_stale:
                 return stale
             ev.wait()
             continue
 
-        if stale is not None:
+        if stale is not None and allow_stale:
             threading.Thread(target=_refresh_in_background, args=(key, ttl, fn, ev, gen),
                              name="cache-refresh-" + str(key), daemon=True).start()
             return stale
@@ -597,6 +600,135 @@ def snapshot():
 def history():
     with _lock: return list(_history)
 
+# ---------------- Health / status checks ----------------
+PUBLIC_DOMAIN = os.environ.get("ADMIN_PUBLIC_DOMAIN", "xmpp.h2onetwork.pro")
+TLS_CERT = os.environ.get("ADMIN_TLS_CERT", "")
+DB_HOST = os.environ.get("ADMIN_DB_HOST", "127.0.0.1")
+DB_PORT = os.environ.get("ADMIN_DB_PORT", "5432")
+
+_tls_cache = {"checked": 0}
+
+
+def _read_cert_expiry(path):
+    if not path or not os.path.isfile(path) or not shutil.which("openssl"):
+        return None
+    out, err, code = run(["openssl", "x509", "-in", path, "-noout", "-enddate"], timeout=5)
+    if code != 0:
+        return None
+    import re as _re
+    from email.utils import parsedate_to_datetime
+    m = _re.search(r"notAfter=(.+)", out or "")
+    if not m:
+        return None
+    try:
+        return parsedate_to_datetime(m.group(1).strip()).timestamp()
+    except Exception:
+        return None
+
+
+def tls_health():
+    now = time.time()
+    if now - _tls_cache.get("checked", 0) < 300:
+        return dict(_tls_cache)
+    path = TLS_CERT
+    if not path:
+        import glob
+        pattern = "/var/lib/docker/volumes/hg_caddy_data/_data/caddy/certificates/*/" + PUBLIC_DOMAIN + "/*.crt"
+        matches = glob.glob(pattern)
+        path = max(matches, key=os.path.getmtime) if matches else ""
+    info = {"ok": None, "path": path, "daysLeft": None, "expires": None, "domain": PUBLIC_DOMAIN}
+    expires = _read_cert_expiry(path)
+    if expires:
+        days = (expires - now) / 86400.0
+        info.update({"ok": days > 0, "daysLeft": int(days), "expires": int(expires)})
+    info["checked"] = now
+    _tls_cache.update(info)
+    return info
+
+
+def db_health():
+    if not shutil.which("pg_isready"):
+        return {"ok": None, "detail": "pg_isready not found"}
+    t0 = time.time()
+    out, err, code = run(["pg_isready", "-h", DB_HOST, "-p", str(DB_PORT)], timeout=3)
+    return {
+        "ok": code == 0,
+        "latencyMs": int((time.time() - t0) * 1000),
+        "detail": (out or err or "")[:200],
+    }
+
+
+def status_snapshot():
+    problems = []
+    components = {"api": {"ok": True}}
+
+    # ejabberd node
+    try:
+        out, err, code = ej_result(["status"])
+        ej_ok = code == 0 and "started" in (out or "").lower()
+        import re as _re
+        m = _re.search(r"ejabberd (\S+) is running", out or "")
+        components["ejabberd"] = {
+            "ok": ej_ok,
+            "version": m.group(1) if m else None,
+            "detail": ((out or err or "").splitlines() or [""])[0][:200],
+        }
+    except Exception as e:
+        ej_ok = False
+        components["ejabberd"] = {"ok": False, "error": str(e)}
+    if not ej_ok:
+        problems.append({"code": "ejabberd", "title": "ejabberd недоступен", "severity": "critical"})
+
+    # PostgreSQL
+    try:
+        db = db_health()
+    except Exception as e:
+        db = {"ok": False, "error": str(e)}
+    components["db"] = db
+    if db.get("ok") is False:
+        problems.append({"code": "db", "title": "База данных недоступна", "severity": "critical"})
+
+    # MUC service (only meaningful when ejabberd itself is up)
+    try:
+        _mout, _merr, mcode = ej_result(["muc_online_rooms", MUC_SERVICE])
+        muc_ok = mcode == 0
+    except Exception:
+        muc_ok = False
+    components["muc"] = {"ok": muc_ok, "service": MUC_SERVICE}
+    if not muc_ok and ej_ok:
+        problems.append({"code": "muc", "title": "MUC-сервис недоступен", "severity": "critical"})
+
+    # TLS certificate
+    try:
+        tls = tls_health()
+    except Exception as e:
+        tls = {"ok": None, "error": str(e)}
+    components["tls"] = {k: v for k, v in tls.items() if k != "checked"}
+    if tls.get("daysLeft") is not None and tls["daysLeft"] < 14:
+        problems.append({"code": "tls", "title": "TLS-сертификат истекает через %d дн." % tls["daysLeft"], "severity": "warning"})
+
+    # Host resources
+    try:
+        m = mem(); d = disk(); cpu = cpu_percent()
+    except Exception:
+        m = {"percent": 0}; d = {"percent": 0}; cpu = 0
+    components["memory"] = {"ok": m.get("percent", 0) < 90, "percent": m.get("percent", 0)}
+    components["disk"] = {"ok": d.get("percent", 0) < 90, "percent": d.get("percent", 0)}
+    components["cpu"] = {"ok": cpu < 95, "percent": cpu}
+    if m.get("percent", 0) >= 90:
+        problems.append({"code": "memory", "title": "Память: %s%%" % m.get("percent"), "severity": "critical"})
+    if d.get("percent", 0) >= 90:
+        problems.append({"code": "disk", "title": "Диск: %s%%" % d.get("percent"), "severity": "critical"})
+    if cpu >= 95:
+        problems.append({"code": "cpu", "title": "CPU: %s%%" % cpu, "severity": "warning"})
+
+    return {
+        "ok": not problems,
+        "checkedAt": int(time.time() * 1000),
+        "problems": problems,
+        "components": components,
+    }
+
 # ---------------- Background cache warmer ----------------
 # Expensive reads are `docker exec ejabberdctl` calls (~1s each). Warming the
 # main snapshots in the background keeps the dashboard instant on first open
@@ -604,18 +736,19 @@ def history():
 WARM_ENABLED = os.environ.get("ADMIN_WARM_ENABLED", "1") == "1"
 WARM_INTERVAL = max(2.0, float(os.environ.get("ADMIN_WARM_INTERVAL", "5")))
 WARM_TARGETS = (
-    ("snapshot", 10, snapshot),
-    ("users", 10, user_rows),
-    ("rooms", 10, rooms),
+    ("snapshot", 10, snapshot, True),
+    ("users", 10, user_rows, True),
+    ("rooms", 10, rooms, True),
+    ("status", 10, status_snapshot, False),
 )
 
 _warm_state = {"lastRun": 0, "lastOk": 0, "lastError": None, "runs": 0, "failures": 0}
 
 
 def _warm_once():
-    for key, ttl, fn in WARM_TARGETS:
+    for key, ttl, fn, allow_stale in WARM_TARGETS:
         try:
-            cached(key, ttl, fn)
+            cached(key, ttl, fn, allow_stale=allow_stale)
             _warm_state["lastOk"] = int(time.time())
         except Exception as e:
             _warm_state["failures"] += 1
@@ -842,7 +975,10 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
             elif path == "/api/warm": self.send_json(warm_status())
-            elif path == "/api/health": self.send_json({"ok": True})
+            elif path == "/api/status": self.send_json(cached("status", 10, status_snapshot, allow_stale=False))
+            elif path == "/api/health":
+                st = cached("status", 10, status_snapshot, allow_stale=False)
+                self.send_json({"ok": bool(st.get("ok")), "checkedAt": st.get("checkedAt"), "problems": len(st.get("problems") or [])})
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
             elif SERVE_STATIC: self.serve_static(path)
             else: self.send_json({"error":"not_found","path":path},404)

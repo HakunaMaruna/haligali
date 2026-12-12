@@ -84,13 +84,20 @@
 
   function card(title,kpi,sub,extra=''){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div>${extra}</div>`; }
 
-  function monitorBlock(d, sys){
+  function monitorBlock(d, sys, st){
     const problems=[];
-    const srv = d.server||{}; const mem=sys.memory||{}; const disk=sys.disk||{}; const cpu=sys.cpu||{};
-    if(!srv.online) problems.push('ejabberd недоступен');
-    if((mem.percent||0) >= 90) problems.push('Память: ' + (mem.percent||0) + '%');
-    if((disk.percent||0) >= 90) problems.push('Диск: ' + (disk.percent||0) + '%');
-    if((cpu.percent||0) >= 95) problems.push('CPU: ' + (cpu.percent||0) + '%');
+    let checkedAge=null;
+    if(st && Array.isArray(st.problems)){
+      (st.problems||[]).forEach(p=>problems.push(p && p.title ? p.title : String(p)));
+      if(st.checkedAt){ checkedAge=Math.max(0, Math.round(Date.now()/1000 - st.checkedAt/1000)); }
+      if(checkedAge!==null && checkedAge>60) problems.push('нет свежих проверок ('+checkedAge+' с)');
+    } else {
+      const srv = d.server||{}; const mem=sys.memory||{}; const disk=sys.disk||{}; const cpu=sys.cpu||{};
+      if(!srv.online) problems.push('ejabberd недоступен');
+      if((mem.percent||0) >= 90) problems.push('Память: ' + (mem.percent||0) + '%');
+      if((disk.percent||0) >= 90) problems.push('Диск: ' + (disk.percent||0) + '%');
+      if((cpu.percent||0) >= 95) problems.push('CPU: ' + (cpu.percent||0) + '%');
+    }
     const ok = problems.length===0;
     const n = problems.length;
     const word = n===1 ? 'проблема' : (n>=2 && n<=4 ? 'проблемы' : 'проблем');
@@ -99,9 +106,18 @@
     const color = ok ? 'var(--green,#4caf7d)' : 'var(--amber,#f0b45c)';
     const bg = ok ? 'rgba(74,216,127,.10)' : 'rgba(240,180,92,.12)';
     const border = ok ? 'rgba(74,216,127,.35)' : 'rgba(240,180,92,.45)';
+    const comps = (st && st.components) || {};
+    const bits = [];
+    if(comps.ejabberd) bits.push('ejabberd ' + (comps.ejabberd.ok ? 'OK' : 'FAIL'));
+    if(comps.db) bits.push('БД ' + (comps.db.ok === false ? 'FAIL' : 'OK'));
+    if(comps.muc) bits.push('MUC ' + (comps.muc.ok ? 'OK' : 'FAIL'));
+    if(comps.tls && comps.tls.daysLeft != null) bits.push('TLS ' + comps.tls.daysLeft + ' дн.');
+    if(comps.disk) bits.push('диск ' + comps.disk.percent + '%');
+    if(comps.memory) bits.push('память ' + comps.memory.percent + '%');
+    const meta = checkedAge!=null ? ('проверено ' + checkedAge + ' с назад') : 'проверено только что';
     const details = ok
-      ? '<span class="muted">Сервисы и ресурсы в норме</span>'
-      : '<span class="muted">' + problems.map(esc).join(' · ') + '</span>';
+      ? '<span class="muted">' + (bits.length ? esc(bits.join(' · ')) + ' — ' : '') + meta + '</span>'
+      : '<span class="muted">' + esc(problems.join(' · ')) + ' — ' + meta + '</span>';
     return `<div class="panel" style="padding:14px 16px;display:flex;align-items:center;gap:14px;border:1px solid ${border};background:${bg}">
       <div style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:${color};color:#111;font-weight:700;font-size:18px;flex:0 0 36px">${icon}</div>
       <div style="min-width:0"><div style="font-weight:700;color:var(--fg);font-size:15px">${esc(title)}</div><div style="margin-top:2px;font-size:13px">${details}</div></div>
@@ -123,11 +139,12 @@
   async function renderDashboardInner(){
     if(!$content) return;
     renderLoading('Дашборд');
-    let d=null,h=[];
+    let d=null,h=[],st=null;
     try {
-      const [dr, hr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history')]);
+      const [dr, hr, sr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history'), apiFetch('/api/status')]);
       if (dr.status==='fulfilled') d = dr.value;
       if (hr.status==='fulfilled') h = hr.value;
+      if (sr.status==='fulfilled') st = sr.value;
     } catch(e){}
     if(!d || d.error){
       $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
@@ -139,13 +156,13 @@
     const serverMetric = (title,value,sub,pct,color,key)=>`<div class="card"><h3>${title}</h3><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="kpi">${value}</div><div class="sub">${sub||''}</div></div>${donut(pct,color)}</div>${spark(h,key,color)}</div>`;
     // update header
     const hdrStatus = document.getElementById('hdrStatus');
-    if(hdrStatus){ const on = !!(d.server&&d.server.online); hdrStatus.textContent = on ? 'online' : 'offline'; hdrStatus.className = 'pill ' + (on ? 'pillGreen' : 'pillRed'); }
+    if(hdrStatus){ const on = st ? !!st.ok : !!(d.server&&d.server.online); hdrStatus.textContent = on ? 'online' : 'offline'; hdrStatus.className = 'pill ' + (on ? 'pillGreen' : 'pillRed'); }
     const hdrDomain = document.getElementById('hdrDomain');
     if(hdrDomain) hdrDomain.textContent = (d.server&&d.server.domain) || '—';
 
     $content.innerHTML = `
       <div class="pageHead"><div><h1>Дашборд</h1><p>Состояние сервера и ejabberd.</p></div><div class="rowActions"><button class="btn" id="refresh">Обновить</button></div></div>
-      ${monitorBlock(d, sys)}
+      ${monitorBlock(d, sys, st)}
       <div class="cards">
         ${card('Пользователи',cards.users||0,'registered')}
         ${card('Активные сессии',cards.online||0,'online')}
