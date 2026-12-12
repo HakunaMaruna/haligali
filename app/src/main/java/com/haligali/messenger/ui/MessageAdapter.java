@@ -83,6 +83,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             };
     private boolean selectionMode = false;
     private String pulseId = null;
+    // Adapter creation time: a touch stream that opened this screen can leak
+    // into the new window with its original downTime, firing a spurious
+    // long-press right after entering a chat. Ignore long-presses briefly.
+    private final long createdAtMs = android.os.SystemClock.uptimeMillis();
+
+    private boolean suppressSpuriousLongPress() {
+        return android.os.SystemClock.uptimeMillis() - createdAtMs < 800;
+    }
     private String playingId = null;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
     public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
