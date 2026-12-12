@@ -333,6 +333,7 @@
         <LinearLayout android:id="@+id/reactionsRow"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
+            android:layout_marginTop="6dp"
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
             android:paddingBottom="4dp" android:visibility="gone"/>
