@@ -1152,35 +1152,84 @@ def status_snapshot():
         pass
     return result
 
-# ---------------- Alerts (webhook / Telegram) ----------------
+# ---------------- Alerts (HaliGali bot / webhook / Telegram) ----------------
 ALERT_WEBHOOK_URL = os.environ.get("ADMIN_ALERT_WEBHOOK_URL", "").strip()
 ALERT_TELEGRAM_TOKEN = os.environ.get("ADMIN_ALERT_TELEGRAM_TOKEN", "").strip()
 ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").strip()
+ALERT_BOT_TOKEN = os.environ.get("ADMIN_ALERT_BOT_TOKEN", "").strip()
+ALERT_BOT_NAME = os.environ.get("ADMIN_ALERT_BOT_NAME", "").strip()  # read token from /opt/botfather/bots.json
+ALERT_CHAT_ID = os.environ.get("ADMIN_ALERT_CHAT_ID", "admin@localhost").strip()  # recipient JID in our messenger
+ALERT_BOT_API = os.environ.get("ADMIN_ALERT_BOT_API", "http://172.17.0.1:8789").strip().rstrip("/")
 ALERT_COOLDOWN = max(30, int(os.environ.get("ADMIN_ALERT_COOLDOWN", "300")))
 _alert_lock = threading.Lock()
 _alert_state = {"problems": {}, "last_sent": {}, "last_fail_login": 0}
+
+def _alert_bot_token():
+    if ALERT_BOT_TOKEN:
+        return ALERT_BOT_TOKEN
+    if ALERT_BOT_NAME:
+        try:
+            bots = bots_load()
+            rec = bots.get(ALERT_BOT_NAME) or {}
+            tok = (rec.get("token") or "").strip()
+            if tok:
+                return tok
+        except Exception:
+            pass
+    return ""
+
+def alerts_enabled():
+    return bool(ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID) or (_alert_bot_token() and ALERT_CHAT_ID))
+
+def _format_alert(status, title, details=None, ok=False):
+    # Uptime-Kuma-inspired structure, plain text for HaliGali messenger.
+    icon = "✅" if ok else "🔴"
+    state = "UP" if ok else "DOWN"
+    ts = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
+    lines = [
+        f"{icon} {status} | ejabberd admin",
+        "━━━━━━━━━━━━━━━━━━",
+        f"Сервис: {title}",
+        f"Статус: {state}",
+    ]
+    if details:
+        for k, v in details.items():
+            if v is None or v == "":
+                continue
+            lines.append(f"{k}: {v}")
+    lines.append(f"Хост: {PUBLIC_DOMAIN}")
+    lines.append(f"Время: {ts}")
+    return "\n".join(lines)
 
 def _alert_send(text):
     # best-effort; never raise
     import urllib.request
     payloads = []
     if ALERT_WEBHOOK_URL:
-        payloads.append((ALERT_WEBHOOK_URL, {"text": text}))
+        payloads.append((ALERT_WEBHOOK_URL, {"text": text}, {}))
     if ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID:
         payloads.append((
             "https://api.telegram.org/bot%s/sendMessage" % ALERT_TELEGRAM_TOKEN,
-            {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": text}
+            {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": text},
+            {}
         ))
-    for url, payload in payloads:
+    bot_token = _alert_bot_token()
+    if bot_token and ALERT_CHAT_ID and ALERT_BOT_API:
+        payloads.append((
+            "%s/bot%s/sendMessage" % (ALERT_BOT_API, bot_token),
+            {"chat_id": ALERT_CHAT_ID, "text": text},
+            {}
+        ))
+    for url, payload, headers in payloads:
         try:
             req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                         headers={"Content-Type":"application/json"}, method="POST")
+                                         headers={"Content-Type": "application/json", **headers}, method="POST")
             urllib.request.urlopen(req, timeout=10).read()
         except Exception as e:
-            print(json.dumps({"time": int(time.time()*1000), "alert_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+            print(json.dumps({"time": int(time.time()*1000), "alert_error": str(e)[:200], "target": url.split("/")[2] if "://" in url else "local"}, ensure_ascii=False), flush=True)
 
 def check_alerts(status):
-    if not (ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID)):
+    if not alerts_enabled():
         return
     now = time.time()
     problems = {p.get("code") or p.get("title") or "unknown": p for p in (status.get("problems") or [])}
@@ -1192,21 +1241,23 @@ def check_alerts(status):
             if code not in prev:
                 last = _alert_state["last_sent"].get("problem:" + code, 0)
                 if now - last >= ALERT_COOLDOWN:
-                    to_send.append("⚠️ ejabberd admin: %s" % (p.get("title") or code))
+                    to_send.append(_format_alert("Проблема", p.get("title") or code,
+                                                 {"Код": code, "Severity": p.get("severity", "critical")}, ok=False))
                     _alert_state["last_sent"]["problem:" + code] = now
         # recovered
         for code in list(prev.keys()):
             if code not in problems:
                 last = _alert_state["last_sent"].get("recovery:" + code, 0)
                 if now - last >= ALERT_COOLDOWN:
-                    to_send.append("✅ ejabberd admin: восстановлено (%s)" % code)
+                    to_send.append(_format_alert("Восстановлено", code,
+                                                 {"Код": code}, ok=True))
                     _alert_state["last_sent"]["recovery:" + code] = now
         _alert_state["problems"] = problems
     for msg in to_send:
         threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
 
 def alert_failed_login_burst(ip, username):
-    if not (ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID)):
+    if not alerts_enabled():
         return
     now = time.time()
     with _alert_lock:
@@ -1214,7 +1265,8 @@ def alert_failed_login_burst(ip, username):
         if now - _alert_state.get("last_fail_login", 0) < ALERT_COOLDOWN:
             return
         _alert_state["last_fail_login"] = now
-    msg = "⚠️ ejabberd admin: всплеск неудачных логинов (ip=%s user=%s)" % (ip, username)
+    msg = _format_alert("Безопасность", "Всплеск неудачных логинов",
+                        {"IP": ip, "Пользователь": username, "Действие": "проверьте журнал"}, ok=False)
     threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
 
 # ---------------- Background cache warmer ----------------
