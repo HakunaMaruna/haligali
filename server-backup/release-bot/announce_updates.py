@@ -31,7 +31,7 @@ DEFAULT_MANIFESTS = [
     "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/latest.json",
 ]
 DEFAULT_REPO = "https://github.com/HakunaMaruna/hydra-mobile-app"
-DEFAULT_COVER = "https://backup.h2onetwork.pro/updates/assets/hydra-release-cover.png"
+DEFAULT_COVER = "https://backup.h2onetwork.pro/updates/assets/hydra-update-cover.jpg"
 
 
 def log(*args):
@@ -93,28 +93,29 @@ def build_post(manifest, from_backup, cover_url, repo_url):
     notes = str(manifest.get("notes") or "").strip()
     flavors = manifest.get("flavors") or {}
 
-    def flavor_links(flavor, label):
-        entry = flavors.get(flavor) or {}
-        github = str(entry.get("apkUrl") or "")
-        parts = []
-        if github:
-            parts.append('<a href="%s">GitHub</a>' % html.escape(github, quote=True))
-        if from_backup and github:
-            parts.append('<a href="%s">backup-сервер</a>' % html.escape(backup_apk_url(github), quote=True))
-        return "<p>• %s: %s</p>" % (label, " · ".join(parts) if parts else "—")
+    # One public app externally: the alice flavor file is the canonical APK
+    # (bob is only an internal test flavor for a second account on one phone).
+    entry = flavors.get("alice") or {}
+    github = str(entry.get("apkUrl") or "")
+    download_parts = []
+    if github:
+        download_parts.append('<a href="%s">GitHub</a>' % html.escape(github, quote=True))
+    if from_backup and github:
+        download_parts.append('<a href="%s">backup-сервер</a>' % html.escape(backup_apk_url(github), quote=True))
+    download_line = " · ".join(download_parts) if download_parts else "—"
 
     body_parts = []
     if cover_url:
         body_parts.append('<p><img src="%s"></p>' % html.escape(cover_url, quote=True))
     body_parts.append("<p><b>Свежая сборка мессенджера Hydra.</b></p>")
-    if notes:
-        body_parts.append("<p>%s</p>" % html.escape(notes[:600]))
-    body_parts.append("<p><b>Скачать обновление:</b></p>")
-    body_parts.append(flavor_links("alice", "Alice"))
-    body_parts.append(flavor_links("bob", "Bob"))
     body_parts.append(
-        "<p>Приложение само найдёт обновление: <b>Настройки → Обновления → "
-        "Проверить обновления</b>.</p>"
+        "<blockquote><b>Что нового</b><br>%s</blockquote>"
+        % html.escape(notes[:600] if notes else "Свежая сборка мессенджера Hydra.")
+    )
+    body_parts.append("<p><b>Скачать приложение:</b> %s</p>" % download_line)
+    body_parts.append(
+        "<blockquote>Приложение само найдёт обновление: <b>Настройки → Обновления → "
+        "Проверить обновления</b>.</blockquote>"
     )
     body_parts.append(
         '<p><a href="%s/releases/tag/build-%d">Страница релиза на GitHub</a></p>'
