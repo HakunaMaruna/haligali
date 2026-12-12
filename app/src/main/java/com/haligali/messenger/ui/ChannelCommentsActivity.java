@@ -16,8 +16,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.GridLayout;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -47,7 +45,8 @@ import java.util.Set;
 /**
  * Comments under one channel post. Comments are stored as replies in the
  * channel's unmoderated discussion room, filtered here by the post id.
- * The composer supports text/formatting, emojis, media attachments and voice.
+ * The composer is the shared chat composer (composer_bar): emoji, Aa
+ * formatting toggle, attach menu and voice recording behave like in chats.
  */
 public class ChannelCommentsActivity extends AppCompatActivity implements ChatStore.StoreListener {
     public static final String EXTRA_CHANNEL = "channelJid";
@@ -70,6 +69,8 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private View composer;
     private View recordingBar;
     private TextView recordTimerView;
+    private ImageButton recordPauseBtn;
+    private WaveformView recordWave;
     private MessageAdapter adapter;
     private int lastCount = -1;
     private final Set<String> avatarRequested = new HashSet<>();
@@ -78,21 +79,34 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private MediaRecorder recorder;
     private File recordFile;
     private boolean recording;
+    private boolean recordPaused;
+    private boolean recordPreview;
+    private File recordPreviewFile;
+    private long recordPreviewDur;
+    private String recordPreviewWave;
     private long recordStartMs;
+    private long recordPausedAccumMs;
+    private long recordPauseStartedMs;
     private final List<Integer> recordAmps = new ArrayList<>();
     private Uri pendingCameraUri;
     private final Runnable recordTick = new Runnable() {
         @Override public void run() {
             if (!recording) return;
-            long dur = SystemClock.elapsedRealtime() - recordStartMs;
-            if (recordTimerView != null) recordTimerView.setText(formatDuration(dur));
+            long now = SystemClock.elapsedRealtime();
+            long dur = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
+            if (recordTimerView != null) recordTimerView.setText(formatDuration(Math.max(0, dur)));
             try {
-                if (recorder != null) {
+                if (recorder != null && !recordPaused) {
                     int amp = recorder.getMaxAmplitude();
                     int level = (int) Math.round(Math.sqrt(Math.min(1.0, amp / 32767.0)) * 100);
                     recordAmps.add(Math.max(0, Math.min(100, level)));
                 }
             } catch (Throwable ignored) {}
+            if (recordWave != null) {
+                float[] samples = new float[recordAmps.size()];
+                for (int i = 0; i < samples.length; i++) samples[i] = recordAmps.get(i);
+                recordWave.setSamples(samples);
+            }
             ui.postDelayed(this, 200);
         }
     };
@@ -172,13 +186,16 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
         list = findViewById(R.id.commentsList);
         empty = findViewById(R.id.commentsEmpty);
-        input = findViewById(R.id.commentInput);
-        sendBtn = findViewById(R.id.commentSend);
-        emojiBtn = findViewById(R.id.commentEmoji);
-        attachBtn = findViewById(R.id.commentAttach);
+        input = findViewById(R.id.input);
+        sendBtn = findViewById(R.id.send);
+        emojiBtn = findViewById(R.id.emoji);
+        attachBtn = findViewById(R.id.attach);
         composer = findViewById(R.id.commentComposer);
-        recordingBar = findViewById(R.id.commentRecordingBar);
-        recordTimerView = findViewById(R.id.commentRecordTimer);
+        recordingBar = findViewById(R.id.recordingBar);
+        recordTimerView = findViewById(R.id.recordTimer);
+        recordPauseBtn = findViewById(R.id.recordPause);
+        recordWave = findViewById(R.id.recordWave);
+        if (input != null) input.setHint(R.string.channel_comment_hint);
 
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
@@ -189,6 +206,23 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         list.setAdapter(adapter);
 
         RichTextPanel.attach(findViewById(android.R.id.content), input);
+        // Move the Aa toggle into the composer island, exactly like in chats.
+        try {
+            View fmtToggle = findViewById(R.id.formatToggle);
+            if (fmtToggle != null && attachBtn != null && attachBtn.getParent() instanceof android.view.ViewGroup) {
+                android.view.ViewGroup island = (android.view.ViewGroup) attachBtn.getParent();
+                android.view.ViewGroup oldParent = (android.view.ViewGroup) fmtToggle.getParent();
+                if (oldParent != null) { oldParent.setVisibility(View.GONE); oldParent.removeView(fmtToggle); }
+                int pillH = (int) android.util.TypedValue.applyDimension(
+                        android.util.TypedValue.COMPLEX_UNIT_DIP, 36, getResources().getDisplayMetrics());
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, pillH);
+                lp.gravity = android.view.Gravity.CENTER_VERTICAL;
+                lp.setMarginEnd(2);
+                island.addView(fmtToggle, island.indexOfChild(attachBtn), lp);
+            }
+        } catch (Throwable ignored) {}
+
         if (input != null) {
             input.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -196,18 +230,12 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 @Override public void afterTextChanged(Editable s) {}
             });
         }
-        if (sendBtn != null) sendBtn.setOnClickListener(v -> {
-            if (recording) return;
-            String plain = input.getText() == null ? "" : input.getText().toString().trim();
-            if (plain.isEmpty()) startRecording();
-            else sendComment();
-        });
+        if (sendBtn != null) sendBtn.setOnClickListener(v -> onSendButton());
         if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
         if (attachBtn != null) attachBtn.setOnClickListener(v -> showAttachMenu());
-        View recDelete = findViewById(R.id.commentRecordDelete);
-        if (recDelete != null) recDelete.setOnClickListener(v -> stopRecording(false));
-        View recSend = findViewById(R.id.commentRecordSend);
-        if (recSend != null) recSend.setOnClickListener(v -> stopRecording(true));
+        View recDelete = findViewById(R.id.recordDelete);
+        if (recDelete != null) recDelete.setOnClickListener(v -> cancelRecording());
+        if (recordPauseBtn != null) recordPauseBtn.setOnClickListener(v -> togglePauseRecording());
         updateSendIcon();
 
         new Thread(() -> {
@@ -223,10 +251,40 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     }
 
     private void updateSendIcon() {
-        if (sendBtn == null || input == null) return;
-        boolean hasText = input.getText() != null && input.getText().toString().trim().length() > 0;
-        sendBtn.setImageResource(hasText ? R.drawable.ic_send : R.drawable.ic_mic);
-        sendBtn.setContentDescription(getString(hasText ? R.string.send : R.string.voice_message));
+        if (sendBtn == null) return;
+        int icon;
+        int desc;
+        if (recordPreview) {
+            icon = R.drawable.ic_send;
+            desc = R.string.send;
+        } else if (recording) {
+            icon = R.drawable.ic_stop;
+            desc = R.string.record_stop;
+        } else {
+            boolean hasText = input != null && input.getText() != null
+                    && input.getText().toString().trim().length() > 0;
+            icon = hasText ? R.drawable.ic_send : R.drawable.ic_mic;
+            desc = hasText ? R.string.send : R.string.voice_message;
+        }
+        sendBtn.setImageResource(icon);
+        sendBtn.setContentDescription(getString(desc));
+        if (attachBtn != null) {
+            attachBtn.setVisibility((recording || recordPreview) ? View.INVISIBLE : View.VISIBLE);
+        }
+    }
+
+    private void onSendButton() {
+        if (recordPreview) {
+            sendRecording();
+            return;
+        }
+        if (recording) {
+            stopToPreview();
+            return;
+        }
+        String plain = input == null || input.getText() == null ? "" : input.getText().toString().trim();
+        if (plain.isEmpty()) startRecording();
+        else sendComment();
     }
 
     private static String formatDuration(long ms) {
@@ -238,52 +296,44 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
     private void showEmojiPicker() {
         if (input == null) return;
-        String[] emojis = {"😀", "😁", "😂", "🤣", "😍", "🥰", "😘", "😎", "🤩", "🥳",
-                "😊", "🙂", "😉", "😜", "🤪", "🫠", "🤗", "🤔", "🫡", "🤨",
-                "😐", "😑", "😶", "🙄", "😴", "😪", "😮", "😱", "🥺", "😢",
-                "😭", "😡", "🥵", "🥶", "🤯", "💯", "🔥", "❤️", "💔", "💪",
-                "👍", "👎", "👏", "🙏", "👌", "🤝", "🎉", "🎂", "🎁", "⭐",
-                "😇", "🥺", "😈", "💀", "👀", "🌚", "🌝", "✨", "🚀", "🐸",
-                "🐱", "🐶", "🦊", "🍕", "☕", "🍺", "🌹", "❄️", "☀️", "🌙"};
-        ScrollView scroll = new ScrollView(this);
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(8);
-        grid.setPadding(dp(8), dp(8), dp(8), dp(8));
-        for (String emoji : emojis) {
-            TextView tv = new TextView(this);
-            tv.setText(emoji);
-            tv.setTextSize(24);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(dp(4), dp(8), dp(4), dp(8));
-            tv.setBackgroundResource(R.drawable.tab_ripple);
-            tv.setOnClickListener(v -> {
-                insertEmoji(emoji);
-                v.getRootView().setTag("picked");
-            });
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-            lp.width = dp(44);
-            lp.height = dp(48);
-            tv.setLayoutParams(lp);
-            grid.addView(tv);
-        }
-        scroll.addView(grid);
-        scroll.setBackgroundResource(R.drawable.bg_card);
-
-        int width = Math.min(dp(360), getResources().getDisplayMetrics().widthPixels - dp(24));
+        final View menu = getLayoutInflater().inflate(R.layout.emoji_picker, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                scroll, width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        grid.setOnClickListener(null);
-        for (int i = 0; i < grid.getChildCount(); i++) {
-            View child = grid.getChildAt(i);
-            child.setOnClickListener(v -> {
-                TextView tv = (TextView) v;
-                insertEmoji(tv.getText().toString());
-                popup.dismiss();
-                input.requestFocus();
-            });
+        popup.setElevation(dp(12));
+        PopupKit.close(menu, popup::dismiss);
+
+        // Same picker surface as chats; comments use the emoji tab (stickers stay in chats for now).
+        View tabStickers = menu.findViewById(R.id.tabStickers);
+        View tabVideo = menu.findViewById(R.id.tabVideoStickers);
+        View packStrip = menu.findViewById(R.id.packStrip);
+        if (tabStickers != null) tabStickers.setVisibility(View.GONE);
+        if (tabVideo != null) tabVideo.setVisibility(View.GONE);
+        if (packStrip != null) packStrip.setVisibility(View.GONE);
+
+        String[] emojis = {"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
+                "🤝", "👌", "😎", "🤔", "👏", "💯", "🥰", "😘", "😜", "🫠",
+                "🤗", "😴", "😡", "😱", "🥳", "🤩", "😇", "🤪", "😬", "🙄"};
+        GridLayout grid = menu.findViewById(R.id.emojiGrid);
+        if (grid != null) {
+            grid.removeAllViews();
+            grid.setColumnCount(5);
+            for (String emoji : emojis) {
+                TextView tv = new TextView(this);
+                tv.setText(emoji);
+                tv.setTextSize(26);
+                tv.setGravity(Gravity.CENTER);
+                tv.setPadding(dp(8), dp(8), dp(8), dp(8));
+                tv.setBackgroundResource(R.drawable.tab_ripple);
+                tv.setOnClickListener(v -> {
+                    insertEmoji(emoji);
+                    popup.dismiss();
+                    input.requestFocus();
+                });
+                grid.addView(tv);
+            }
         }
         popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
     }
@@ -300,62 +350,25 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     // ------------------------------------------------------------- attachments
 
     private void showAttachMenu() {
-        LinearLayout menu = new LinearLayout(this);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setBackgroundResource(R.drawable.bg_card);
-        menu.setPadding(dp(8), dp(8), dp(8), dp(8));
+        View anchor = attachBtn != null ? attachBtn : composer;
+        if (anchor == null) return;
+        View menu = getLayoutInflater().inflate(R.layout.attach_menu, null, false);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int menuW = Math.max(dp(200), Math.min(dp(240), screenW - dp(96)));
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, dp(240), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menu, menuW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
-        addAttachRow(menu, R.drawable.ic_image, R.string.attach_photo, () -> {
-            popup.dismiss();
-            pickImage.launch("image/*");
-        });
-        addAttachRow(menu, R.drawable.ic_camera, R.string.attach_camera, () -> {
-            popup.dismiss();
-            launchCamera();
-        });
-        addAttachRow(menu, R.drawable.ic_video, R.string.attach_video_file, () -> {
-            popup.dismiss();
-            pickVideo.launch("video/*");
-        });
-        addAttachRow(menu, R.drawable.ic_attach, R.string.attach_audio, () -> {
-            popup.dismiss();
-            pickAudio.launch("audio/*");
-        });
-        addAttachRow(menu, R.drawable.ic_attach, R.string.attach_file, () -> {
-            popup.dismiss();
-            pickFile.launch(new String[]{"*/*"});
-        });
-        View anchor = attachBtn != null ? attachBtn : composer;
-        if (anchor != null) anchor.post(() -> popup.showAtLocation(anchor, Gravity.CENTER, 0, 0));
-    }
-
-    private void addAttachRow(LinearLayout menu, int iconRes, int labelRes, Runnable action) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(12), dp(12), dp(12));
-        row.setBackgroundResource(R.drawable.tab_ripple);
-        row.setClickable(true);
-        row.setFocusable(true);
-        android.widget.ImageView icon = new android.widget.ImageView(this);
-        icon.setImageResource(iconRes);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView label = new TextView(this);
-        label.setText(labelRes);
-        label.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        label.setTextSize(15);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginStart(dp(12));
-        label.setLayoutParams(lp);
-        row.addView(icon);
-        row.addView(label);
-        row.setOnClickListener(v -> action.run());
-        menu.addView(row);
+        PopupKit.close(menu, popup::dismiss);
+        View articleRow = menu.findViewById(R.id.actArticle);
+        if (articleRow != null) articleRow.setVisibility(View.GONE);
+        menu.findViewById(R.id.actPhoto).setOnClickListener(v -> { popup.dismiss(); pickImage.launch("image/*"); });
+        menu.findViewById(R.id.actCamera).setOnClickListener(v -> { popup.dismiss(); launchCamera(); });
+        menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
+        menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
+        menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
+        anchor.post(() -> popup.showAtLocation(anchor, Gravity.CENTER, 0, 0));
     }
 
     private void launchCamera() {
@@ -422,7 +435,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     // ------------------------------------------------------------- voice recording
 
     private void startRecording() {
-        if (recording) return;
+        if (recording || recordPreview) return;
         if (!ChannelSettings.commentsEnabled(this, channelJid)) {
             Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
             return;
@@ -450,55 +463,88 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             recorder = mr;
             recordAmps.clear();
             recordStartMs = SystemClock.elapsedRealtime();
+            recordPausedAccumMs = 0;
+            recordPauseStartedMs = 0;
             recording = true;
-            if (composer != null) composer.setVisibility(View.GONE);
+            recordPaused = false;
+            recordPreview = false;
+            if (input != null) input.setVisibility(View.INVISIBLE);
             if (recordingBar != null) recordingBar.setVisibility(View.VISIBLE);
+            if (recordPauseBtn != null) recordPauseBtn.setImageResource(R.drawable.ic_pause);
             if (recordTimerView != null) recordTimerView.setText("0:00");
+            if (recordWave != null) recordWave.setSamples(new float[0]);
+            updateSendIcon();
             ui.removeCallbacks(recordTick);
             ui.post(recordTick);
         } catch (Throwable t) {
             DiagLog.w("COMMENT", "record start failed: " + t);
             Toast.makeText(this, R.string.err_record_start, Toast.LENGTH_SHORT).show();
             cleanupRecorder();
-            showComposer();
+            resetRecordUi();
         }
     }
 
-    private void stopRecording(boolean send) {
-        if (!recording) {
-            showComposer();
-            return;
+    private void togglePauseRecording() {
+        if (!recording || recorder == null) return;
+        try {
+            if (!recordPaused) {
+                recorder.pause();
+                recordPaused = true;
+                recordPauseStartedMs = SystemClock.elapsedRealtime();
+                if (recordPauseBtn != null) recordPauseBtn.setImageResource(R.drawable.ic_play);
+            } else {
+                recorder.resume();
+                recordPausedAccumMs += SystemClock.elapsedRealtime() - recordPauseStartedMs;
+                recordPaused = false;
+                if (recordPauseBtn != null) recordPauseBtn.setImageResource(R.drawable.ic_pause);
+            }
+        } catch (Throwable t) {
+            DiagLog.w("COMMENT", "pause/resume failed: " + t);
         }
-        long duration = SystemClock.elapsedRealtime() - recordStartMs;
+    }
+
+    private void stopToPreview() {
+        if (!recording) return;
+        long now = SystemClock.elapsedRealtime();
+        long dur = (recordPaused ? recordPauseStartedMs : now) - recordStartMs - recordPausedAccumMs;
+        if (dur < 0) dur = 0;
         File f = recordFile;
-        String waveform = buildWaveform(recordAmps);
+        String wave = buildWaveform(recordAmps);
         cleanupRecorder();
         recording = false;
-        showComposer();
-        if (!send) {
+        if (f == null || !f.exists() || dur < 1000) {
             if (f != null) {
                 try { f.delete(); } catch (Throwable ignored) {}
             }
             recordFile = null;
+            resetRecordUi();
             return;
         }
-        if (f == null || !f.exists() || duration < 1000) {
-            if (f != null) {
-                try { f.delete(); } catch (Throwable ignored) {}
-            }
-            recordFile = null;
-            return;
-        }
+        recordPreview = true;
+        recordPreviewFile = f;
+        recordPreviewDur = dur;
+        recordPreviewWave = wave;
         recordFile = null;
+        if (input != null) input.setVisibility(View.INVISIBLE);
+        if (recordingBar != null) recordingBar.setVisibility(View.VISIBLE);
+        if (recordTimerView != null) recordTimerView.setText(formatDuration(dur));
+        updateSendIcon();
+    }
+
+    private void sendRecording() {
+        if (!recordPreview || recordPreviewFile == null) return;
+        final File f = recordPreviewFile;
+        final long duration = recordPreviewDur;
+        final String waveform = recordPreviewWave;
+        recordPreview = false;
+        recordPreviewFile = null;
+        resetRecordUi();
         Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
-        final long dur = duration;
-        final String wave = waveform;
-        final File file = f;
         new Thread(() -> {
             boolean ok = false;
             try {
                 ok = XmppManager.get(this).sendChannelCommentMedia(channelJid, postId, postPreview,
-                        Uri.fromFile(file), MediaStore.KIND_VOICE, "", dur, wave);
+                        Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
             } catch (Throwable t) {
                 DiagLog.w("COMMENT", "voice send failed: " + t);
             }
@@ -511,6 +557,45 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         }, "send-comment-voice").start();
     }
 
+    private void cancelRecording() {
+        File f = recordFile;
+        if (recordPreviewFile != null) {
+            try { recordPreviewFile.delete(); } catch (Throwable ignored) {}
+        }
+        recordPreview = false;
+        recordPreviewFile = null;
+        cleanupRecorder();
+        recording = false;
+        resetRecordUi();
+        if (f != null) {
+            try { f.delete(); } catch (Throwable ignored) {}
+        }
+        recordFile = null;
+    }
+
+    private void cleanupRecorder() {
+        ui.removeCallbacks(recordTick);
+        if (recorder != null) {
+            try {
+                if (recordPaused) recorder.resume();
+            } catch (Throwable ignored) {}
+            try { recorder.stop(); } catch (Throwable ignored) {}
+            try { recorder.release(); } catch (Throwable ignored) {}
+        }
+        recorder = null;
+        recording = false;
+        recordPaused = false;
+        recordPausedAccumMs = 0;
+        recordPauseStartedMs = 0;
+    }
+
+    private void resetRecordUi() {
+        if (recordingBar != null) recordingBar.setVisibility(View.GONE);
+        if (input != null) input.setVisibility(View.VISIBLE);
+        if (recordPauseBtn != null) recordPauseBtn.setImageResource(R.drawable.ic_pause);
+        updateSendIcon();
+    }
+
     private static String buildWaveform(List<Integer> amps) {
         if (amps == null || amps.isEmpty()) return "50";
         StringBuilder sb = new StringBuilder();
@@ -519,23 +604,6 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             sb.append(amps.get(i));
         }
         return sb.toString();
-    }
-
-    private void cleanupRecorder() {
-        ui.removeCallbacks(recordTick);
-        if (recorder != null) {
-            try { recorder.stop(); } catch (Throwable ignored) {}
-            try { recorder.release(); } catch (Throwable ignored) {}
-        }
-        recorder = null;
-        recording = false;
-    }
-
-    private void showComposer() {
-        if (recordingBar != null) recordingBar.setVisibility(View.GONE);
-        boolean enabled = ChannelSettings.commentsEnabled(this, channelJid);
-        if (composer != null) composer.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        updateSendIcon();
     }
 
     // ------------------------------------------------------------- text comments
@@ -586,8 +654,8 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private void refresh() {
         if (adapter == null || discussionJid == null) return;
         boolean enabled = ChannelSettings.commentsEnabled(this, channelJid);
-        if (!enabled && recording) stopRecording(false);
-        if (composer != null && !recording) {
+        if (!enabled && (recording || recordPreview)) cancelRecording();
+        if (composer != null && !recording && !recordPreview) {
             composer.setVisibility(enabled ? View.VISIBLE : View.GONE);
         }
         if (input != null) input.setEnabled(enabled);
@@ -598,7 +666,6 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         if (emojiBtn != null) emojiBtn.setEnabled(enabled);
         if (attachBtn != null) attachBtn.setEnabled(enabled);
         List<Msg> comments = ChatStore.messagesForReply(discussionJid, postId);
-        // Pull avatars of other commenters once so bubbles can show their photos.
         try {
             XmppManager xmpp = XmppManager.get(this);
             for (Msg c : comments) {
@@ -634,7 +701,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     }
 
     @Override protected void onPause() {
-        if (recording) stopRecording(false);
+        if (recording || recordPreview) cancelRecording();
         ChatStore.remove(this);
         super.onPause();
     }
