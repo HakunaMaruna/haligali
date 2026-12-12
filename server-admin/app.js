@@ -84,7 +84,13 @@
 
   function card(title,kpi,sub,extra=''){ return `<div class="card"><h3>${esc(title)}</h3><div class="kpi">${esc(kpi)}</div><div class="sub">${esc(sub||'')}</div>${extra}</div>`; }
 
+  let dashboardLoading=false;
   async function renderDashboard(){
+    if(!$content || dashboardLoading) return;
+    dashboardLoading=true;
+    try { await renderDashboardInner(); } finally { dashboardLoading=false; }
+  }
+  async function renderDashboardInner(){
     if(!$content) return;
     let d=null,h=[];
     try { d=await apiFetch('/api/dashboard'); h=await apiFetch('/api/dashboard/history'); } catch(e){}
@@ -155,6 +161,56 @@
       if(act==='unban'){ await apiFetch('/api/users/'+encodeURIComponent(user)+'/unban',{method:'POST'}); renderUsers(); return; }
       if(act==='delete'){ if(!confirm('Удалить пользователя '+user+'?')) return; await apiFetch('/api/users/'+encodeURIComponent(user),{method:'DELETE'}); renderUsers(); }
     }));
+  }
+
+  async function renderBots(){
+    if(!$content) return;
+    let bots=[];
+    try{ const d=await apiFetch('/api/bots'); bots=(d&&d.bots)||[]; }catch(e){ bots=[]; }
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Боты</h1><p>Bot API-шлюз: https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/метод. Токен показывается один раз.</p></div><button class="btn btnPrimary" id="newBot">+ Бот</button></div>
+      <div class="panel"><div class="tableWrap"><table>
+        <thead><tr><th>Имя</th><th>JID</th><th>Владелец</th><th>Создан</th><th>Webhook</th><th>Токен</th><th class="right">Действия</th></tr></thead>
+        <tbody id="botRows">${bots.length?bots.map(b=>`<tr data-bot="${esc(b.name)}"><td><strong>${esc(b.name)}</strong></td><td class="mono muted">${esc(b.jid||'')}</td><td>${esc(b.owner||'')}</td><td>${esc((b.created||'').slice(0,10))}</td><td class="mono muted">${b.webhook_url?esc(b.webhook_url):pill('нет')}</td><td>${b.has_token?pill('есть','muted'):pill('нет','danger')}</td><td class="actions"><button class="btn btnSm" data-act="token">Токен</button> <button class="btn btnSm" data-act="webhook">Webhook</button> <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">Нет ботов</td></tr>'}</tbody>
+      </table></div></div>`;
+    const nb=document.getElementById('newBot');
+    if(nb) nb.addEventListener('click', async()=>{
+      const name=prompt('Имя бота (латиница строчная, 3-30 символов, напр. echo_bot)'); if(!name) return;
+      const owner=prompt('Владелец (JID)','alice@localhost')||'alice@localhost';
+      const r=await apiFetch('/api/bots',{method:'POST',body:JSON.stringify({name:name.trim().toLowerCase(),owner:owner.trim().toLowerCase()})});
+      if(r&&r.token) prompt('Токен бота — сохраните, больше не покажется:', r.token);
+      renderBots();
+    });
+    document.querySelectorAll('#botRows [data-act]').forEach(b=>b.addEventListener('click', async()=>{
+      const row=b.closest('tr'); const name=row&&row.dataset.bot; const act=b.dataset.act;
+      if(!name||!act) return;
+      const base='/api/bots/'+encodeURIComponent(name);
+      if(act==='token'){ const r=await apiFetch(base+'/token',{method:'POST'}); if(r&&r.token) prompt('Новый токен бота — сохраните:', r.token); return; }
+      if(act==='webhook'){
+        const url=prompt('Webhook URL (пусто — очистить webhook)'); if(url===null) return;
+        if(!url){ await apiFetch(base+'/webhook',{method:'DELETE'}); renderBots(); return; }
+        const secret=prompt('Webhook secret (необязательно)')||'';
+        await apiFetch(base+'/webhook',{method:'POST',body:JSON.stringify({url:url.trim(),secret:secret.trim()})});
+        renderBots(); return;
+      }
+      if(act==='delete'){ if(!confirm('Удалить бота '+name+'? Токен перестанет работать.')) return; await apiFetch(base,{method:'DELETE'}); renderBots(); }
+    }));
+  }
+
+  async function renderServices(){
+    if(!$content) return;
+    let d=null;
+    try{ d=await apiFetch('/api/services'); }catch(e){}
+    const rows=(d&&d.services)||[];
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Мониторинг</h1><p>Проверка сервисов основного сервера и backup-узла. Внешний мониторинг: Uptime Kuma на http://213.171.30.186:3001</p></div><button class="btn" id="svcRefresh">Обновить</button></div>
+      <div class="panel"><div class="tableWrap"><table>
+        <thead><tr><th>Сервис</th><th>Цель</th><th>Статус</th><th class="right">Отклик</th><th>Детали</th></tr></thead>
+        <tbody>${rows.length?rows.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td class="mono muted">${esc(s.target||'')}</td><td>${s.ok?pill('UP','pillGreen'):pill('DOWN','pillAmber')}</td><td class="right mono">${s.ms!=null?s.ms+' мс':''}</td><td class="mono muted">${esc(s.detail||'')}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">Нет данных</td></tr>'}</tbody>
+      </table></div></div>
+      <p class="muted">Проверено: ${esc((d&&d.checkedAt)||'')}</p>`;
+    const r=document.getElementById('svcRefresh');
+    if(r) r.addEventListener('click',()=>renderServices());
   }
 
   async function renderRooms(){
@@ -350,6 +406,8 @@
     else if(currentPage==='acl') renderAcl();
     else if(currentPage==='modules') renderModules();
     else if(currentPage==='logs') renderLogs();
+    else if(currentPage==='bots') renderBots();
+    else if(currentPage==='services') renderServices();
     else if(currentPage==='settings') renderSettings();
   }
 
@@ -369,5 +427,5 @@
       }
     } catch(e) { renderLogin(); }
   })();
-  setInterval(()=>{ if(authenticated && currentPage==='dashboard') renderDashboard().catch(()=>{}); },5000);
+  setInterval(()=>{ if(authenticated && !document.hidden){ if(currentPage==='dashboard') renderDashboard().catch(()=>{}); else if(currentPage==='services') renderServices().catch(()=>{}); } },15000);
 })();
