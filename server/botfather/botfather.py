@@ -352,7 +352,9 @@ class BotFather(slixmpp.ClientXMPP):
         token = secrets.token_urlsafe(32)
         _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
         _rc2, out2 = ejabberdctl("check_password", name, DOMAIN, token)
-        if "ok" not in (out2 or "").lower():
+        # ejabberdctl check_password prints nothing on success (rc=0),
+        # "Error: false" with rc=1 on mismatch — verify by returncode.
+        if _rc2 != 0:
             self.send_text(bare, "❌ Не удалось сменить токен: " + ((out2 or out)[:200] or "ejabberdctl error"))
             return
         rec["token"] = token
