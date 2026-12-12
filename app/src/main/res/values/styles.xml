@@ -91,7 +91,11 @@
     </style>
 
     <style name="ThemeOverlay.HG.AppDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
-        <item name="android:windowBackground">@android:color/transparent</item>
+        <!-- Plain title/message dialogs need the card here: they have no custom
+             content view with its own background (transparent made the text
+             and buttons float over the dimmed activity). Custom-view dialogs
+             that bring their own card set a transparent window explicitly. -->
+        <item name="android:windowBackground">@drawable/bg_dialog_card</item>
         <item name="colorAccent">@color/hg_primary</item>
     </style>
 </resources>

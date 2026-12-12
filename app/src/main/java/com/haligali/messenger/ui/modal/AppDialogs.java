@@ -19,7 +19,16 @@ public final class AppDialogs {
 
     public static void stylize(AlertDialog dlg) {
         if (dlg == null || dlg.getWindow() == null) return;
-        dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        // Plain title/message/button dialogs have no content background of
+        // their own; a transparent window makes the text float over the
+        // dimmed activity. Give the window the standard dialog card.
+        try {
+            android.graphics.drawable.Drawable bg = androidx.core.content.ContextCompat.getDrawable(
+                    dlg.getContext(), R.drawable.bg_dialog_card);
+            if (bg != null) dlg.getWindow().setBackgroundDrawable(bg);
+        } catch (Throwable ignored) {
+            dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
     }
 
     public static void showStyled(AlertDialog dlg) {
