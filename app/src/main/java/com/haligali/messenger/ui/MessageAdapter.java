@@ -677,6 +677,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 || (m.replyPreview != null && !m.replyPreview.isEmpty()));
         if (hasReply && h.replyBlock != null) {
             h.replyBlock.setVisibility(View.VISIBLE);
+            // Restore the layout-default quote margins (voice replies zero them
+            // so quote and player share the same inset inside the bubble).
+            if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
+                mlp.setMargins(dp(h, 8), dp(h, 7), dp(h, 8), dp(h, 2));
+                h.replyBlock.setLayoutParams(mlp);
+            }
             // The quote needs to read as a separate card inside the bubble, and to
             // stay visible on the darker outgoing colour too.
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
@@ -1766,7 +1773,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the compact player inside one bubble (Telegram-style).
-            h.bubble.setPadding(dp(h, 6), dp(h, 6), dp(h, 6), dp(h, 8));
+            // Uniform 8dp frame: bubble padding provides the inset for the
+            // player and the quote (quote's own margins are zeroed here), and
+            // the meta line aligns with the player's edges.
+            h.bubble.setPadding(dp(h, 8), dp(h, 8), dp(h, 8), dp(h, 8));
+            if (h.replyBlock != null
+                    && h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp =
+                        (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
+                mlp.setMargins(0, 0, 0, dp(h, 6));
+                h.replyBlock.setLayoutParams(mlp);
+            }
+            if (h.meta != null) h.meta.setPadding(0, dp(h, 2), 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
