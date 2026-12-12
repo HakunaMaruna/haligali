@@ -203,6 +203,20 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         list.setItemAnimator(null);
         adapter = new MessageAdapter();
         adapter.setCommentsMode(true);
+        adapter.setActionListener(new MessageAdapter.ActionListener() {
+            @Override public void onRetry(Msg msg) {
+                // Failed comments are resent from the composer; nothing to retry here.
+            }
+            @Override public void onMessageAction(Msg msg, View anchor) {
+                showCommentActions(msg);
+            }
+            @Override public void onReplyJump(String replyToId) {
+                // The jump target is the post pinned at the top of this screen.
+            }
+            @Override public void onLike(Msg msg, View anchor) {
+                toggleCommentLike(msg, anchor);
+            }
+        });
         list.setAdapter(adapter);
 
         RichTextPanel.attach(findViewById(android.R.id.content), input);
@@ -932,6 +946,178 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             }
         }
         lastCount = comments.size();
+    }
+
+    // ------------------------------------------------------------- likes / actions menu
+
+    /** Double-tap like (❤️), exactly like in chats. */
+    private void toggleCommentLike(Msg msg, View anchor) {
+        if (msg == null || msg.id == null) return;
+        String cur = msg.myReaction == null ? "" : msg.myReaction;
+        String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
+        boolean liked = !neu.isEmpty();
+        try {
+            XmppManager.get(this).setMyReaction(msg.peer, msg.id, neu);
+        } catch (Throwable t) {
+            msg.liked = liked;
+        }
+        if (adapter != null) adapter.refreshLike(msg);
+        if (liked) {
+            try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); }
+            catch (Throwable ignored) {}
+        }
+    }
+
+    private void showCommentActions(Msg msg) {
+        if (msg == null) return;
+        View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        PopupKit.close(menu, popup::dismiss);
+        ReactionPanel.attach(menu, popup, msg,
+                emoji -> XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
+
+        // Rows that make no sense for a comment stay hidden.
+        int[] hideIds = {R.id.menuStatusLine, R.id.menuQuickCard, R.id.actionEdit,
+                R.id.actionReply, R.id.actionForward, R.id.actionSave, R.id.actionPin,
+                R.id.actionSelect, R.id.actionJumpFirst};
+        for (int id : hideIds) {
+            View row = menu.findViewById(id);
+            if (row != null) row.setVisibility(View.GONE);
+        }
+
+        View copyBtn = menu.findViewById(R.id.actionCopy);
+        if (copyBtn != null) copyBtn.setOnClickListener(v -> {
+            popup.dismiss();
+            String clip = msg.text == null ? "" : RichText.toPlain(msg.text).trim();
+            if (clip.isEmpty()) clip = MediaStore.displayLabel(msg);
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        });
+
+        TextView favText = menu.findViewById(R.id.textFavorite);
+        boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+        if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
+        View favBtn = menu.findViewById(R.id.actionFavorite);
+        if (favBtn != null) favBtn.setOnClickListener(v -> {
+            popup.dismiss();
+            toggleCommentFavorite(msg);
+        });
+
+        View reportBtn = menu.findViewById(R.id.actionReport);
+        if (reportBtn != null) {
+            reportBtn.setVisibility((msg.outgoing || msg.deletedForAll) ? View.GONE : View.VISIBLE);
+            reportBtn.setOnClickListener(v -> { popup.dismiss(); showCommentReportDialog(msg); });
+        }
+
+        View delBtn = menu.findViewById(R.id.actionDelete);
+        if (delBtn != null) {
+            delBtn.setVisibility(msg.outgoing && !msg.deletedForAll ? View.VISIBLE : View.GONE);
+            delBtn.setOnClickListener(v -> {
+                popup.dismiss();
+                try { XmppManager.get(this).deleteMessageForAll(msg.peer, msg.id); }
+                catch (Throwable ignored) {}
+                refresh();
+            });
+        }
+
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && list != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
+        } catch (Throwable ignored) {}
+        int maxW = Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
+        popup.setWidth(menu.getMeasuredWidth());
+        popup.setHeight(Math.min(menu.getMeasuredHeight(), maxH));
+        DiagLog.i("MENU", "comments peer=" + msg.peer + " id=" + msg.id);
+        popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
+    }
+
+    private void toggleCommentFavorite(Msg msg) {
+        com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
+        boolean nowFav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
+        String favPeer = ChatStore.favoritesPeer();
+        ChatStore.ensureThread(favPeer, getString(R.string.favorites_title),
+                com.haligali.messenger.model.ChatType.FAVORITES);
+        ChatStore.setType(favPeer, com.haligali.messenger.model.ChatType.FAVORITES);
+        if (nowFav) {
+            Msg copy = new Msg();
+            copy.id = msg.id;
+            copy.peer = favPeer;
+            copy.outgoing = false;
+            copy.text = msg.text;
+            copy.encrypted = msg.encrypted;
+            copy.timestamp = msg.timestamp > 0 ? msg.timestamp : System.currentTimeMillis();
+            copy.imageUri = msg.imageUri;
+            copy.status = 2;
+            copy.mediaUrl = msg.mediaUrl;
+            copy.mediaKey = msg.mediaKey;
+            copy.mime = msg.mime;
+            copy.fileName = msg.fileName;
+            copy.durationMs = msg.durationMs;
+            copy.waveform = msg.waveform;
+            copy.mediaLocalPath = msg.mediaLocalPath;
+            copy.mediaKind = msg.mediaKind;
+            copy.author = msg.author;
+            ChatStore.addMessage(copy);
+        } else {
+            ChatStore.deleteMessageLocal(favPeer, msg.id);
+        }
+        Toast.makeText(this, nowFav ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showCommentReportDialog(Msg msg) {
+        if (msg == null) return;
+        final String[] keys = {"spam", "abuse", "violence", "adult", "fraud", "other"};
+        String[] reasons = getResources().getStringArray(R.array.report_reasons);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = dp(16);
+        box.setPadding(pad, pad / 2, pad, 0);
+        android.widget.TextView note = new android.widget.TextView(this);
+        note.setText(R.string.report_note);
+        note.setTextSize(12);
+        box.addView(note);
+        final android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+        for (int i = 0; i < reasons.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(reasons[i]);
+            rb.setTag(keys[i]);
+            if (i == 0) rb.setChecked(true);
+            group.addView(rb);
+        }
+        box.addView(group);
+        final android.widget.EditText comment = new android.widget.EditText(this);
+        comment.setHint(R.string.report_comment_hint);
+        box.addView(comment);
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.msg_report)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.report_send, (d, w) -> {
+                    android.widget.RadioButton checked = null;
+                    int cid = group.getCheckedRadioButtonId();
+                    if (cid != View.NO_ID) checked = group.findViewById(cid);
+                    String reason = checked != null && checked.getTag() != null
+                            ? String.valueOf(checked.getTag()) : "other";
+                    String cmt = comment.getText() == null ? "" : comment.getText().toString().trim();
+                    new Thread(() -> {
+                        try { XmppManager.get(this).reportMessage(msg, reason, cmt); }
+                        catch (Throwable ignored) {}
+                    }, "comment-report").start();
+                    Toast.makeText(this, R.string.report_sent, Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     private int dp(int v) {
