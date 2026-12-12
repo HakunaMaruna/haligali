@@ -1005,6 +1005,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         h.articleImage.setTag(photo);
         h.articleImage.setImageDrawable(null);
+        // Scale the whole picture down to the article width; never crop it
+        // (fixed-height centerCrop cut wide covers like the release banner).
+        h.articleImage.setAdjustViewBounds(true);
+        h.articleImage.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         h.articleImage.setVisibility(View.VISIBLE);
         com.haligali.messenger.util.LinkPreviewFetcher.loadImage(photo, 1200, bmp -> {
             if (bmp == null) return;
