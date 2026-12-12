@@ -659,6 +659,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setLayoutParams(bodyLp);
         }
         h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
+        if (h.metaRow != null && h.metaRow.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ((ViewGroup.MarginLayoutParams) h.metaRow.getLayoutParams()).setMargins(0, 0, 0, 0);
+        }
         // Timestamp on every message (713): meta stays visible even inside a
         // burst; grouping only tightens the spacing between bubbles.
         h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
@@ -1770,38 +1773,43 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceDuration.setText(s);
     }
 
+    private static void setChildMarginsDp(H h, View v, int l, int t, int r, int b) {
+        if (v == null || !(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+        mlp.setMargins(dp(h, l), dp(h, t), dp(h, r), dp(h, b));
+        v.setLayoutParams(mlp);
+    }
+
     private void bindVoice(H h, Msg m) {
         boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
                 || (m.replyPreview != null && !m.replyPreview.isEmpty());
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the compact player inside one bubble (Telegram-style).
-            // Uniform 10dp frame: bubble padding provides the inset for both
-            // the quote and the player (quote stretched to the player width
-            // with its own margins zeroed), and the meta line aligns with
-            // the player's edges on all four sides.
-            h.bubble.setPadding(dp(h, 10), dp(h, 10), dp(h, 10), dp(h, 10));
-            if (h.replyBlock != null
-                    && h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                ViewGroup.MarginLayoutParams mlp =
-                        (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                mlp.setMargins(0, 0, 0, dp(h, 6));
-                mlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                h.replyBlock.setLayoutParams(mlp);
+            // Explicit uniform 12dp frame via child margins (not bubble
+            // padding, which other bind paths reset): quote, player and meta
+            // all share the same left/right/top/bottom inset from the plate.
+            h.bubble.setPadding(0, 0, 0, 0);
+            if (h.replyBlock != null) {
+                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 6);
+                ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
+                rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                h.replyBlock.setLayoutParams(rlp);
             }
-            if (h.voiceRow != null
-                    && h.voiceRow.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                ViewGroup.MarginLayoutParams vlp =
-                        (ViewGroup.MarginLayoutParams) h.voiceRow.getLayoutParams();
-                vlp.setMargins(0, 0, 0, 0);
+            if (h.voiceRow != null) {
+                setChildMarginsDp(h, h.voiceRow, 12, 0, 12, 0);
+                ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
+                vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
+            setChildMarginsDp(h, h.metaRow, 12, 0, 12, 12);
             if (h.meta != null) h.meta.setPadding(0, dp(h, 2), 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
             h.bubble.setElevation(0f);
             h.bubble.setPadding(0, 0, 0, 0);
+            setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
         }
         h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
