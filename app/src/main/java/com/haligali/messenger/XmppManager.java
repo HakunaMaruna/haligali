@@ -2685,6 +2685,9 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             stanza.setStanzaId(stanzaId);
+            if (msg.timestamp > 0L && System.currentTimeMillis() - msg.timestamp > 30_000L) {
+                try { stanza.addExtension(new org.jivesoftware.smackx.delay.packet.DelayInformation(new java.util.Date(msg.timestamp))); } catch (Throwable ignored) {}
+            }
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(stanza); } catch (Throwable ignored) {}
             try { stanza.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
             c.sendStanza(stanza);
@@ -2710,6 +2713,61 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Re-send an already stored outgoing text Msg preserving its stanza id and
+     * original timestamp (as an XEP-0203 delay stamp when it is old). The local
+     * copy is kept untouched, so the sender's thread does not move either.
+     */
+    private boolean sendExistingTextMessage(com.haligali.messenger.model.Msg m) {
+        String stanzaId = (m.id != null && !m.id.isEmpty()) ? m.id : java.util.UUID.randomUUID().toString();
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) return false;
+            String peer = normalizeJid(m.peer);
+            boolean encryptOn = com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer);
+            PublicKey recipient = encryptOn ? contactPublicKey(peer) : null;
+            String body;
+            try {
+                body = recipient != null ? crypto.encryptFor(m.text, recipient) : m.text;
+            } catch (GeneralSecurityException e) {
+                body = m.text;
+            }
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peer))
+                    .ofType(Message.Type.chat)
+                    .setBody(body)
+                    .build();
+            msg.setStanzaId(stanzaId);
+            if (m.timestamp > 0L && System.currentTimeMillis() - m.timestamp > 30_000L) {
+                try { msg.addExtension(new org.jivesoftware.smackx.delay.packet.DelayInformation(new java.util.Date(m.timestamp))); } catch (Throwable ignored) {}
+            }
+            if (m.replyToId != null && !m.replyToId.isEmpty()) {
+                try {
+                    msg.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                            .addAttribute("id", m.replyToId).addAttribute("to", peer).build());
+                } catch (Throwable ignored) {}
+                try {
+                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                    .addAttribute("id", m.replyToId);
+                    String safePreview = xmlSafe(m.replyPreview);
+                    if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+                    msg.addExtension(b.build());
+                } catch (Throwable ignored) {}
+            }
+            try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
+            try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
+            c.sendStanza(msg);
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
+            com.haligali.messenger.util.DiagLog.i("SEND", "resent existing id=" + stanzaId + " to=" + peer);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "resend existing failed id=" + stanzaId + ": " + describe(t));
+            try { com.haligali.messenger.data.ChatStore.updateMessageStatus(m.peer, stanzaId, -1); } catch (Throwable ignored) {}
+            return false;
+        }
+    }
+
     public void resendPendingNow() {
         try {
             ensureConnectedBlocking();
@@ -2728,8 +2786,12 @@ public class XmppManager {
                 if (n++ > 20) break;
                 if (m == null || m.peer == null || m.text == null) continue;
                 if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
-                com.haligali.messenger.data.ChatStore.deleteMessageLocal(m.peer, m.id);
-                sendMessage(m.peer, m.text, m.replyToId, m.replyPreview, false);
+                // Re-send the stored Msg as-is (same stanza id + original timestamp
+                // as a delay stamp). Deleting and re-sending via sendMessage used
+                // to mint a fresh UUID and a fresh timestamp, so a queue flush
+                // arrived as a burst of brand-new messages at receive time and any
+                // copy that had actually reached the peer before was duplicated.
+                sendExistingTextMessage(m);
             }
             int mn = 0;
             for (com.haligali.messenger.model.Msg m : pendingMedia) {
@@ -3317,6 +3379,13 @@ public class XmppManager {
             if (di != null && di.getStamp() != null) {
                 msgObj.timestamp = di.getStamp().getTime();
                 msgObj.authoritativeTimestamp = true;
+                // A live stanza carrying an old delay stamp is a sender-side queue
+                // flush (or another client's offline resend), not a message composed
+                // just now: place it at its original time without unread/notification
+                // burst (same 5-minute rule as the MAM first-run cutoff).
+                if (!outgoing && System.currentTimeMillis() - msgObj.timestamp > 5 * 60 * 1000L) {
+                    msgObj.archived = true;
+                }
             }
         } catch (Throwable ignored) {}
         // XEP-0461 reply + HG preview fallback
