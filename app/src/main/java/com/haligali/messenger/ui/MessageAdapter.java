@@ -664,9 +664,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
 
-        // Channel article: a full-width card instead of a narrow bubble.
-        if (h.articleCard != null && com.haligali.messenger.util.Article.isArticle(m.text)
-                && com.haligali.messenger.data.ChatStore.isChannel(m.peer)) {
+        // Article: a full-width card instead of a narrow bubble. Rendered in
+        // every thread (forwarded copies in Favorites/DMs keep HGART1 markup
+        // and must look exactly like the original post).
+        if (h.articleCard != null && com.haligali.messenger.util.Article.isArticle(m.text)) {
             bindArticle(h, m);
             return;
         }
@@ -921,7 +922,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.lockIcon != null) h.lockIcon.setVisibility(View.GONE);
         h.articleCard.setVisibility(View.VISIBLE);
         String name = com.haligali.messenger.XmppManager.displayName(m.peer);
-        h.articleSource.setText(name == null ? "" : name);
+        // Source line only makes sense on the original channel post; forwarded
+        // copies (Favorites/DMs) have no source channel in their local peer.
+        boolean showSource = com.haligali.messenger.data.ChatStore.isChannel(m.peer);
+        h.articleSource.setVisibility(showSource ? View.VISIBLE : View.GONE);
+        h.articleSource.setText(showSource ? (name == null ? "" : name) : "");
         h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
         String articleHtml = com.haligali.messenger.util.Article.body(m.text);
         final String photo = firstImageSrc(articleHtml);
