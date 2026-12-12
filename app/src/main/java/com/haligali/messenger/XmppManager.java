@@ -50,6 +50,8 @@ public class XmppManager {
     public static final String REACT_PREFIX = "HGREACT1:";
     /** Control body: "HGREPOST1:<orig-msg-id>:<target-peer>" records a forward of origMsgId. */
     public static final String REPOST_PREFIX = "HGREPOST1:";
+    /** Control body: "HGEDIT1:{json id,text}" replaces the text of a sent message. */
+    public static final String EDIT_PREFIX = "HGEDIT1:";
 
     public interface XmppListener {
         void onConnected(String ownBareJid);
@@ -3053,6 +3055,43 @@ public class XmppManager {
         sendControlReliableAsync(peerBare, DEL_PREFIX + msgId, "DELETE");
     }
 
+    /**
+     * Edit one of my own sent direct-chat messages: update the local copy, then
+     * notify the peer with an HGEDIT1 control stanza (encrypted like a normal
+     * message when a recipient key is known, MAM-archived for offline peers).
+     * Returns false for channels/rooms and media messages (not yet supported).
+     */
+    public boolean editMessage(String peer, String msgId, String newText) {
+        if (peer == null || msgId == null || msgId.isEmpty() || newText == null) return false;
+        String trimmed = newText.trim();
+        if (trimmed.isEmpty()) return false;
+        String normalized = normalizeJid(peer);
+        if (isConferenceJid(normalized)) return false;
+        com.haligali.messenger.model.Msg orig = com.haligali.messenger.data.ChatStore.getMessage(normalized, msgId);
+        if (orig == null || !orig.outgoing || orig.deletedForAll) return false;
+        if (orig.mediaKind != null && !orig.mediaKind.isEmpty()) return false;
+        String body;
+        try {
+            org.json.JSONObject payload = new org.json.JSONObject();
+            payload.put("id", msgId);
+            payload.put("text", trimmed);
+            body = EDIT_PREFIX + payload.toString();
+        } catch (Throwable t) {
+            return false;
+        }
+        String wire = body;
+        try {
+            if (com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, normalized)) {
+                PublicKey recipient = contactPublicKey(normalized);
+                if (recipient != null) wire = crypto.encryptFor(body, recipient);
+                else announceKey(normalized, true);
+            }
+        } catch (Throwable ignored) {}
+        com.haligali.messenger.data.ChatStore.editMessage(normalized, msgId, trimmed);
+        sendControlReliableAsync(normalized, wire, "EDIT");
+        return true;
+    }
+
     /** Reaction identity: bare JID in 1-1 chats, occupant JID in MUC rooms. */
     private String myReactionKey(String peer) {
         if (peer != null && isConferenceJid(peer)) {
@@ -3255,6 +3294,32 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.i("REPOST", "repost peer=" + peer + " id=" + targetId
                             + " from=" + fromBare + " target=" + target + " changed=" + changed);
                 }
+            }
+            return;
+        }
+
+        // Edited message from the other participant (or own carbon copy).
+        if (body.startsWith(EDIT_PREFIX)) {
+            if (isConferenceJid(peer)) return; // room edits not supported in v1
+            try {
+                org.json.JSONObject payload = new org.json.JSONObject(body.substring(EDIT_PREFIX.length()).trim());
+                String targetId = payload.optString("id", "");
+                String newText = payload.optString("text", "");
+                if (!targetId.isEmpty() && !newText.trim().isEmpty()) {
+                    com.haligali.messenger.model.Msg existing =
+                            com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
+                    // Only the original author can edit: the control stanza's
+                    // direction must match the stored message's direction.
+                    if (existing != null && !existing.deletedForAll && existing.outgoing == outgoing) {
+                        com.haligali.messenger.data.ChatStore.editMessage(peer, targetId, newText);
+                        com.haligali.messenger.util.DiagLog.i("EDIT", "edited peer=" + peer + " id=" + targetId);
+                    } else {
+                        com.haligali.messenger.util.DiagLog.w("EDIT", "edit rejected peer=" + peer
+                                + " id=" + targetId + " exists=" + (existing != null));
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("EDIT", "bad HGEDIT1 payload: " + t);
             }
             return;
         }

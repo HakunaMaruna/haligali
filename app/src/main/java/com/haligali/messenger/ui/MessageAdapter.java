@@ -2263,7 +2263,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             color = ContextCompat.getColor(ctx,
                     (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
         }
-        String shown = time + marks;
+        String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
         int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);
         if (reposts > 0) shown += "  \u2197 " + reposts;
         SpannableString ss = new SpannableString(shown);

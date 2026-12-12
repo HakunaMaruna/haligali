@@ -707,7 +707,7 @@ public final class ChatStore {
         for (Msg m : list) {
             if (msgId != null && msgId.equals(m.id)) {
                 m.text = newText;
-                // edited flag lives in DB entity; keep simple for now
+                m.edited = true;
                 if (appCtx != null) try { AppDatabase.get(appCtx).messages().edit(m.id, newText); } catch (Throwable ignored) {}
                 notifyChanged();
                 return;

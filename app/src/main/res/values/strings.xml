@@ -319,6 +319,8 @@
     <string name="pinned_bar_title">Закреплённые сообщения</string>
     <string name="action_reply">Ответить</string>
     <string name="action_edit">Редактировать</string>
+    <string name="edit_message_title">Редактирование сообщения</string>
+    <string name="msg_edited">изменено</string>
     <string name="action_delete_local">Удалить у меня</string>
     <string name="action_delete_for_all">Удалить у всех</string>
     <string name="copied">Скопировано</string>

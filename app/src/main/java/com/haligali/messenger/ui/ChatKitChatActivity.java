@@ -100,6 +100,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private com.haligali.messenger.ui.WaveformView recordWave;
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
+    private Msg editingMsg = null;
     /** Fingerprint of the rendered thread: store ticks that change nothing skip the diff. */
     private String lastRenderedSignature = null;
     private String lastRenderedLastId = null;
@@ -398,8 +399,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 android.view.ViewGroup island = (android.view.ViewGroup) attachBtn.getParent();
                 android.view.ViewGroup oldParent = (android.view.ViewGroup) fmtToggle.getParent();
                 if (oldParent != null) { oldParent.setVisibility(android.view.View.GONE); oldParent.removeView(fmtToggle); }
+                // Keep the Aa pill at its designed 36dp height: WRAP_CONTENT made
+                // it collapse to font height and look squashed inside the island.
+                int pillH = (int) android.util.TypedValue.applyDimension(
+                        android.util.TypedValue.COMPLEX_UNIT_DIP, 36, getResources().getDisplayMetrics());
                 android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, pillH);
+                lp.gravity = android.view.Gravity.CENTER_VERTICAL;
                 lp.setMarginEnd(2);
                 island.addView(fmtToggle, island.indexOfChild(attachBtn), lp);
             }
@@ -425,7 +431,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         updateSendIcon();
         View replyCancel = findViewById(R.id.replyCancel);
-        if (replyCancel != null) replyCancel.setOnClickListener(v -> clearReply());
+        if (replyCancel != null) replyCancel.setOnClickListener(v -> { if (editingMsg != null) clearEditing(); else clearReply(); });
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -538,6 +544,26 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Spans become the safe HTML subset the transport and message list use.
         String text = RichText.toHtml(input.getText()).trim();
         if (text.isEmpty()) text = plain;
+        if (editingMsg != null) {
+            final Msg target = editingMsg;
+            final String editedText = text;
+            input.setText("");
+            if (richPanel != null) richPanel.collapse();
+            clearEditing();
+            new Thread(() -> {
+                xmpp.sendChatState(peer, "active");
+                boolean ok = xmpp.editMessage(peer, target.id, editedText);
+                if (!ok) ui.post(() -> {
+                    Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
+                    if (input.getText().toString().trim().isEmpty()) {
+                        startEdit(target);
+                        try { input.setText(RichText.fromHtml(editedText)); } catch (Throwable ignored) { input.setText(editedText); }
+                        input.setSelection(input.getText().length());
+                    }
+                });
+            }, "send-edit").start();
+            return;
+        }
         input.setText("");
         if (richPanel != null) richPanel.collapse();
         com.haligali.messenger.util.DraftStore.clear(this, peer);
@@ -928,6 +954,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
             if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
 
+            View editBtn = menu.findViewById(R.id.actionEdit);
+            boolean canEdit = msg.outgoing && !msg.deletedForAll
+                    && (msg.mediaKind == null || msg.mediaKind.isEmpty())
+                    && msg.text != null && !msg.text.isEmpty()
+                    && !com.haligali.messenger.data.ChatStore.isChannel(peer)
+                    && !XmppManager.isConferenceJid(peer);
+            if (editBtn != null) {
+                editBtn.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+                editBtn.setOnClickListener(v -> { popup.dismiss(); startEdit(msg); });
+            }
             menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
             View sel = menu.findViewById(R.id.actionSelect);
             if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
@@ -994,10 +1030,45 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
         }
 
+        private void startEdit(Msg msg) {
+            editingMsg = msg;
+            replyTarget = null;
+            View bar = findViewById(R.id.replyBar);
+            TextView t = findViewById(R.id.replyText);
+            TextView title = findViewById(R.id.replyTitle);
+            if (bar != null) bar.setVisibility(View.VISIBLE);
+            if (title != null) title.setText(R.string.edit_message_title);
+            if (t != null) {
+                t.setMaxLines(Integer.MAX_VALUE);
+                t.setEllipsize(null);
+                t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
+            }
+            String current = msg.text == null ? "" : msg.text;
+            try { input.setText(RichText.fromHtml(current)); } catch (Throwable ignored) { input.setText(current); }
+            input.setSelection(input.getText().length());
+            input.requestFocus();
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            } catch (Throwable ignored) {}
+            keepBottomAfterBar(isNearBottom());
+        }
+
+        private void clearEditing() {
+            editingMsg = null;
+            TextView title = findViewById(R.id.replyTitle);
+            if (title != null) title.setText(R.string.msg_reply);
+            clearReply();
+        }
+
         private void setReply(Msg msg) {
+            editingMsg = null;
             replyTarget = msg;
             View bar = findViewById(R.id.replyBar);
             TextView t = findViewById(R.id.replyText);
+            TextView title = findViewById(R.id.replyTitle);
+            if (title != null) title.setText(R.string.msg_reply);
             if (bar != null) bar.setVisibility(View.VISIBLE);
             if (t != null) {
                 t.setMaxLines(Integer.MAX_VALUE);

@@ -4,8 +4,8 @@
 URL shape: https://xmpp.h2onetwork.pro/bot<TOKEN>/<method>
 TOKEN is the bot XMPP password issued by BotFather (or admin panel).
 Methods: getMe sendMessage sendPhoto sendDocument deleteMessage
-         forwardMessage answerCallbackQuery getUpdates
-         setWebhook deleteWebhook getWebhookInfo
+         forwardMessage answerCallbackQuery getUpdates editMessageText
+         setWebhook deleteWebhook getWebhookInfo sendChatAction
 Bots are plain XMPP accounts; this service keeps one persistent XMPP
 connection per active bot and speaks the app crypto protocol
 (HGKEY1:/HGENC1:) towards app users exactly like botfather.py.
@@ -864,6 +864,17 @@ async def bot_method(request):
         except Exception as e:
             return err(502, "Bad Gateway: chatstate failed: %s" % e)
         return ok(True)
+
+    if method == "editMessageText":
+        message_id = params.get("message_id")
+        text = params.get("text")
+        if not chat_id or not message_id or not text:
+            return err(400, "Bad Request: chat_id, message_id and text are required")
+        body_out = "HGEDIT1:" + json.dumps({"id": str(message_id), "text": str(text)}, ensure_ascii=False)
+        await rt.send(chat_id, body_out)
+        return ok({"message_id": str(message_id), "from": {"id": rt.jid},
+                   "chat": {"id": chat_id, "type": "private"},
+                   "date": int(time.time()), "text": str(text), "edited": True})
 
     return err(404, "Not Found: unknown method")
 
