@@ -83,6 +83,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             };
     private boolean selectionMode = false;
     private String pulseId = null;
+    // Adapter creation time: a touch stream that opened this screen can leak
+    // into the new window with its original downTime, firing a spurious
+    // long-press right after entering a chat. Ignore long-presses briefly.
+    private final long createdAtMs = android.os.SystemClock.uptimeMillis();
+
+    private boolean suppressSpuriousLongPress() {
+        return android.os.SystemClock.uptimeMillis() - createdAtMs < 800;
+    }
     private String playingId = null;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
     public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
@@ -256,6 +264,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     }
                     @Override public void onLongPress(android.view.MotionEvent e) {
                         // Same action a long press on the bubble performs.
+                        if (suppressSpuriousLongPress()) return;
                         Msg msg = h.currentMsg;
                         if (msg == null || actionListener == null) return;
                         com.haligali.messenger.util.UiHaptics.longPress(h.bubble);
@@ -276,6 +285,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.GestureDetector articleGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public void onLongPress(android.view.MotionEvent e) {
+                        if (suppressSpuriousLongPress()) return;
                         Msg msg = h.currentMsg;
                         if (msg == null || actionListener == null) return;
                         com.haligali.messenger.util.UiHaptics.longPress(h.articleCard != null ? h.articleCard : h.bubble);
@@ -853,6 +863,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         if (actionListener != null) {
             View.OnLongClickListener actions = v -> {
+                if (suppressSpuriousLongPress()) return true;
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
@@ -876,6 +887,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.commentActionRow != null) h.commentActionRow.setOnLongClickListener(actions);
             if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
+                if (suppressSpuriousLongPress()) return true;
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
                     startSelection(m);
