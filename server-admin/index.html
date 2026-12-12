@@ -33,14 +33,16 @@
       <li><a href="#" data-page="modules">Модули</a></li>
       <li><a href="#" data-page="logs">Логи</a></li>
       <li><a href="#" data-page="audit">Журнал</a></li>
+      <li><a href="#" data-page="docs">Документация</a></li>
       <li><a href="#" data-page="settings">Настройки</a></li>
     </ul>
   </aside>
 
   <main class="main">
     <header class="header">
-      <div class="search" style="display:flex;align-items:center;color:var(--muted);">HaliGali / ejabberd</div>
+      <input id="globalSearch" class="searchInput" type="search" placeholder="Поиск: пользователь / комната / лог…" style="max-width:420px;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line,#263248);background:var(--surface2,#111827);color:inherit;font:inherit" />
       <div class="rowActions">
+        <button class="btn btnSm" id="themeToggle" title="Тема">◐</button>
         <span class="pill pillGreen" id="hdrStatus">online</span>
         <span class="pill" id="hdrDomain">—</span>
         <div class="avatar">AD</div>
@@ -56,19 +58,7 @@
   </main>
 </div>
 
-<div class="modalBackdrop" id="modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modalHead"><h3 id="modalTitle">Создать канал</h3><button class="btn btnSm" id="closeModal">✕</button></div>
-    <div class="modalBody"><div class="formGrid">
-      <label>Название<input value="News"/></label>
-      <label>Username / JID<input value="news@conference.localhost"/></label>
-      <label class="wide">Описание<textarea></textarea></label>
-      <label>Тип<select><option>Публичный</option><option>Приватный по инвайту</option></select></label>
-      <label>Шифрование<select><option>PLAIN</option><option>OMEMO</option></select></label>
-    </div></div>
-    <div class="modalFoot"><button class="btn" id="cancelModal">Отмена</button><button class="btn btnPrimary">Создать</button></div>
-  </div>
-</div>
+
 
 <script src="./app.js"></script>
 </body>

@@ -54,15 +54,7 @@
     document.getElementById('loginUser')?.focus();
   }
 
-  // Determine $content reference used elsewhere in file
-  const modal = document.getElementById('modal');
-  const open = () => { if (modal) modal.hidden = false; };
-  const close = () => { if (modal) modal.hidden = true; };
-  const btn = document.getElementById('createChannel'); if (btn) btn.addEventListener('click', open);
-  const closeBtn = document.getElementById('closeModal'); if (closeBtn) closeBtn.addEventListener('click', close);
-  const cancel = document.getElementById('cancelModal'); if (cancel) cancel.addEventListener('click', close);
-  modal?.addEventListener('click', (e) => { if (e.target === modal) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  // (demo modal removed)
 
   const $content = document.querySelector('.content');
   const esc = (s) => String(s ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
@@ -339,6 +331,7 @@
 
   async function renderUsers(){
     if(!$content) return;
+    if(window.__usersPrefillQuery){ usersState.q = window.__usersPrefillQuery; usersState.page=1; window.__usersPrefillQuery=''; }
     renderLoading('Пользователи');
     const params = new URLSearchParams({
       q: usersState.q, status: usersState.status, sort: usersState.sort, dir: usersState.dir,
@@ -807,6 +800,84 @@
     if(logsState.auto && !logsTimer) logsTimer=setInterval(()=>{ if(currentPage==='logs' && !document.hidden) renderLogs(); else stopLogsTimer(); }, 10000);
   }
 
+  async function renderDocs(){
+    if(!$content) return;
+    const card = (title, body) => `<div class="panel"><div class="panelHead"><h2>${esc(title)}</h2></div><div style="line-height:1.75;color:#cbd5e1;font-size:14px">${body}</div></div>`;
+    const pre = (s) => `<pre style="white-space:pre-wrap;background:#0f172a;border:1px solid #263248;padding:12px;border-radius:10px;overflow:auto;color:#dbe4f0;margin:10px 0">${esc(s)}</pre>`;
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Документация</h1><p>Справка по админ-панели, ботам и API. Публичная документация: <a href="https://hydra.h2onetwork.pro/docs/ru/" target="_blank" rel="noopener">RU</a> · <a href="https://hydra.h2onetwork.pro/docs/en/" target="_blank" rel="noopener">EN</a>.</p></div></div>
+      <div class="grid2">
+        ${card('Публичная документация', `
+          <p>На сайте <span class="mono">hydra.h2onetwork.pro</span> опубликована пользовательская и developer-документация (RU/EN): регистрация, вход, чаты, E2EE, стикеры, deep links, витрины, боты, BotFather, Bot API.</p>
+          <p><a class="btn btnSm" href="https://hydra.h2onetwork.pro/docs/ru/" target="_blank" rel="noopener">Открыть RU</a> <a class="btn btnSm" href="https://hydra.h2onetwork.pro/docs/en/" target="_blank" rel="noopener" style="margin-left:8px">Open EN</a></p>
+        `)}
+        ${card('Админ-панель: быстрые действия', `
+          <ul style="margin:0 0 0 18px;padding:0">
+            <li><b>Пользователи</b> — поиск, фильтры, карточка, бан/разбан, force-logout, сброс пароля, bulk-операции, CSV.</li>
+            <li><b>Комнаты</b> — детали, опции, affiliations/occupants, бан участника (outcast), удаление с бэкапом JSON.</li>
+            <li><b>Логи</b> — tail ejabberd/error/crash, фильтр уровня/текста, автообновление, set_loglevel.</li>
+            <li><b>Настройки / обслуживание</b> — backup ejabberd, экспорт users/rooms/ACL/snapshot, dry-run purge MAM/offline, отзыв admin-сессий.</li>
+            <li><b>Журнал</b> — audit действий админки (login/fail/action) с фильтрами и CSV.</li>
+          </ul>
+        `)}
+      </div>
+      ${card('Боты: как устроено', `
+        <p><b>BotFather</b> (<span class="mono">botfather@localhost</span>, сервис <span class="mono">hg-botfather</span>) — создаёт XMPP-аккаунт бота и выдаёт токен. Токен = пароль XMPP-аккаунта бота.</p>
+        <p><b>Bot API</b> (<span class="mono">hg-bot-api</span>, <span class="mono">172.17.0.1:8789</span>, наружу через Caddy: <span class="mono">https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;METHOD&gt;</span>) — Telegram-style HTTP шлюз, держит XMPP-подключение бота и доставляет сообщения.</p>
+        <p>Реестр ботов: <span class="mono">/opt/botfather/bots.json</span> (владелец, токен/hash, webhook, метаданные). Ключи E2EE: <span class="mono">/opt/botapi/keys.json</span>. Очередь updates: SQLite <span class="mono">/opt/botapi/updates.db</span>.</p>
+      `)}
+      ${card('BotFather: команды', `
+        ${pre(`/newbot <name>              — создать бота (имя заканчивается на _bot), получить токен
+/mybots                    — список ботов владельца
+/token <name>              — перевыпустить токен (старый перестанет работать)
+/setdescription <name> ... — описание (до 512)
+/setabouttext <name> ...   — короткий about (до 120)
+/setcommands <name>        — затем строки "/cmd описание" (пусто = очистить)
+/setname <name> ...        — display name
+/setphoto <name> <base64>  — фото (JPEG/PNG, до 64KB)
+/revoke <name>             — удалить бота
+/deletebot <name>          — удалить бота`)}
+        <p class="muted">Управление ограничено BOTFATHER_OWNERS (по умолчанию alice@localhost).</p>
+      `)}
+      ${card('Bot API: основные методы', `
+        ${pre(`POST/GET https://xmpp.h2onetwork.pro/bot<TOKEN>/getMe
+POST     .../sendMessage        {"chat_id":"admin@localhost","text":"Привет"}
+POST     .../sendPhoto|sendDocument
+POST     .../getUpdates         {"offset":0,"limit":100}
+POST     .../setWebhook         {"url":"https://...","secret_token":"..."}
+POST     .../deleteWebhook
+POST     .../getWebhookInfo
+POST     .../answerCallbackQuery
+POST     .../deleteMessage|forwardMessage|editMessageText
+POST     .../sendChatAction     {"chat_id":"...","action":"typing"}`)}
+        <p><b>Пример:</b></p>
+        ${pre(`curl -X POST "https://xmpp.h2onetwork.pro/bot<TOKEN>/sendMessage" \\
+  -H "Content-Type: application/json" \\
+  -d '{"chat_id":"admin@localhost","text":"Hello from bot"}'`)}
+        <p class="muted">chat_id — JID получателя (например <span class="mono">admin@localhost</span>). Ответ Telegram-style: <span class="mono">{ok:true,result:{...}}</span>.</p>
+      `)}
+      ${card('E2EE протокол ботов (HGKEY1/HGENC1)', `
+        <p>Совместимо с клиентом Hydra:</p>
+        ${pre(`HGKEY1:<base64 SPKI DER P-256 pubkey>        — анонс ключа
+HGENC1:<base64(iv12 + AES-256-GCM ciphertext+tag)> — зашифрованное сообщение
+Ключ = SHA-256(ECDH(shared_secret))`)}
+        <p>Если peer-ключ известен — шлюз шифрует. Если нет — может отправить plain и запросить/анонсировать ключ. Callback кнопки: <span class="mono">HGCB1:&lt;message_id&gt;:&lt;data&gt;</span>.</p>
+      `)}
+      ${card('Алерты мониторинга (env)', `
+        <p>Алерты отправляются при переходе <span class="mono">ok → проблема</span> / восстановлении и при всплеске неудачных логинов (cooldown).</p>
+        ${pre(`ADMIN_ALERT_BOT_NAME=hgmonitor_bot
+ADMIN_ALERT_CHAT_ID=admin@localhost
+ADMIN_ALERT_BOT_API=http://172.17.0.1:8789
+ADMIN_ALERT_COOLDOWN=300
+# опционально:
+ADMIN_ALERT_WEBHOOK_URL=https://...
+ADMIN_ALERT_TELEGRAM_TOKEN=...
+ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
+        <p class="muted">Конфиг на проде: <span class="mono">/etc/systemd/system/hg-server-admin-api.service.d/alerts.conf</span>. После изменения: <span class="mono">systemctl daemon-reload && systemctl restart hg-server-admin-api</span>.</p>
+      `)}
+    `;
+  }
+
   async function renderSettings(){
     if(!$content) return;
     renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]};
@@ -1041,6 +1112,7 @@
     else if(currentPage==='modules') renderModules();
     else if(currentPage==='logs') renderLogs();
     else if(currentPage==='audit') renderAudit();
+    else if(currentPage==='docs') renderDocs();
     else if(currentPage==='bots') renderBots();
     else if(currentPage==='settings') renderSettings();
   }
@@ -1049,6 +1121,53 @@
     e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active');
     renderPage(a.dataset.page || 'dashboard');
   }));
+  // Theme toggle (P4 polish)
+  const THEME_KEY = 'hg_admin_theme';
+  function applyTheme(t){
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem(THEME_KEY, t);
+    const btn=document.getElementById('themeToggle'); if(btn) btn.textContent = t==='light' ? '☀' : '◐';
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+  document.getElementById('themeToggle')?.addEventListener('click', ()=> applyTheme((document.documentElement.dataset.theme==='light')?'dark':'light'));
+  if(!document.getElementById('themeStyle')){
+    const st=document.createElement('style'); st.id='themeStyle'; st.textContent=`
+      :root[data-theme="light"]{--bg:#f5f7fb;--fg:#17212b;--muted:#5b6b7f;--surface:#ffffff;--surface-2:#f0f3f8;--surface-3:#e7ebf2;--line:#d7deea;}
+      :root[data-theme="light"] body{background:var(--bg);color:var(--fg)}
+      :root[data-theme="light"] .panel,:root[data-theme="light"] .card,:root[data-theme="light"] .sidebar,:root[data-theme="light"] .header{background:var(--surface);color:var(--fg)}
+      :root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] textarea{background:#fff;color:#17212b;border-color:#d7deea}
+      :root[data-theme="light"] .btn{background:#f3f6fa;color:#17212b;border-color:#d7deea}
+      :root[data-theme="light"] pre{background:#f3f6fa !important;color:#17212b !important}
+      @media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{position:static;height:auto}.grid2{grid-template-columns:1fr}.header{padding:0 12px}.content{padding:12px}}
+    `; document.head.appendChild(st);
+  }
+
+  // Global search (P4 polish)
+  const globalSearch = document.getElementById('globalSearch');
+  globalSearch?.addEventListener('keydown', (e)=>{
+    if(e.key==='Escape'){ globalSearch.value=''; globalSearch.blur(); return; }
+    if(e.key!=='Enter') return;
+    const q = globalSearch.value.trim();
+    if(!q) return;
+    if(currentPage==='users'){ usersState.q=q; usersState.page=1; renderUsers(); }
+    else if(currentPage==='rooms'){ window.__roomsPrefillQuery=q; renderRooms(); }
+    else if(currentPage==='bans'){ window.__bansPrefillQuery=q; renderBans(); }
+    else if(currentPage==='logs'){ window.__logsPrefillQuery=q; renderLogs(); }
+    else { window.__usersPrefillQuery = q; renderPage('users'); }
+  });
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='/' && !e.ctrlKey && !e.metaKey && !e.altKey){
+      const tag=(document.activeElement?.tagName||'').toLowerCase();
+      if(tag==='input'||tag==='textarea'||tag==='select'||document.activeElement?.isContentEditable) return;
+      e.preventDefault(); globalSearch?.focus();
+    }
+    if(e.key==='r' && !e.ctrlKey && !e.metaKey && !e.altKey){
+      const tag=(document.activeElement?.tagName||'').toLowerCase();
+      if(tag==='input'||tag==='textarea'||tag==='select'||document.activeElement?.isContentEditable) return;
+      renderPage(currentPage);
+    }
+  });
+
   // Nav rewires currentPage already; just check session on load
   (async ()=>{
     try {
