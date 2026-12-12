@@ -174,7 +174,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (a == b) return true; if (a == null || b == null) return false;
         return a.timestamp == b.timestamp && a.status == b.status && a.liked == b.liked && a.uploading == b.uploading
                 && a.uploadProgress == b.uploadProgress && eq(a.text, b.text) && eq(a.mediaLocalPath, b.mediaLocalPath)
-                && eq(a.mediaUrl, b.mediaUrl) && eq(a.imageUri, b.imageUri) && a.edited == b.edited && a.deletedForAll == b.deletedForAll;
+                && eq(a.mediaUrl, b.mediaUrl) && eq(a.imageUri, b.imageUri) && a.edited == b.edited && a.deletedForAll == b.deletedForAll
+                && eq(a.reactionUsers, b.reactionUsers) && eq(a.myReaction, b.myReaction) && eq(a.repostUsers, b.repostUsers);
     }
 
     private static boolean eq(Object a, Object b) { return a == null ? b == null : a.equals(b); }
