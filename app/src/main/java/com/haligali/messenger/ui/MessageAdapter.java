@@ -1761,10 +1761,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindVoice(H h, Msg m) {
-        // Dark capsule stays; the outer bubble plate under the player is removed.
-        h.bubble.setBackground(null);
-        h.bubble.setElevation(0f);
-        h.bubble.setPadding(0, 0, 0, 0);
+        boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
+                || (m.replyPreview != null && !m.replyPreview.isEmpty());
+        if (hasReply) {
+            // Quoted reply: keep the bubble plate so the quote block sits on
+            // top of the compact player inside one bubble (Telegram-style).
+            h.bubble.setPadding(dp(h, 6), dp(h, 6), dp(h, 6), dp(h, 8));
+        } else {
+            // Dark capsule stays; the outer bubble plate under the player is removed.
+            h.bubble.setBackground(null);
+            h.bubble.setElevation(0f);
+            h.bubble.setPadding(0, 0, 0, 0);
+        }
         h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);

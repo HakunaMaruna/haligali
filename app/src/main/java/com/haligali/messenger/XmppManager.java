@@ -2734,6 +2734,25 @@ public class XmppManager {
      * Upload an encrypted media file and send a media descriptor as an E2EE message.
      * Call off the UI thread. The message is added to the store optimistically.
      */
+    /** XEP-0461 reply + HG preview fallback extensions (same as the text path). */
+    private void addReplyExtensions(Message msg, String peer, String replyToId, String replyPreview) {
+        if (msg == null || replyToId == null || replyToId.isEmpty()) return;
+        try {
+            msg.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                    .addAttribute("id", replyToId)
+                    .addAttribute("to", peer)
+                    .build());
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                    org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                            .addAttribute("id", replyToId);
+            String safePreview = xmlSafe(replyPreview == null ? "" : replyPreview);
+            if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+            msg.addExtension(b.build());
+        } catch (Throwable ignored) {}
+    }
+
     public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
                          String caption, long durationMs, String waveform) {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, false);
@@ -2751,6 +2770,12 @@ public class XmppManager {
     public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
                          String caption, long durationMs, String waveform, boolean silent,
                          boolean noCompress) {
+        return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, silent, noCompress, null, null);
+    }
+
+    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
+                         String caption, long durationMs, String waveform, boolean silent,
+                         boolean noCompress, String replyToId, String replyPreview) {
         String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = kind;
@@ -2763,6 +2788,10 @@ public class XmppManager {
         if ("image".equals(kind)) out.imageUri = source.toString();
         if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
         out.silent = silent;
+        if (replyToId != null && !replyToId.isEmpty()) {
+            out.replyToId = replyToId;
+            out.replyPreview = replyPreview;
+        }
         if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
             if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, peer)) out.author = username;
             int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, peer);
@@ -2804,7 +2833,7 @@ public class XmppManager {
             }
 
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
-                    out.fileName, durationMs, waveform, caption, noCompress);
+                    out.fileName, durationMs, waveform, caption, noCompress, replyToId, replyPreview);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
@@ -2820,6 +2849,7 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             msg.setStanzaId(stanzaId);
+            addReplyExtensions(msg, peer, replyToId, replyPreview);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             c.sendStanza(msg);
             com.haligali.messenger.util.DiagLog.i("SEND", "media sent kind=" + kind + " id=" + stanzaId + " enc=" + encrypted);
@@ -2837,6 +2867,11 @@ public class XmppManager {
     /** Send several images as one album message. Call off the UI thread. */
     public Msg sendAlbum(String toBareJid, java.util.List<android.net.Uri> sources,
                          String caption, boolean noCompress) {
+        return sendAlbum(toBareJid, sources, caption, noCompress, null, null);
+    }
+
+    public Msg sendAlbum(String toBareJid, java.util.List<android.net.Uri> sources,
+                         String caption, boolean noCompress, String replyToId, String replyPreview) {
         String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
@@ -2844,6 +2879,10 @@ public class XmppManager {
         if (sources != null && !sources.isEmpty()) out.imageUri = sources.get(0).toString();
         if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
         out.silent = false;
+        if (replyToId != null && !replyToId.isEmpty()) {
+            out.replyToId = replyToId;
+            out.replyPreview = replyPreview;
+        }
         if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
             if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, peer)) out.author = username;
             int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, peer);
@@ -2909,7 +2948,7 @@ public class XmppManager {
                 emitError("Вложение загружено, но нет соединения — откройте чат снова");
                 return out;
             }
-            String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress);
+            String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress, replyToId, replyPreview);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
@@ -2925,6 +2964,7 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             msg.setStanzaId(stanzaId);
+            addReplyExtensions(msg, peer, replyToId, replyPreview);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             c.sendStanza(msg);
             com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
@@ -2951,7 +2991,7 @@ public class XmppManager {
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(msg.mediaKind, up, msg.mime,
                     msg.fileName, msg.durationMs, msg.waveform,
                     (msg.text != null && !msg.text.startsWith("📎") && !msg.text.startsWith("🎬") && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤")) ? msg.text : "",
-                    msg.original);
+                    msg.original, msg.replyToId, msg.replyPreview);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
@@ -2965,6 +3005,7 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             stanza.setStanzaId(stanzaId);
+            addReplyExtensions(stanza, peer, msg.replyToId, msg.replyPreview);
             if (msg.timestamp > 0L && System.currentTimeMillis() - msg.timestamp > 30_000L) {
                 try { stanza.addExtension(new org.jivesoftware.smackx.delay.packet.DelayInformation(new java.util.Date(msg.timestamp))); } catch (Throwable ignored) {}
             }
