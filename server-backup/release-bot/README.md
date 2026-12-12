@@ -8,10 +8,10 @@ a new `versionCode` appears, posts one article into the news channel.
 An article (`HGART1`) with:
 
 - small cover image hosted on the backup server
-  (`/updates/assets/hydra-release-cover.png`);
+  (`/updates/assets/hydra-update-cover.jpg`);
 - title «Hydra 1.0-N уже доступна»;
 - short notes from the manifest;
-- download links for Alice/Bob: GitHub numbered releases and, when the backup
+- one download line for the single public app (GitHub numbered release and, when the backup
   mirror already has that version, backup-hosted APKs;
 - link to the GitHub release page.
 
@@ -27,7 +27,7 @@ python3 -m venv ~/hydra-release-bot/venv
 #   HYDRA_NEWS_CHANNEL=hydranews@conference.localhost
 
 mkdir -p /srv/updates/assets
-cp hydra-release-cover.png /srv/updates/assets/
+cp hydra-update-cover.jpg /srv/updates/assets/
 
 # seed current version so the bot does not announce an already-published build:
 venv/bin/python announce_updates.py --seed-current
