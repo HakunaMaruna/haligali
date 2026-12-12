@@ -564,6 +564,57 @@ def bans_snapshot():
     items.sort(key=lambda r: (r.get("banDate") or "", r.get("jid") or ""), reverse=True)
     return {"items": items, "total": len(items)}
 
+
+def ensure_backup_dir():
+    os.makedirs(BACKUP_DIR, mode=0o700, exist_ok=True)
+    return BACKUP_DIR
+
+def list_backups():
+    ensure_backup_dir()
+    items = []
+    for name in sorted(os.listdir(BACKUP_DIR), reverse=True):
+        p = os.path.join(BACKUP_DIR, name)
+        if not os.path.isfile(p): continue
+        st = os.stat(p)
+        items.append({"name": name, "size": st.st_size, "mtime": int(st.st_mtime * 1000)})
+    return {"items": items[:200], "total": len(items)}
+
+def safe_backup_name(name):
+    name = os.path.basename((name or "").strip())
+    if not name or "/" in name or "\\" in name or name in (".",".."):
+        return None
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        return None
+    return name
+
+def write_json_backup(prefix, payload):
+    ensure_backup_dir()
+    name = "%s-%s.json" % (prefix, time.strftime("%Y%m%d-%H%M%S"))
+    path = os.path.join(BACKUP_DIR, name)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    os.chmod(path, 0o600)
+    return name
+
+def create_ejabberd_backup():
+    ensure_backup_dir()
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    name = "ejabberd-%s.backup" % ts
+    host_path = os.path.join(BACKUP_DIR, name)
+    # copy into container, run backup, copy back
+    container_tmp = "/tmp/" + name
+    out, err, code = ej_result(["backup", container_tmp], timeout=120)
+    if code != 0:
+        return None, (err or out or "backup_failed")
+    cp_out, cp_err, cp_code = run(["docker", "cp", CONTAINER + ":" + container_tmp, host_path], timeout=60)
+    run(["docker", "exec", CONTAINER, "rm", "-f", container_tmp], timeout=10)
+    if cp_code != 0:
+        return None, (cp_err or cp_out or "copy_failed")
+    try: os.chmod(host_path, 0o600)
+    except OSError: pass
+    return name, None
+
 def connected_count():
     s = ej(["connected_users_number"]); 
     try: return int(lines(s)[-1])
@@ -699,9 +750,40 @@ def modules_snapshot():
     installed = lines(ej(["modules_installed"])); available = lines(ej(["modules_available"]))
     return {"installed": installed, "available": available, "installedCount": len(installed), "availableCount": len(available)}
 
-def logs_snapshot():
+ALLOWED_LOG_FILES = {"ejabberd.log", "error.log", "crash.log", "erlang.log"}
+
+def logs_snapshot(lines_count=200, q="", level_filter="", file_name="ejabberd.log"):
     level = (ej(["get_loglevel"]) or "").strip()
-    return {"loglevel": level, "level": level, "contentsExposed": False}
+    file_name = os.path.basename((file_name or "ejabberd.log").strip()) or "ejabberd.log"
+    if file_name not in ALLOWED_LOG_FILES:
+        file_name = "ejabberd.log"
+    lines_count = max(20, min(1000, int(lines_count or 200)))
+    out, err, code = run(["docker", "exec", CONTAINER, "tail", "-n", str(lines_count), "/home/ejabberd/logs/" + file_name], timeout=8)
+    raw = (out or "")
+    if code != 0 and not raw:
+        raw = (err or "").strip()
+    rows = []
+    ql = (q or "").strip().lower()
+    ll = (level_filter or "").strip().lower()
+    for line in raw.splitlines():
+        if ql and ql not in line.lower():
+            continue
+        if ll:
+            # crude level match: [info], [warning], [error], [critical], [debug], [notice]
+            tag = line.lower()
+            if ("[" + ll + "]") not in tag and (" " + ll + " ") not in tag and not tag.startswith(ll):
+                # also accept common erlang logger format like "warning:"
+                if (ll + ":") not in tag:
+                    continue
+        rows.append(line[:4000])
+    return {
+        "loglevel": level, "level": level,
+        "file": file_name,
+        "files": sorted(ALLOWED_LOG_FILES),
+        "lines": rows[-lines_count:],
+        "count": len(rows[-lines_count:]),
+        "contentsExposed": True,
+    }
 
 def settings_snapshot():
     vhosts = lines(ej(["registered_vhosts"])); online = connected_users(); registered = registered_users(); modules = modules_snapshot()
@@ -1058,12 +1140,82 @@ def status_snapshot():
     if cpu >= 95:
         problems.append({"code": "cpu", "title": "CPU: %s%%" % cpu, "severity": "warning"})
 
-    return {
+    result = {
         "ok": not problems,
         "checkedAt": int(time.time() * 1000),
         "problems": problems,
         "components": components,
     }
+    try:
+        check_alerts(result)
+    except Exception:
+        pass
+    return result
+
+# ---------------- Alerts (webhook / Telegram) ----------------
+ALERT_WEBHOOK_URL = os.environ.get("ADMIN_ALERT_WEBHOOK_URL", "").strip()
+ALERT_TELEGRAM_TOKEN = os.environ.get("ADMIN_ALERT_TELEGRAM_TOKEN", "").strip()
+ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").strip()
+ALERT_COOLDOWN = max(30, int(os.environ.get("ADMIN_ALERT_COOLDOWN", "300")))
+_alert_lock = threading.Lock()
+_alert_state = {"problems": {}, "last_sent": {}, "last_fail_login": 0}
+
+def _alert_send(text):
+    # best-effort; never raise
+    import urllib.request
+    payloads = []
+    if ALERT_WEBHOOK_URL:
+        payloads.append((ALERT_WEBHOOK_URL, {"text": text}))
+    if ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID:
+        payloads.append((
+            "https://api.telegram.org/bot%s/sendMessage" % ALERT_TELEGRAM_TOKEN,
+            {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": text}
+        ))
+    for url, payload in payloads:
+        try:
+            req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                         headers={"Content-Type":"application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=10).read()
+        except Exception as e:
+            print(json.dumps({"time": int(time.time()*1000), "alert_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+
+def check_alerts(status):
+    if not (ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID)):
+        return
+    now = time.time()
+    problems = {p.get("code") or p.get("title") or "unknown": p for p in (status.get("problems") or [])}
+    to_send = []
+    with _alert_lock:
+        prev = _alert_state["problems"]
+        # new problems
+        for code, p in problems.items():
+            if code not in prev:
+                last = _alert_state["last_sent"].get("problem:" + code, 0)
+                if now - last >= ALERT_COOLDOWN:
+                    to_send.append("⚠️ ejabberd admin: %s" % (p.get("title") or code))
+                    _alert_state["last_sent"]["problem:" + code] = now
+        # recovered
+        for code in list(prev.keys()):
+            if code not in problems:
+                last = _alert_state["last_sent"].get("recovery:" + code, 0)
+                if now - last >= ALERT_COOLDOWN:
+                    to_send.append("✅ ejabberd admin: восстановлено (%s)" % code)
+                    _alert_state["last_sent"]["recovery:" + code] = now
+        _alert_state["problems"] = problems
+    for msg in to_send:
+        threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+
+def alert_failed_login_burst(ip, username):
+    if not (ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID)):
+        return
+    now = time.time()
+    with _alert_lock:
+        # simple cooldown to avoid spam
+        if now - _alert_state.get("last_fail_login", 0) < ALERT_COOLDOWN:
+            return
+        _alert_state["last_fail_login"] = now
+    msg = "⚠️ ejabberd admin: всплеск неудачных логинов (ip=%s user=%s)" % (ip, username)
+    threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
 
 # ---------------- Background cache warmer ----------------
 # Expensive reads are `docker exec ejabberdctl` calls (~1s each). Warming the
@@ -1110,6 +1262,7 @@ def warm_status():
 # ---------------- Audit log (SQLite) ----------------
 AUDIT_DB = os.environ.get("ADMIN_AUDIT_DB", "/var/lib/hg-server-admin/audit.db")
 AUDIT_RETENTION_DAYS = int(os.environ.get("ADMIN_AUDIT_RETENTION_DAYS", "180"))
+BACKUP_DIR = os.environ.get("ADMIN_BACKUP_DIR", "/var/lib/hg-server-admin/backups")
 _audit_lock = threading.Lock()
 _audit_ready = False
 _audit_writes = 0
@@ -1221,6 +1374,7 @@ import secrets
 import hashlib
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin").strip() or "admin"
+ADMIN_PASSWORD_FILE = os.environ.get("ADMIN_PASSWORD_FILE", "").strip()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 SESSION_TTL = int(os.environ.get("ADMIN_SESSION_TTL", str(60 * 60 * 12)))
 COOKIE_NAME = "hg_admin_session"
@@ -1229,6 +1383,17 @@ SERVE_STATIC = os.environ.get("SERVE_STATIC", "0") == "1"
 STATIC_ROOT = os.path.dirname(os.path.abspath(__file__))
 LOGIN_RATE_LIMIT = int(os.environ.get("ADMIN_LOGIN_RATE_LIMIT", "8"))
 LOGIN_RATE_WINDOW = int(os.environ.get("ADMIN_LOGIN_RATE_WINDOW", "300"))
+
+def _load_admin_password():
+    global ADMIN_PASSWORD
+    if ADMIN_PASSWORD_FILE:
+        try:
+            with open(ADMIN_PASSWORD_FILE, "r", encoding="utf-8") as f:
+                pw = f.read().strip()
+            if pw:
+                ADMIN_PASSWORD = pw
+        except Exception as e:
+            print(json.dumps({"time": int(time.time()*1000), "admin_password_file_error": str(e)}, ensure_ascii=False), flush=True)
 
 _sessions = {}
 _login_attempts = {}
@@ -1274,14 +1439,19 @@ def _session(token):
         return dict(s)
 
 
-def _new_session(user):
+def _new_session(user, ip="", ua=""):
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
+    sid = secrets.token_hex(8)
     with _auth_lock:
         _sessions[token] = {
             "user": user,
             "csrf": csrf,
             "expires": time.time() + SESSION_TTL,
+            "created": time.time(),
+            "ip": (ip or "")[:64],
+            "ua": (ua or "")[:200],
+            "sid": sid,
         }
     return token, csrf
 
@@ -1353,6 +1523,57 @@ class Handler(BaseHTTPRequestHandler):
                 "ip": r.get("ip", ""), "result": r.get("result", ""), "details": r.get("details", ""),
             })
         self.send_csv_rows(filename, headers, out)
+
+    def send_prometheus(self):
+        snap = cached("snapshot", 10, snapshot)
+        st = cached("status", 10, status_snapshot, allow_stale=False)
+        lines = []
+        def add(name, value, help_text=None, typ="gauge", labels=None):
+            if help_text:
+                lines.append("# HELP %s %s" % (name, help_text))
+                lines.append("# TYPE %s %s" % (name, typ))
+            if labels:
+                lab = ",".join('%s="%s"' % (k, str(v).replace('\\','\\\\').replace('"','\\"')) for k,v in labels.items())
+                lines.append("%s{%s} %s" % (name, lab, value))
+            else:
+                lines.append("%s %s" % (name, value))
+        # health
+        add("ejabberd_admin_up", 1 if st.get("ok") else 0, "Admin/API health status (1=ok)", "gauge")
+        comps = st.get("components") or {}
+        for k,v in comps.items():
+            if isinstance(v, dict) and "ok" in v:
+                val = 1 if v.get("ok") else 0
+                add("ejabberd_component_ok", val, "Component health (1=ok)", "gauge", {"component": k})
+        # users/sessions/rooms
+        cards = snap.get("cards") or {}
+        add("ejabberd_users_registered", int(cards.get("users") or 0), "Registered users", "gauge")
+        add("ejabberd_sessions_online", int(cards.get("online") or 0), "Online sessions", "gauge")
+        add("ejabberd_muc_rooms_online", int(cards.get("muc") or 0), "Online MUC rooms", "gauge")
+        xmpp = snap.get("xmpp") or {}
+        add("ejabberd_mam_messages", int(xmpp.get("mamCount") or 0), "MAM messages total count (sum)", "gauge")
+        add("ejabberd_offline_messages", int(xmpp.get("offline") or 0), "Offline messages queued", "gauge")
+        add("ejabberd_muc_occupants", int(xmpp.get("mucOccupants") or 0), "MUC occupants total", "gauge")
+        # system
+        sysm = snap.get("system") or {}
+        cpu = (sysm.get("cpu") or {}).get("percent")
+        if cpu is not None: add("ejabberd_host_cpu_percent", cpu, "Host CPU percent", "gauge")
+        mem = sysm.get("memory") or {}
+        if mem.get("percent") is not None: add("ejabberd_host_memory_percent", mem.get("percent"), "Host memory percent", "gauge")
+        if mem.get("used") is not None: add("ejabberd_host_memory_used_bytes", int(mem.get("used") or 0), "Host memory used bytes", "gauge")
+        disk = sysm.get("disk") or {}
+        if disk.get("percent") is not None: add("ejabberd_host_disk_percent", disk.get("percent"), "Host disk percent", "gauge")
+        if disk.get("used") is not None: add("ejabberd_host_disk_used_bytes", int(disk.get("used") or 0), "Host disk used bytes", "gauge")
+        if sysm.get("uptimeSeconds") is not None: add("ejabberd_host_uptime_seconds", int(sysm.get("uptimeSeconds") or 0), "Host uptime seconds", "gauge")
+        # cert
+        tls = comps.get("tls") or {}
+        if tls.get("daysLeft") is not None:
+            add("ejabberd_tls_cert_days_left", int(tls.get("daysLeft") or 0), "TLS certificate days left", "gauge")
+        body = ("\n".join(lines) + "\n").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
 
     def client_ip(self):
         xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
@@ -1492,17 +1713,89 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error":"bad_room_name"},400)
                 self.send_json(room_detail(room))
             elif path == "/api/bans": self.send_json(cached("bans", 10, bans_snapshot))
+            elif path == "/api/backups":
+                self.send_json(list_backups())
+            elif path == "/api/backups/download":
+                qs = urllib.parse.parse_qs(parsed.query)
+                name = safe_backup_name((qs.get("name") or [""])[0])
+                if not name:
+                    return self.send_json({"error":"bad_name"},400)
+                full = os.path.join(BACKUP_DIR, name)
+                if not os.path.isfile(full):
+                    return self.send_json({"error":"not_found"},404)
+                with open(full, "rb") as f: body = f.read()
+                ctype = "application/json; charset=utf-8" if name.endswith('.json') else "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers(); self.wfile.write(body)
+                return
+            elif path == "/api/export/users":
+                qs = urllib.parse.parse_qs(parsed.query)
+                fmt = ((qs.get("format") or ["json"])[0] or "json").lower()
+                rows = cached("users", 10, user_rows)
+                if fmt == "csv":
+                    return self.send_csv_rows("users-export-" + time.strftime("%Y%m%d-%H%M%S") + ".csv",
+                                              ["jid","localpart","host","online","sessions","banned","role"],
+                                              [{**r, "online":"yes" if r.get("online") else "no", "banned":"yes" if r.get("banned") else "no"} for r in rows])
+                self.send_json({"items": rows, "total": len(rows)})
+            elif path == "/api/export/rooms":
+                rows = cached("rooms", 10, rooms)
+                self.send_json({"items": rows, "total": len(rows)})
+            elif path == "/api/export/acl":
+                self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/sessions": self.send_json(cached("sessions", 5, connected_sessions))
             elif path == "/api/messages": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/mam": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/offline": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/vhosts": self.send_json(cached("vhosts", 30, vhost_rows))
             elif path == "/api/modules": self.send_json(cached("modules", 300, modules_snapshot))
-            elif path == "/api/logs": self.send_json(cached("logs", 60, logs_snapshot))
+            elif path == "/api/logs":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _q(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                try:
+                    n = int(_q("lines", "200") or 200)
+                except ValueError:
+                    n = 200
+                data = logs_snapshot(lines_count=n, q=_q("q", ""), level_filter=_q("level", ""), file_name=_q("file", "ejabberd.log"))
+                if (_q("format") or "").strip().lower() == "text":
+                    body = ("\n".join(data.get("lines", [])) + "\n").encode("utf-8", errors="replace")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="%s"' % data.get("file", "ejabberd.log"))
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers(); self.wfile.write(body)
+                    return
+                self.send_json(data)
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
             elif path == "/api/warm": self.send_json(warm_status())
+            elif path == "/api/admin/sessions":
+                token, sess = self._auth_session()
+                now = time.time()
+                with _auth_lock:
+                    items = []
+                    for t,s in list(_sessions.items()):
+                        if s.get("expires",0) < now:
+                            _sessions.pop(t, None); continue
+                        items.append({
+                            "sid": s.get("sid") or "",
+                            "user": s.get("user") or "",
+                            "ip": s.get("ip") or "",
+                            "ua": s.get("ua") or "",
+                            "created": int((s.get("created") or 0) * 1000),
+                            "expires": int((s.get("expires") or 0) * 1000),
+                            "current": t == token,
+                        })
+                items.sort(key=lambda x: x.get("created") or 0, reverse=True)
+                self.send_json({"items": items, "total": len(items)})
+            elif path == "/api/metrics":
+                return self.send_prometheus()
             elif path == "/api/status": self.send_json(cached("status", 10, status_snapshot, allow_stale=False))
             elif path == "/api/audit":
                 qs = urllib.parse.parse_qs(parsed.query)
@@ -1562,13 +1855,15 @@ class Handler(BaseHTTPRequestHandler):
                 password = body.get("password") or ""
                 if _rate_limited(ip):
                     self.audit("admin.login_blocked", username[:32], result="failed", details="rate_limited", user=username[:120])
+                    try: alert_failed_login_burst(ip, username[:32])
+                    except Exception: pass
                     return self.send_json({"error": "rate_limited"}, 429)
                 _record_attempt(ip)
                 if not ADMIN_PASSWORD:
                     self.audit("admin.login_failed", username[:32], result="failed", details="admin_password_not_set", user=username[:120])
                     return self.send_json({"error": "admin_password_not_set"}, 503)
                 if _user_match(username) and _pw_match(password, ADMIN_PASSWORD):
-                    token, csrf = _new_session(username)
+                    token, csrf = _new_session(username, ip=ip, ua=self.headers.get("User-Agent", ""))
                     body = json.dumps({"ok": True, "user": username, "csrfToken": csrf}, ensure_ascii=False).encode()
                     self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                     self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
@@ -1595,6 +1890,75 @@ class Handler(BaseHTTPRequestHandler):
                 out, err, code = ej_result(["reopen_log"])
                 if code != 0: return self.send_json({"error":"reopen_log_failed"},502)
                 self.audit("logs.reopen", ""); return self.send_json({"ok":True})
+            if path == "/api/logs/level":
+                level = str(body.get("level") or "").strip().lower()
+                allowed = {"debug","info","notice","warning","error","critical","alert","emergency"}
+                if level not in allowed:
+                    return self.send_json({"error":"bad_level"},400)
+                out, err, code = ej_result(["set_loglevel", level])
+                if code != 0:
+                    return self.send_json({"error":"set_loglevel_failed","details":(err or out or "")[:200]},502)
+                self.audit("logs.set_level", level)
+                return self.send_json({"ok":True,"level":level})
+            if path == "/api/backup":
+                name, err = create_ejabberd_backup()
+                if err:
+                    return self.send_json({"error":"backup_failed","details":str(err)[:300]},502)
+                self.audit("backup.create", name)
+                return self.send_json({"ok":True,"name":name})
+            if path == "/api/admin/sessions/revoke":
+                token, _sess = self._auth_session()
+                sid = str(body.get("sid") or "").strip()
+                all_except_current = bool(body.get("all_except_current"))
+                revoked = 0
+                with _auth_lock:
+                    for t,s in list(_sessions.items()):
+                        if all_except_current and t != token:
+                            _sessions.pop(t, None); revoked += 1
+                        elif sid and s.get("sid") == sid:
+                            _sessions.pop(t, None); revoked += 1
+                self.audit("admin.sessions_revoke", sid or ("all_except_current" if all_except_current else ""), details="revoked=%d" % revoked)
+                return self.send_json({"ok":True,"revoked":revoked})
+            if path == "/api/export/snapshot":
+                snap = {
+                    "createdAt": int(time.time()*1000),
+                    "users": cached("users", 10, user_rows),
+                    "rooms": cached("rooms", 10, rooms),
+                    "vhosts": cached("vhosts", 30, vhost_rows),
+                    "acl": cached("acl", 120, acl_snapshot),
+                }
+                name = write_json_backup("export-snapshot", snap)
+                self.audit("backup.export_snapshot", name)
+                return self.send_json({"ok":True,"name":name})
+            if path == "/api/maintenance/mam/purge":
+                # preview by default
+                dry = bool(body.get("dryRun", True))
+                typ = str(body.get("type") or "all").strip().lower()
+                if typ not in ("chat","groupchat","all"):
+                    return self.send_json({"error":"bad_type"},400)
+                try:
+                    days = int(body.get("days", 0))
+                except Exception:
+                    days = 0
+                days = max(0, min(36500, days))
+                preview = {"mamCount": mam_count(), "type": typ, "days": days}
+                if dry:
+                    return self.send_json({"ok":True,"dryRun":True,"preview":preview, "warning":"Удаление необратимо. Отправьте dryRun:false для выполнения."})
+                out, err, code = ej_result(["delete_old_mam_messages", typ, str(days)], timeout=120)
+                if code != 0:
+                    return self.send_json({"error":"mam_purge_failed","details":(err or out or "")[:300]},502)
+                self.audit("maintenance.mam_purge", "%s:%sd" % (typ, days), details=(out or "")[:200])
+                return self.send_json({"ok":True,"dryRun":False,"result":(out or "").strip(),"preview":preview})
+            if path == "/api/maintenance/offline/purge":
+                dry = bool(body.get("dryRun", True))
+                preview = {"offline": offline_count()}
+                if dry:
+                    return self.send_json({"ok":True,"dryRun":True,"preview":preview, "warning":"Удаление необратимо. Отправьте dryRun:false для выполнения."})
+                out, err, code = ej_result(["delete_expired_messages"], timeout=120)
+                if code != 0:
+                    return self.send_json({"error":"offline_purge_failed","details":(err or out or "")[:300]},502)
+                self.audit("maintenance.offline_purge", "expired", details=(out or "")[:200])
+                return self.send_json({"ok":True,"dryRun":False,"result":(out or "").strip(),"preview":preview})
             if path == "/api/sessions/kick_user":
                 try:
                     user, host, _ = session_target(body)
@@ -1699,7 +2063,13 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==4 and parts[:2]==["api","rooms"]:
                 room=(parts[2] or "").strip().lower(); 
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
-                if parts[3]=="destroy": ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
+                if parts[3]=="destroy":
+                    try:
+                        detail = room_detail(room)
+                        write_json_backup("room-" + room, {"room": detail, "deletedAt": int(time.time()*1000)})
+                    except Exception:
+                        pass
+                    ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
             if len(parts) == 4 and parts[:2] == ["api", "rooms"] and parts[3] == "options":
                 room = (parts[2] or "").strip().lower()
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
@@ -1792,6 +2162,11 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==3 and parts[:2]==["api","rooms"]:
                 room=(parts[2] or "").strip().lower(); 
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                try:
+                    detail = room_detail(room)
+                    write_json_backup("room-" + room, {"room": detail, "deletedAt": int(time.time()*1000)})
+                except Exception:
+                    pass
                 ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
             if len(parts)==3 and parts[:2]==["api","users"]:
                 user=(parts[2] or "").strip().lower(); 
@@ -1823,6 +2198,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error":str(e)},500)
 
 if __name__ == "__main__":
+    _load_admin_password()
     audit_init()
     metrics_init()
     if WARM_ENABLED:

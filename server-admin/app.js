@@ -743,26 +743,124 @@
     $content.innerHTML=`<div class="pageHead"><div><h1>Модули</h1><p>` + '`modules_installed`' + ` + ` + '`modules_available`' + `. Read-only; не устанавливаем contributed modules.</p></div></div><div class="cards">${card('Installed',installed.length,'contributed installed')}${card('Available',available.length,'contributed available')}</div><div class="grid2"><div class="panel"><div class="panelHead"><h2>Installed</h2></div><div class="tableWrap"><table><tbody>${installed.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет contributed modules</td></tr>'}</tbody></table></div></div><div class="panel"><div class="panelHead"><h2>Available</h2></div><div class="tableWrap"><table><tbody>${available.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет available modules</td></tr>'}</tbody></table></div></div></div>`;
   }
 
+  let logsState = { q:'', level:'', file:'ejabberd.log', lines:200, auto:false };
+  let logsTimer = null;
+  function stopLogsTimer(){ if(logsTimer){ clearInterval(logsTimer); logsTimer=null; } }
+
   async function renderLogs(){
     if(!$content) return;
-    renderLoading('Логи'); let d={};
-    try { d=await fetchAdminJson('/api/logs'); } catch(e){ pageError('Логи',e); return; }
-    $content.innerHTML=`<div class="pageHead"><div><h1>Логи</h1><p>Только ` + '`get_loglevel`' + `; содержимое логов не выдаётся, сообщения не показываются.</p></div><div class="rowActions"><button class="btn" id="refreshLogs">Обновить</button><button class="btn" id="rotateLogs">Rotate</button><button class="btn" id="reopenLogs">Reopen</button></div></div><div class="cards">${card('Log level',d.loglevel||d.level||'—','current')}</div><div class="panel"><p class="muted">` + '`rotate_log`' + ` + ` + '`reopen_log`' + `; ` + '`set_loglevel`' + ` в панель не вынесен.</p></div>`;
-    document.getElementById('refreshLogs')?.addEventListener('click',renderLogs);
+    if(currentPage !== 'logs') { stopLogsTimer(); return; }
+    const params = new URLSearchParams({ lines:String(logsState.lines||200), file:logsState.file||'ejabberd.log' });
+    if(logsState.q) params.set('q', logsState.q);
+    if(logsState.level) params.set('level', logsState.level);
+    let d={};
+    try { d=await apiFetch('/api/logs?'+params.toString()); } catch(e){ pageError('Логи',e); return; }
+    const lines = d.lines || [];
+    const levelOpts = ['','debug','info','notice','warning','error','critical'].map(l=>`<option value="${l}">${l?l:'Все уровни'}</option>`).join('');
+    const fileOpts = (d.files||['ejabberd.log','error.log']).map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('');
+    const downloadQs = new URLSearchParams(params); downloadQs.set('format','text');
+    $content.innerHTML=`<div class="pageHead"><div><h1>Логи</h1><p>Tail логов ejabberd (только для админа). Фильтр, скачивание, уровень логирования.</p></div>
+      <div class="rowActions">
+        <a class="btn" href="/api/logs?${downloadQs.toString()}">Скачать</a>
+        <button class="btn" id="rotateLogs">Rotate</button>
+        <button class="btn" id="reopenLogs">Reopen</button>
+        <button class="btn" id="refreshLogs">Обновить</button>
+      </div></div>
+      <div class="cards">${card('Log level',d.loglevel||d.level||'—','current')}${card('Строк', lines.length, d.file||logsState.file)}${card('Фильтр', logsState.level || logsState.q || 'нет', 'level / поиск')}</div>
+      <div class="panel">
+        <div class="toolbar">
+          <select id="logFile">${fileOpts}</select>
+          <select id="logLevel">${levelOpts}</select>
+          <select id="logLines"><option value="100">100 строк</option><option value="200">200 строк</option><option value="500">500 строк</option><option value="1000">1000 строк</option></select>
+          <input id="logQ" placeholder="Поиск по тексту" value="${esc(logsState.q)}"/>
+          <button class="btn btnPrimary" id="logsApply">Применить</button>
+          <label class="muted" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="logsAuto" ${logsState.auto?'checked':''}/> автообновление</label>
+        </div>
+        <div class="toolbar" style="padding-top:0">
+          <span class="muted">Уровень ejabberd:</span>
+          <select id="setLogLevel"><option value="">выбрать…</option><option>debug</option><option>info</option><option>notice</option><option>warning</option><option>error</option><option>critical</option></select>
+          <button class="btn" id="applyLogLevel">Установить</button>
+        </div>
+        <pre id="logOutput" style="white-space:pre-wrap; overflow:auto; max-height:60vh; margin:0; padding:12px; font-size:12px; line-height:1.45; background:rgba(0,0,0,.2); border-radius:10px">${esc(lines.join('\n') || 'Нет строк (или всё отфильтровано).')}</pre>
+      </div>`;
+    const f=document.getElementById('logFile'); if(f) f.value=logsState.file;
+    const l=document.getElementById('logLevel'); if(l) l.value=logsState.level;
+    const n=document.getElementById('logLines'); if(n) n.value=String(logsState.lines);
+    const auto=document.getElementById('logsAuto'); if(auto) auto.checked=!!logsState.auto;
+    const apply=()=>{ logsState.file=document.getElementById('logFile')?.value||'ejabberd.log'; logsState.level=document.getElementById('logLevel')?.value||''; logsState.lines=parseInt(document.getElementById('logLines')?.value||'200',10)||200; logsState.q=(document.getElementById('logQ')?.value||'').trim(); renderLogs(); };
+    document.getElementById('logsApply')?.addEventListener('click', apply);
+    document.getElementById('logQ')?.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); } });
+    document.getElementById('refreshLogs')?.addEventListener('click', ()=>renderLogs());
+    document.getElementById('logsAuto')?.addEventListener('change', (e)=>{ logsState.auto=!!e.target.checked; stopLogsTimer(); if(logsState.auto) logsTimer=setInterval(()=>{ if(currentPage==='logs' && !document.hidden) renderLogs(); else stopLogsTimer(); }, 10000); });
     async function logAction(action,label){
       if(!confirm(label)) return;
       try { const result=await apiFetch('/api/logs/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if(!result.ok) throw new Error(result.error||'failed'); renderLogs(); } catch(e){ alert('Не удалось выполнить '+action+': '+(e?.message||e)); }
     }
     document.getElementById('rotateLogs')?.addEventListener('click',()=>logAction('rotate','Ротация логов?'));
     document.getElementById('reopenLogs')?.addEventListener('click',()=>logAction('reopen','Переоткрыть логи?'));
+    document.getElementById('applyLogLevel')?.addEventListener('click', async()=>{
+      const level=document.getElementById('setLogLevel')?.value; if(!level) return;
+      if(!confirm('Установить уровень логов: '+level+'?')) return;
+      await apiFetch('/api/logs/level',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level})});
+      renderLogs();
+    });
+    if(logsState.auto && !logsTimer) logsTimer=setInterval(()=>{ if(currentPage==='logs' && !document.hidden) renderLogs(); else stopLogsTimer(); }, 10000);
   }
 
   async function renderSettings(){
     if(!$content) return;
-    renderLoading('Настройки'); let d={};
-    try { d=await fetchAdminJson('/api/settings'); } catch(e){ pageError('Настройки',e); return; }
-    const entries=Object.entries(d).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
-    $content.innerHTML=`<div class="pageHead"><div><h1>Настройки</h1><p>Безопасный read-only runtime summary. ` + '`dump_config`' + ` не выдаётся, секреты не показываются, конфиг не меняется.</p></div></div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('')}</tbody></table></div></div>`;
+    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]};
+    try { const [a,b,c]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions')]);
+      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value;
+    } catch(e){ pageError('Настройки',e); return; }
+    const entries=Object.entries(d||{}).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
+    const bitems = backups.items || [];
+    const sitems = adminSess.items || [];
+    $content.innerHTML=`<div class="pageHead"><div><h1>Настройки / обслуживание</h1><p>Runtime summary, бэкапы, экспорт, обслуживание, активные сессии админки.</p></div>
+      <div class="rowActions"><button class="btn" id="doBackup">Backup ejabberd</button><button class="btn" id="doExport">Экспорт snapshot</button></div></div>
+      <div class="panel"><div class="panelHead"><h2>Runtime</h2></div><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('') || '<tr><td colspan="2" class="empty">Нет данных</td></tr>'}</tbody></table></div></div>
+      <div class="grid2">
+        <div class="panel"><div class="panelHead"><h2>Бэкапы / экспорт</h2><span class="muted">${bitems.length}</span></div>
+          <div class="rowActions" style="padding:0 0 10px 0;flex-wrap:wrap">
+            <a class="btn btnSm" href="/api/export/users?format=json">Экспорт users JSON</a>
+            <a class="btn btnSm" href="/api/export/users?format=csv">Экспорт users CSV</a>
+            <a class="btn btnSm" href="/api/export/rooms">Экспорт rooms</a>
+            <a class="btn btnSm" href="/api/export/acl">Экспорт ACL</a>
+          </div>
+          <div class="tableWrap"><table><thead><tr><th>Файл</th><th>Размер</th><th>Дата</th><th></th></tr></thead><tbody>
+            ${bitems.length?bitems.slice(0,20).map(b=>`<tr><td class="mono" style="font-size:12px">${esc(b.name)}</td><td class="muted">${fmtBytes(b.size||0)}</td><td class="muted">${b.mtime?new Date(b.mtime).toLocaleString('ru-RU'):'—'}</td><td><a class="btn btnSm" href="/api/backups/download?name=${encodeURIComponent(b.name)}">Скачать</a></td></tr>`).join(''):'<tr><td colspan="4" class="empty">Бэкапов нет</td></tr>'}
+          </tbody></table></div></div>
+        <div class="panel"><div class="panelHead"><h2>Обслуживание</h2></div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="muted">MAM / Offline purge выполняются только после dry-run предпросмотра.</div>
+            <div class="rowActions" style="flex-wrap:wrap">
+              <button class="btn" id="mamPreview">MAM preview (30д)</button>
+              <button class="btn btnDanger" id="mamPurge">MAM purge (30д)</button>
+            </div>
+            <div class="rowActions" style="flex-wrap:wrap">
+              <button class="btn" id="offlinePreview">Offline preview</button>
+              <button class="btn btnDanger" id="offlinePurge">Offline purge expired</button>
+            </div>
+            <pre id="maintOut" class="muted" style="white-space:pre-wrap;margin:0"></pre>
+          </div>
+        </div>
+      </div>
+      <div class="panel"><div class="panelHead"><h2>Активные сессии админки</h2><span class="muted">${sitems.length}</span></div>
+        <div class="rowActions" style="padding:0 0 10px 0"><button class="btn btnDanger" id="revokeOtherSessions">Завершить другие сессии</button></div>
+        <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>IP</th><th>Создана</th><th>Истекает</th><th>User-Agent</th><th></th></tr></thead><tbody>
+          ${sitems.length?sitems.map(s=>`<tr><td>${esc(s.user||'')}${s.current?' '+pill('current','pillGreen'):''}</td><td class="mono muted">${esc(s.ip||'—')}</td><td class="muted">${s.created?new Date(s.created).toLocaleString('ru-RU'):'—'}</td><td class="muted">${s.expires?new Date(s.expires).toLocaleString('ru-RU'):'—'}</td><td class="muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(s.ua||'—')}</td><td>${s.current?'':`<button class="btn btnSm btnDanger" data-revoke-sid="${esc(s.sid)}">Отозвать</button>`}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет сессий</td></tr>'}
+        </tbody></table></div>
+        <div class="muted" style="margin-top:8px;font-size:12px">Пароль можно вынести из systemd в root-only файл через <span class="mono">ADMIN_PASSWORD_FILE</span>. Роли/2FA/TOTP — не включены (требует отдельной миграции auth).</div>
+      </div>`;
+    const out = (v)=>{ const el=document.getElementById('maintOut'); if(el) el.textContent = typeof v==='string'?v:JSON.stringify(v,null,2); };
+    document.getElementById('doBackup')?.addEventListener('click', async()=>{ out('Создаю бэкап...'); try{ out(await apiFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
+    document.getElementById('doExport')?.addEventListener('click', async()=>{ out('Экспорт...'); try{ out(await apiFetch('/api/export/snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
+    document.getElementById('mamPreview')?.addEventListener('click', async()=>{ try{ out(await apiFetch('/api/maintenance/mam/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:true,type:'all',days:30})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
+    document.getElementById('mamPurge')?.addEventListener('click', async()=>{ const t=prompt('Удалить MAM старше 30 дней (all). Введите PURGE для подтверждения:',''); if(t!=='PURGE') return; try{ out(await apiFetch('/api/maintenance/mam/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:false,type:'all',days:30})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
+    document.getElementById('offlinePreview')?.addEventListener('click', async()=>{ try{ out(await apiFetch('/api/maintenance/offline/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:true})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
+    document.getElementById('offlinePurge')?.addEventListener('click', async()=>{ const t=prompt('Удалить expired offline messages. Введите PURGE для подтверждения:',''); if(t!=='PURGE') return; try{ out(await apiFetch('/api/maintenance/offline/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:false})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
+    document.getElementById('revokeOtherSessions')?.addEventListener('click', async()=>{ if(!confirm('Завершить все другие сессии админки?')) return; await apiFetch('/api/admin/sessions/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all_except_current:true})}); renderSettings(); });
+    document.querySelectorAll('[data-revoke-sid]').forEach(btn=>btn.addEventListener('click', async()=>{ await apiFetch('/api/admin/sessions/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sid:btn.getAttribute('data-revoke-sid')})}); renderSettings(); }));
   }
 
   function jsonPanel(title,value){
@@ -852,7 +950,7 @@
     'bot.webhook': 'Webhook бота', 'bot.webhook_clear': 'Webhook удалён',
     'room.create': 'Создана комната', 'room.destroy': 'Удалена комната', 'room.affiliation': 'Аффилиация', 'room.options': 'Опции комнаты',
     'session.kick_user': 'Кик пользователя', 'session.kick_session': 'Кик сессии',
-    'logs.rotate': 'Ротация логов', 'logs.reopen': 'Переоткрытие логов',
+    'logs.rotate': 'Ротация логов', 'logs.reopen': 'Переоткрытие логов', 'logs.set_level': 'Уровень логов',
     'auth.csrf_failed': 'Отказ CSRF'
   };
   let auditState = { q: '', result: '', offset: 0, limit: 50 };
