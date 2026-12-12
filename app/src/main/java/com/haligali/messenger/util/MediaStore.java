@@ -298,6 +298,12 @@ public final class MediaStore {
     public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
                                         long durationMs, String waveform, String caption,
                                         boolean original) {
+        return buildMediaBody(kind, up, mime, name, durationMs, waveform, caption, original, null, null);
+    }
+
+    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
+                                        long durationMs, String waveform, String caption,
+                                        boolean original, String replyToId, String replyPreview) {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 1);
@@ -311,6 +317,10 @@ public final class MediaStore {
             if (caption != null) o.put("caption", caption);
             // The sender chose "Не сжимать": the receiver keeps the original quality.
             if (original) o.put("orig", true);
+            if (replyToId != null && !replyToId.isEmpty()) {
+                o.put("reply", replyToId);
+                if (replyPreview != null && !replyPreview.isEmpty()) o.put("replyPreview", replyPreview);
+            }
             return "HGMEDIA1:" + o.toString();
         } catch (Throwable t) {
             return "HGMEDIA1:{\"url\":\"" + up.url + "\"}";
@@ -322,6 +332,14 @@ public final class MediaStore {
                                         java.util.List<String> mimes,
                                         java.util.List<String> names,
                                         String caption, boolean original) {
+        return buildAlbumBody(ups, mimes, names, caption, original, null, null);
+    }
+
+    public static String buildAlbumBody(java.util.List<UploadResult> ups,
+                                        java.util.List<String> mimes,
+                                        java.util.List<String> names,
+                                        String caption, boolean original,
+                                        String replyToId, String replyPreview) {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 1);
@@ -346,6 +364,10 @@ public final class MediaStore {
             if (firstUrl != null) { o.put("url", firstUrl); o.put("key", firstKey); }
             if (caption != null) o.put("caption", caption);
             if (original) o.put("orig", true);
+            if (replyToId != null && !replyToId.isEmpty()) {
+                o.put("reply", replyToId);
+                if (replyPreview != null && !replyPreview.isEmpty()) o.put("replyPreview", replyPreview);
+            }
             return "HGMEDIA1:" + o.toString();
         } catch (Throwable t) {
             // Fallback: send first image only.
@@ -374,6 +396,12 @@ public final class MediaStore {
             String caption = o.optString("caption", "");
             m.text = caption;
             m.original = o.optBoolean("orig", false);
+            String replyId = o.optString("reply", "");
+            if (!replyId.isEmpty()) {
+                m.replyToId = replyId;
+                String rp = o.optString("replyPreview", "");
+                if (!rp.isEmpty()) m.replyPreview = rp;
+            }
             // Album (multiple images) support.
             if (o.has("items")) {
                 org.json.JSONArray items = o.optJSONArray("items");

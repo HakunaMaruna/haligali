@@ -895,11 +895,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (send != null) send.setOnClickListener(x -> {
                 String text = RichText.toHtml(cap.getText()).trim();
                 boolean keepOriginal = noCompress != null && noCompress.isChecked();
+                final String[] reply = captureReplyForSend();
                 dlg.dismiss();
                 if (image && uris.size() > 1) {
                     new Thread(() -> {
                         try {
-                            xmpp.sendAlbum(peer, uris, text, keepOriginal);
+                            xmpp.sendAlbum(peer, uris, text, keepOriginal, reply[0], reply[1]);
                             ui.post(this::refresh);
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.e("UI", "sendAlbum failed: " + t);
@@ -981,6 +982,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void sendPickedMedia(Uri uri, String kind, String caption, boolean noCompress) {
+            final String[] reply = captureReplyForSend();
             Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try {
@@ -999,7 +1001,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         dur = readDurationMs(uri);
                     }
                     com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + sendUri);
-                    xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress);
+                    xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress, reply[0], reply[1]);
                     ui.post(this::refresh);
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
@@ -2035,17 +2037,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             updateSendIcon();
         }
 
+        /** Capture the pending reply quote for a media send and clear the reply bar. */
+        private String[] captureReplyForSend() {
+            if (replyTarget == null) return new String[]{null, null};
+            String id = replyTarget.id;
+            String prev = replyAuthor(replyTarget) + "\u241F" + msgPreview(replyTarget);
+            clearReply();
+            return new String[]{id, prev};
+        }
+
         private void sendRecording() {
             if (!recordPreview || recordPreviewFile == null) return;
             final File f = recordPreviewFile;
             final long duration = recordPreviewDur;
             final String waveform = recordPreviewWave;
+            final String[] reply = captureReplyForSend();
             recordPreview = false;
             recordPreviewFile = null;
             resetRecordUi();
             Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
+                xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform,
+                        false, false, reply[0], reply[1]);
                 ui.post(this::refresh);
             }, "send-voice").start();
         }
