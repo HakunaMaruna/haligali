@@ -38,18 +38,44 @@
 
     <include layout="@layout/composer_format_panel"/>
 
+    <LinearLayout android:id="@+id/commentRecordingBar" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/bg_card" android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginBottom="4dp"
+        android:visibility="gone">
+        <ImageButton android:id="@+id/commentRecordDelete" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_trash" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="8dp" android:scaleType="centerInside" android:contentDescription="@string/msg_delete"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="●" android:textColor="@color/hg_danger" android:textSize="14sp"/>
+        <TextView android:id="@+id/commentRecordTimer" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:text="0:00"
+            android:textColor="@color/text_primary" android:textSize="15sp"/>
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+        <ImageButton android:id="@+id/commentRecordSend" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_send" android:background="@drawable/bg_circle_blue" android:padding="12dp"
+            android:scaleType="centerInside" android:contentDescription="@string/send"/>
+    </LinearLayout>
+
     <LinearLayout android:id="@+id/commentComposer" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="bottom"
         android:background="@color/screen_bg" android:paddingStart="12dp" android:paddingEnd="12dp"
         android:paddingTop="8dp" android:paddingBottom="12dp">
+        <ImageButton android:id="@+id/commentEmoji" android:layout_width="44dp" android:layout_height="48dp"
+            android:src="@drawable/ic_emoji" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="8dp" android:scaleType="centerInside" android:contentDescription="@string/emoji"/>
         <com.haligali.messenger.ui.RichEditText android:id="@+id/commentInput"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:background="@drawable/bg_input" android:padding="12dp"
             android:hint="@string/channel_comment_hint" android:textColorHint="@color/text_secondary"
             android:textColor="@color/text_primary" android:textSize="15sp"
             android:inputType="textCapSentences|textMultiLine" android:maxLines="5"/>
+        <ImageButton android:id="@+id/commentAttach" android:layout_width="44dp" android:layout_height="48dp"
+            android:layout_marginStart="4dp" android:src="@drawable/ic_attach" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="8dp" android:scaleType="centerInside" android:contentDescription="@string/attach_photo"/>
         <ImageButton android:id="@+id/commentSend" android:layout_width="48dp" android:layout_height="48dp"
-            android:layout_marginStart="8dp" android:src="@drawable/ic_send"
+            android:layout_marginStart="6dp" android:src="@drawable/ic_mic"
             android:background="@drawable/bg_circle_blue" android:padding="12dp" android:scaleType="centerInside"
             android:contentDescription="@string/send"/>
     </LinearLayout>

@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu ]
+    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media ]
   pull_request:
   workflow_dispatch:
 

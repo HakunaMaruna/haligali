@@ -41,6 +41,26 @@
         android:background="@drawable/bubble_incoming"
         android:clipToOutline="true">
 
+        <LinearLayout android:id="@+id/authorRow"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="8dp" android:paddingBottom="2dp"
+            android:visibility="gone">
+            <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+                <TextView android:id="@+id/authorAvatar" android:layout_width="28dp" android:layout_height="28dp"
+                    android:background="@drawable/avatar_bg" android:gravity="center"
+                    android:textColor="@color/white" android:textStyle="bold" android:textSize="13sp"/>
+                <ImageView android:id="@+id/authorPhoto" android:layout_width="28dp" android:layout_height="28dp"
+                    android:scaleType="centerCrop" android:clipToOutline="true" android:visibility="gone"
+                    android:contentDescription="@null"/>
+            </FrameLayout>
+            <TextView android:id="@+id/authorName" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:maxWidth="220dp"
+                android:maxLines="1" android:ellipsize="end"
+                android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/replyBlock"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
