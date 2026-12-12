@@ -56,5 +56,6 @@ public class App extends Application {
         } catch (Throwable ignored) {}
         // Smack on Android registers its providers via smack-android's initializer.
         try { com.haligali.messenger.util.ResendWorker.enqueue(this); } catch (Throwable ignored) {}
+        try { com.haligali.messenger.util.UpdateManager.schedule(this); } catch (Throwable ignored) {}
     }
 }

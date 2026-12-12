@@ -111,6 +111,49 @@ jobs:
           mkdir -p numbered
           cp app/build/outputs/apk/alice/debug/app-alice-debug.apk numbered/app-alice-${{ github.run_number }}.apk
           cp app/build/outputs/apk/bob/debug/app-bob-debug.apk numbered/app-bob-${{ github.run_number }}.apk
+          COMMIT_SUBJECT="$(git log -1 --pretty=%s)"
+          export COMMIT_SUBJECT
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          run = "${{ github.run_number }}"
+          repo = "${{ github.repository }}"
+          packages = {
+              "alice": "com.haligali.messenger.alice",
+              "bob": "com.haligali.messenger.bob",
+          }
+
+          def flavor_entry(flavor):
+              path = Path(f"numbered/app-{flavor}-{run}.apk")
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              return {
+                  "packageName": packages[flavor],
+                  "apkUrl": f"https://github.com/{repo}/releases/download/build-{run}/app-{flavor}-{run}.apk",
+                  "sha256": digest,
+                  "sizeBytes": path.stat().st_size,
+              }
+
+          notes = os.environ.get("COMMIT_SUBJECT", "").strip() or f"Сборка {run}"
+          manifest = {
+              "schema": 1,
+              "channel": "test",
+              "versionCode": int(run),
+              "versionName": f"1.0-{run}",
+              "mandatory": False,
+              "notes": notes[:500],
+              "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+              "flavors": {name: flavor_entry(name) for name in ("alice", "bob")},
+          }
+          Path("numbered/latest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          print(Path("numbered/latest.json").read_text(encoding="utf-8"))
+          PY
           gh release view build-${{ github.run_number }} >/dev/null 2>&1 || \
             gh release create build-${{ github.run_number }} \
               --target ${{ github.sha }} \
@@ -120,10 +163,10 @@ jobs:
           gh release upload build-${{ github.run_number }} \
             numbered/app-alice-${{ github.run_number }}.apk \
             numbered/app-bob-${{ github.run_number }}.apk \
+            numbered/latest.json \
             --clobber
           gh release upload apk-latest \
-            numbered/app-alice-${{ github.run_number }}.apk \
-            numbered/app-bob-${{ github.run_number }}.apk \
+            numbered/latest.json \
             app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/bob/debug/app-bob-debug.apk \
             --clobber

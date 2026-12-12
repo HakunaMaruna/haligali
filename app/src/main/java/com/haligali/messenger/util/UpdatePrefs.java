@@ -1,0 +1,100 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.io.File;
+
+/**
+ * Update settings and the last known release.
+ *
+ * <p>Defaults are deliberately useful for our two sideloaded test builds:
+ * check automatically, download automatically, but only auto-download on an
+ * unmetered connection. Installation itself still needs the Android system
+ * confirmation.</p>
+ */
+public final class UpdatePrefs {
+    private static final String PREFS = "hg_updates";
+
+    public static final String STATE_IDLE = "idle";
+    public static final String STATE_UP_TO_DATE = "up_to_date";
+    public static final String STATE_AVAILABLE = "available";
+    public static final String STATE_DOWNLOADED = "downloaded";
+    public static final String STATE_FAILED = "failed";
+
+    private UpdatePrefs() {}
+
+    private static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    public static boolean isAutoCheck(Context c) { return sp(c).getBoolean("auto_check", true); }
+    public static void setAutoCheck(Context c, boolean v) {
+        sp(c).edit().putBoolean("auto_check", v).apply();
+    }
+
+    public static boolean isAutoDownload(Context c) { return sp(c).getBoolean("auto_download", true); }
+    public static void setAutoDownload(Context c, boolean v) {
+        sp(c).edit().putBoolean("auto_download", v).apply();
+    }
+
+    public static boolean isWifiOnly(Context c) { return sp(c).getBoolean("wifi_only", true); }
+    public static void setWifiOnly(Context c, boolean v) {
+        sp(c).edit().putBoolean("wifi_only", v).apply();
+    }
+
+    public static long lastCheckedAt(Context c) { return sp(c).getLong("last_checked_at", 0L); }
+    public static String state(Context c) { return sp(c).getString("state", STATE_IDLE); }
+
+    public static void saveChecked(Context c, String newState) {
+        sp(c).edit()
+                .putLong("last_checked_at", System.currentTimeMillis())
+                .putString("state", newState)
+                .apply();
+    }
+
+    public static void saveRelease(Context c, UpdateRelease r, String newState, File apk) {
+        if (r == null) return;
+        sp(c).edit()
+                .putLong("last_checked_at", System.currentTimeMillis())
+                .putString("state", newState)
+                .putLong("latest_version_code", r.versionCode)
+                .putString("latest_version_name", r.versionName)
+                .putString("latest_package_name", r.packageName)
+                .putString("latest_apk_url", r.apkUrl)
+                .putString("latest_sha256", r.sha256)
+                .putLong("latest_size_bytes", r.sizeBytes)
+                .putString("latest_notes", r.notes)
+                .putBoolean("latest_mandatory", r.mandatory)
+                .putString("latest_source_url", r.sourceUrl)
+                .putString("downloaded_path", apk == null ? "" : apk.getAbsolutePath())
+                .apply();
+    }
+
+    public static UpdateRelease latestRelease(Context c) {
+        SharedPreferences p = sp(c);
+        long code = p.getLong("latest_version_code", 0L);
+        if (code <= 0) return null;
+        return new UpdateRelease(
+                code,
+                p.getString("latest_version_name", ""),
+                p.getString("latest_package_name", ""),
+                p.getString("latest_apk_url", ""),
+                p.getString("latest_sha256", ""),
+                p.getLong("latest_size_bytes", 0L),
+                p.getString("latest_notes", ""),
+                p.getBoolean("latest_mandatory", false),
+                p.getString("latest_source_url", ""));
+    }
+
+    public static File downloadedApk(Context c) {
+        String path = sp(c).getString("downloaded_path", "");
+        if (path == null || path.isEmpty()) return null;
+        File f = new File(path);
+        return f.exists() && f.length() > 0 ? f : null;
+    }
+
+    public static void clearDownloaded(Context c) {
+        sp(c).edit().putString("downloaded_path", "").apply();
+    }
+}

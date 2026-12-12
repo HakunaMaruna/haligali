@@ -1,0 +1,17 @@
+backup.h2onetwork.pro {
+    encode gzip
+
+    @json path /updates/*.json
+    header @json Cache-Control "no-cache, must-revalidate"
+
+    @apk path /updates/*.apk
+    header @apk Cache-Control "public, max-age=86400"
+
+    handle_path /updates/* {
+        root * /srv/updates
+        try_files {path} =404
+        file_server
+    }
+
+    respond "Hydra update mirror: /updates/latest.json" 200
+}
