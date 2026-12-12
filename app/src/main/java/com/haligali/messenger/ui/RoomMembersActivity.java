@@ -220,38 +220,81 @@ public class RoomMembersActivity extends AppCompatActivity {
         @Override public Holder onCreateViewHolder(ViewGroup parent, int vt) {
             if (vt == TYPE_HEADER) {
                 TextView tv = new TextView(RoomMembersActivity.this);
-                tv.setPadding(dp(16), dp(18), dp(16), dp(6));
-                tv.setTextColor(getColor(R.color.hg_primary_text));
+                tv.setPadding(dp(16), dp(14), dp(16), dp(8));
+                // Section strip: a surface bar with a muted label and a
+                // member count, so administrators/participants/banned read
+                // as separate blocks instead of one continuous text list.
+                tv.setBackgroundColor(getColor(R.color.hg_surface_2));
+                tv.setTextColor(getColor(R.color.text_secondary));
                 tv.setTextSize(12);
                 tv.setTypeface(null, android.graphics.Typeface.BOLD);
-                return new Holder(tv, null, null);
+                tv.setLetterSpacing(0.06f);
+                return new Holder(tv, null, null, null);
             }
             LinearLayout row = new LinearLayout(RoomMembersActivity.this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            row.setOrientation(LinearLayout.VERTICAL);
             row.setBackgroundResource(android.R.drawable.list_selector_background);
+            LinearLayout inner = new LinearLayout(RoomMembersActivity.this);
+            inner.setOrientation(LinearLayout.HORIZONTAL);
+            inner.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            inner.setPadding(dp(16), dp(10), dp(16), dp(10));
+            TextView avatar = new TextView(RoomMembersActivity.this);
+            avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+            avatar.setBackgroundResource(R.drawable.avatar_bg);
+            avatar.setGravity(android.view.Gravity.CENTER);
+            avatar.setTextColor(getColor(R.color.white));
+            avatar.setTextSize(16);
+            avatar.setTypeface(null, android.graphics.Typeface.BOLD);
+            inner.addView(avatar);
+            LinearLayout texts = new LinearLayout(RoomMembersActivity.this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams textsLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            textsLp.setMarginStart(dp(12));
+            texts.setLayoutParams(textsLp);
             TextView name = new TextView(RoomMembersActivity.this);
             name.setTextColor(getColor(R.color.text_primary));
             name.setTextSize(15);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(name);
             TextView mark = new TextView(RoomMembersActivity.this);
-            mark.setTextColor(getColor(R.color.hg_accent));
+            mark.setTextColor(getColor(R.color.text_secondary));
             mark.setTextSize(13);
-            row.addView(name);
-            row.addView(mark);
-            return new Holder(row, name, mark);
+            mark.setSingleLine(true);
+            mark.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(mark);
+            inner.addView(texts);
+            row.addView(inner);
+            View divider = new View(RoomMembersActivity.this);
+            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+            divLp.setMarginStart(dp(68));
+            divider.setLayoutParams(divLp);
+            divider.setBackgroundColor(getColor(R.color.hg_surface_3));
+            row.addView(divider);
+            return new Holder(row, name, mark, avatar);
         }
 
         @Override public void onBindViewHolder(Holder h, int pos) {
             Object row = rows.get(pos);
             if (row instanceof String) {
-                ((TextView) h.row).setText(((String) row).toUpperCase(Locale.getDefault()));
+                int count = 0;
+                for (int i = pos + 1; i < rows.size() && !(rows.get(i) instanceof String); i++) count++;
+                ((TextView) h.row).setText(
+                        ((String) row).toUpperCase(Locale.getDefault()) + "  ·  " + count);
                 h.row.setOnClickListener(null);
                 h.row.setOnLongClickListener(null);
                 return;
             }
             final String jid = (String) row;
             String lower = jid.toLowerCase(Locale.ROOT);
-            h.name.setText(XmppManager.displayName(jid) + "  ·  " + jid);
+            String display = XmppManager.displayName(jid);
+            h.name.setText(display);
+            if (h.avatar != null) {
+                String seed = display == null || display.isEmpty() ? jid : display;
+                h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
+            }
             String mark = "";
             if (banned.contains(lower)) {
                 mark = "  ·  " + getString(R.string.room_member_banned_label);
@@ -266,7 +309,9 @@ public class RoomMembersActivity extends AppCompatActivity {
             if (mark.isEmpty() && pending.contains(lower)) {
                 mark = "  ·  " + getString(R.string.channel_invited);
             }
-            h.mark.setText(mark);
+            h.mark.setText(jid + mark);
+            h.mark.setTextColor(getColor(
+                    mark.isEmpty() ? R.color.text_secondary : R.color.hg_accent));
             if (isMgr) {
                 h.row.setOnClickListener(v -> {
                     if (banned.contains(lower)) confirmUnban(jid);
@@ -290,8 +335,10 @@ public class RoomMembersActivity extends AppCompatActivity {
         @Override public int getItemCount() { return rows.size(); }
 
         class Holder extends RecyclerView.ViewHolder {
-            final View row; final TextView name; final TextView mark;
-            Holder(View r, TextView n, TextView m) { super(r); row = r; name = n; mark = m; }
+            final View row; final TextView name; final TextView mark; final TextView avatar;
+            Holder(View r, TextView n, TextView m, TextView a) {
+                super(r); row = r; name = n; mark = m; avatar = a;
+            }
         }
     }
 

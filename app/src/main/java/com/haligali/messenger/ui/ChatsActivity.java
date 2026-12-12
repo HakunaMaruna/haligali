@@ -46,6 +46,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private String renderedSignature = null;
     /** Signature of the pending-invites strip. */
     private String renderedInvites = null;
+    /** Cached channel/group audience sizes for chat rows (0 = attempted, unknown). */
+    private final java.util.Map<String, Integer> memberCounts =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean memberCountsFetching;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -697,6 +701,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         com.haligali.messenger.data.ChatStore.setOwnLocal(x.ownBareJid() != null ? x.ownBareJid().split("@")[0] : null);
         if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         renderedSignature = null;
+        // Counts that came back empty (e.g. fetched while offline) get a retry.
+        memberCounts.entrySet().removeIf(e -> e.getValue() == 0);
         refresh();
         // Bot logos live in vCard photos; re-fetch them so rows pick up new photos.
         try {
@@ -769,6 +775,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             searchScores.put(c.peer, score);
             filtered.add(c);
         }
+        ensureMemberCounts(filtered);
         // Pinned chats stay on top, everything else is newest-first.
         java.util.Collections.sort(filtered, (a, b) -> {
             boolean pa = com.haligali.messenger.util.ChatPins.isPinned(this, a.peer);
@@ -793,6 +800,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .append(com.haligali.messenger.util.MuteStore.isMuted(this, c.peer)).append('|')
                     .append(com.haligali.messenger.util.ChatPins.isPinned(this, c.peer)).append('|')
                     .append(com.haligali.messenger.util.AvatarStore.lastModified(this, c.peer)).append('|')
+                    .append(memberCounts.getOrDefault(c.peer, 0)).append('|')
                     .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
         }
         String signature = sig.toString();
@@ -805,6 +813,60 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         adapter.addAll(filtered);
         adapter.notifyDataSetChanged();
         empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * Audience sizes for channel/group rows, counted like in channel
+     * settings (members + admins/owners, excluding people who have not
+     * accepted an invite yet). Runs off the UI thread; results land in
+     * memberCounts and the signature above re-renders the rows with them.
+     */
+    private void ensureMemberCounts(java.util.List<Conversation> convs) {
+        if (memberCountsFetching || convs == null) return;
+        final java.util.List<String> missing = new java.util.ArrayList<>();
+        for (Conversation c : convs) {
+            if (c == null || c.peer == null) continue;
+            if (c.type != com.haligali.messenger.model.ChatType.CHANNEL
+                    && c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
+            if (!memberCounts.containsKey(c.peer)) missing.add(c.peer);
+        }
+        if (missing.isEmpty()) return;
+        memberCountsFetching = true;
+        final Context appCtx = getApplicationContext();
+        new Thread(() -> {
+            try {
+                XmppManager xmpp = XmppManager.get(appCtx);
+                for (String peer : missing) {
+                    java.util.Set<String> audience = new java.util.HashSet<>();
+                    try {
+                        for (String j : xmpp.channelMembers(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+                    } catch (Throwable ignored) {}
+                    try {
+                        for (String j : xmpp.channelAdmins(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+                    } catch (Throwable ignored) {}
+                    try {
+                        for (String j : xmpp.channelOwners(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+                    } catch (Throwable ignored) {}
+                    try {
+                        java.util.List<String> pending =
+                                com.haligali.messenger.util.ChannelInviteStore.sent(appCtx, peer);
+                        if (pending != null) {
+                            for (String p : pending) audience.remove(p.toLowerCase(Locale.ROOT));
+                        }
+                    } catch (Throwable ignored) {}
+                    memberCounts.put(peer, audience.size());
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                memberCountsFetching = false;
+            }
+            ui.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    renderedSignature = null;
+                    refresh();
+                }
+            });
+        }, "chat-member-counts").start();
     }
 
     // ---- pending friend requests / channel invitations ----
@@ -1041,6 +1103,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView visibilityBadge = convertView.findViewById(R.id.visibilityBadge);
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
+            TextView memberCountView = convertView.findViewById(R.id.memberCount);
             View statusDot = convertView.findViewById(R.id.statusDot);
             ImageView muteIcon = convertView.findViewById(R.id.muteIcon);
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(getContext(), c.peer);
@@ -1113,6 +1176,21 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 unreadBadge.setVisibility(View.GONE);
             }
             mentionBadge.setVisibility(mention && unread > 0 ? View.VISIBLE : View.GONE);
+
+            // Audience size under the time, right-aligned: only for
+            // channels/groups and only once the count is actually known.
+            int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                    || c.type == com.haligali.messenger.model.ChatType.GROUP)
+                    ? memberCounts.getOrDefault(c.peer, 0) : 0;
+            if (memberCountView != null) {
+                if (audience > 0) {
+                    memberCountView.setText(getResources().getQuantityString(
+                            R.plurals.channel_members_count, audience, audience));
+                    memberCountView.setVisibility(View.VISIBLE);
+                } else {
+                    memberCountView.setVisibility(View.GONE);
+                }
+            }
 
             StringBuilder cd = new StringBuilder(titleText);
             if (!previewText.isEmpty()) cd.append(", ").append(previewText);
