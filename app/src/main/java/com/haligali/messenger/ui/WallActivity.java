@@ -116,6 +116,13 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override protected void onResume() {
         super.onResume();
         refresh();
+        // Long-press in the fullscreen video viewer returns here with the menu.
+        String[] pendingMenu = MessageAdapter.consumePendingMenu();
+        if (pendingMenu != null) {
+            com.haligali.messenger.model.Msg pendingMsg =
+                    com.haligali.messenger.data.ChatStore.getMessage(pendingMenu[0], pendingMenu[1]);
+            if (pendingMsg != null && list != null) list.post(() -> showMessageActions(pendingMsg));
+        }
         BottomIsland.updateBadges(this);
         if (savedScrollPos >= 0) {
             final int pos = savedScrollPos;

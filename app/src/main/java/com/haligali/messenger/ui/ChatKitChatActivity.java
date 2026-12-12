@@ -2477,6 +2477,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             xmpp.addListener(this);
             ChatStore.add(this);
             refresh();
+            // Long-press in the fullscreen video viewer returns here with the menu.
+            String[] pendingMenu = MessageAdapter.consumePendingMenu();
+            if (pendingMenu != null && peer != null && peer.equalsIgnoreCase(pendingMenu[0])) {
+                Msg pendingMsg = ChatStore.getMessage(peer, pendingMenu[1]);
+                if (pendingMsg != null) ui.post(() -> showMessageActions(pendingMsg));
+            }
             // Also purge after grace period while chat stays open.
             ui.postDelayed(() -> { try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {} }, 2 * 60 * 1000L + 1000L);
             // Archive is already synced on connect/login. Re-reading it every time a
