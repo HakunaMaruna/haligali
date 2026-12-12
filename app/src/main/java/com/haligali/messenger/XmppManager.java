@@ -1166,7 +1166,11 @@ public class XmppManager {
         m.status = 1;
         m.mediaKind = kind;
         m.mime = com.haligali.messenger.util.MediaStore.guessMime(ctx, source, null);
-        m.fileName = com.haligali.messenger.util.MediaStore.guessName(ctx, source, kind);
+        String guessedName = com.haligali.messenger.util.MediaStore.guessName(ctx, source, kind);
+        // Sticker files keep their hgstk_ name so receivers render them as
+        // stickers (MediaStore.isSticker keys off the file name).
+        String srcName = source.getLastPathSegment();
+        m.fileName = (srcName != null && srcName.startsWith("hgstk_")) ? srcName : guessedName;
         m.durationMs = durationMs;
         m.waveform = waveform;
         m.mediaLocalPath = source.toString();

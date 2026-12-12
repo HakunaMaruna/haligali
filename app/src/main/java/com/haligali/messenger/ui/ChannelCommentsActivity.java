@@ -305,20 +305,59 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         popup.setElevation(dp(12));
         PopupKit.close(menu, popup::dismiss);
 
-        // Same picker surface as chats; comments use the emoji tab (stickers stay in chats for now).
-        View tabStickers = menu.findViewById(R.id.tabStickers);
+        // Same picker as in chats: emoji + stickers with pack chips.
+        // Video-sticker creation and pack management stay in chats.
         View tabVideo = menu.findViewById(R.id.tabVideoStickers);
-        View packStrip = menu.findViewById(R.id.packStrip);
-        if (tabStickers != null) tabStickers.setVisibility(View.GONE);
         if (tabVideo != null) tabVideo.setVisibility(View.GONE);
-        if (packStrip != null) packStrip.setVisibility(View.GONE);
+        View addPack = menu.findViewById(R.id.addPack);
+        if (addPack != null) addPack.setVisibility(View.GONE);
+        View createPack = menu.findViewById(R.id.createPack);
+        if (createPack != null) createPack.setVisibility(View.GONE);
 
-        String[] emojis = {"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
+        final TextView tabEmoji = menu.findViewById(R.id.tabEmoji);
+        final TextView tabStickers = menu.findViewById(R.id.tabStickers);
+        final android.widget.HorizontalScrollView packStrip = menu.findViewById(R.id.packStrip);
+        final android.widget.LinearLayout packChips = menu.findViewById(R.id.packChips);
+        final GridLayout grid = menu.findViewById(R.id.emojiGrid);
+        final String[] emojis = {"😀", "😂", "😍", "👍", "🔥", "🎉", "😮", "😢", "🙏", "❤️",
                 "🤝", "👌", "😎", "🤔", "👏", "💯", "🥰", "😘", "😜", "🫠",
                 "🤗", "😴", "😡", "😱", "🥳", "🤩", "😇", "🤪", "😬", "🙄"};
-        GridLayout grid = menu.findViewById(R.id.emojiGrid);
-        if (grid != null) {
-            grid.removeAllViews();
+        final int[] mode = {0};
+        final String[] selectedPack = {null};
+        final Runnable render = () -> renderCommentPicker(
+                grid, packStrip, packChips, emojis, mode, selectedPack, popup);
+
+        if (tabEmoji != null) tabEmoji.setOnClickListener(v -> {
+            mode[0] = 0; selectedPack[0] = null;
+            setCommentTabColors(tabEmoji, tabStickers, 0);
+            render.run();
+        });
+        if (tabStickers != null) tabStickers.setOnClickListener(v -> {
+            mode[0] = 1;
+            setCommentTabColors(tabEmoji, tabStickers, 1);
+            render.run();
+        });
+        setCommentTabColors(tabEmoji, tabStickers, 0);
+        render.run();
+        popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
+    }
+
+    private void setCommentTabColors(TextView emojiTab, TextView stickerTab, int mode) {
+        int on = ContextCompat.getColor(this, R.color.hg_primary_text);
+        int off = ContextCompat.getColor(this, R.color.text_secondary);
+        if (emojiTab != null) emojiTab.setTextColor(mode == 0 ? on : off);
+        if (stickerTab != null) stickerTab.setTextColor(mode == 1 ? on : off);
+    }
+
+    private void renderCommentPicker(GridLayout grid,
+                                     android.widget.HorizontalScrollView packStrip,
+                                     android.widget.LinearLayout packChips,
+                                     String[] emojis, int[] mode, String[] selectedPack,
+                                     android.widget.PopupWindow popup) {
+        if (grid == null) return;
+        grid.removeAllViews();
+        if (packStrip != null) packStrip.setVisibility(View.GONE);
+        if (mode[0] == 0) {
             grid.setColumnCount(5);
             for (String emoji : emojis) {
                 TextView tv = new TextView(this);
@@ -330,12 +369,217 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 tv.setOnClickListener(v -> {
                     insertEmoji(emoji);
                     popup.dismiss();
-                    input.requestFocus();
+                    if (input != null) input.requestFocus();
                 });
                 grid.addView(tv);
             }
+            return;
         }
-        popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
+
+        java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs =
+                com.haligali.messenger.util.StickerStore.packs(this);
+        if (packs.isEmpty()) {
+            TextView hint = new TextView(this);
+            hint.setText(R.string.stickers_empty);
+            hint.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            hint.setPadding(dp(12), dp(24), dp(12), dp(12));
+            hint.setGravity(Gravity.CENTER);
+            grid.addView(hint);
+            return;
+        }
+        com.haligali.messenger.util.StickerStore.Pack pack = packs.get(0);
+        if (selectedPack[0] != null) {
+            for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                if (p.name.equals(selectedPack[0])) { pack = p; break; }
+            }
+        }
+        final com.haligali.messenger.util.StickerStore.Pack activePack = pack;
+
+        if (packStrip != null && packChips != null) {
+            packStrip.setVisibility(View.VISIBLE);
+            packChips.removeAllViews();
+            for (final com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                final boolean active = p.name.equals(activePack.name);
+                TextView chip = new TextView(this);
+                chip.setText(p.name);
+                chip.setTextSize(12f);
+                chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+                chip.setTextColor(ContextCompat.getColor(this,
+                        active ? R.color.hg_primary_text : R.color.text_secondary));
+                chip.setBackgroundResource(R.drawable.tab_ripple);
+                chip.setOnClickListener(v -> {
+                    selectedPack[0] = p.name;
+                    renderCommentPicker(grid, packStrip, packChips, emojis, mode, selectedPack, popup);
+                });
+                if (!p.builtIn) {
+                    chip.setOnLongClickListener(v -> {
+                        new androidx.appcompat.app.AlertDialog.Builder(this)
+                                .setTitle(R.string.pack_delete)
+                                .setMessage(p.name)
+                                .setPositiveButton(R.string.clear, (d, w) -> {
+                                    com.haligali.messenger.util.StickerStore.removePack(this, p.name);
+                                    selectedPack[0] = null;
+                                    renderCommentPicker(grid, packStrip, packChips, emojis, mode, selectedPack, popup);
+                                })
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show();
+                        return true;
+                    });
+                }
+                packChips.addView(chip);
+            }
+        }
+
+        grid.setColumnCount(4);
+        int cell = dp(60);
+        for (final com.haligali.messenger.util.StickerStore.Sticker st : activePack.items) {
+            if (st == null) continue;
+            if ("emoji".equals(st.type) && st.value != null) {
+                TextView tv = new TextView(this);
+                tv.setText(st.value);
+                tv.setTextSize(30);
+                tv.setGravity(Gravity.CENTER);
+                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+                lp.width = cell; lp.height = cell;
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                tv.setLayoutParams(lp);
+                tv.setOnClickListener(v -> { popup.dismiss(); sendCommentSticker(st); });
+                grid.addView(tv);
+                continue;
+            }
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setAdjustViewBounds(true);
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = cell; lp.height = cell;
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            iv.setLayoutParams(lp);
+            if (st.value != null && st.url == null) {
+                int rid = getResources().getIdentifier(st.value, "drawable", getPackageName());
+                if (rid != 0) iv.setImageResource(rid);
+            } else if (st.url != null) {
+                loadStickerThumb(iv, st.url, st.key);
+            }
+            iv.setOnClickListener(v -> { popup.dismiss(); sendCommentSticker(st); });
+            grid.addView(iv);
+        }
+    }
+
+    private void loadStickerThumb(android.widget.ImageView iv, String url, String key) {
+        new Thread(() -> {
+            try {
+                File f = downloadStickerFile(url, key);
+                if (f == null) return;
+                final android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+                if (bmp != null) iv.post(() -> iv.setImageBitmap(bmp));
+            } catch (Throwable ignored) {}
+        }, "comment-sticker-thumb").start();
+    }
+
+    private File downloadStickerFile(String url, String key) throws Exception {
+        if (key != null && !key.isEmpty()) {
+            return MediaStore.downloadDecrypted(getApplicationContext(), url, key, "sticker");
+        }
+        File dir = new File(getCacheDir(), "stickers");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File out = new File(dir, Math.abs(url.hashCode()) + ".img");
+        if (out.exists() && out.length() > 0) return out;
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(8000);
+        try (java.io.InputStream in = c.getInputStream();
+             java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+        } finally {
+            c.disconnect();
+        }
+        return out.length() > 0 ? out : null;
+    }
+
+    private void sendCommentSticker(com.haligali.messenger.util.StickerStore.Sticker st) {
+        if (st == null) return;
+        if (!ChannelSettings.commentsEnabled(this, channelJid)) {
+            Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if ("emoji".equals(st.type)) {
+            final String text = st.value;
+            if (text == null || text.isEmpty()) return;
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    ok = XmppManager.get(this).sendChannelComment(channelJid, postId, postPreview, text);
+                } catch (Throwable t) {
+                    DiagLog.w("COMMENT", "emoji sticker send failed: " + t);
+                }
+                final boolean done = ok;
+                runOnUiThread(() -> {
+                    if (!done) Toast.makeText(this, R.string.channel_comment_send_failed, Toast.LENGTH_LONG).show();
+                    refresh();
+                });
+            }, "send-comment-sticker").start();
+            return;
+        }
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                boolean video = "video".equals(st.type);
+                File out;
+                if (st.url == null && st.value != null) {
+                    int rid = getResources().getIdentifier(st.value, "drawable", getPackageName());
+                    if (rid == 0) throw new java.io.IOException("no drawable");
+                    android.graphics.drawable.Drawable d = ContextCompat.getDrawable(this, rid);
+                    if (d == null) throw new java.io.IOException("no drawable");
+                    int w = d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 256;
+                    int hh = d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 256;
+                    android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, hh, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+                    d.setBounds(0, 0, w, hh);
+                    d.draw(canvas);
+                    File dir = new File(getCacheDir(), "stickers");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    out = new File(dir, "hgstk_" + st.value + ".png");
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos);
+                    }
+                    bmp.recycle();
+                } else if (st.url != null) {
+                    File src = downloadStickerFile(st.url, st.key);
+                    if (src == null) throw new java.io.IOException("download failed");
+                    String base = st.name != null ? st.name.replaceAll("[^A-Za-z0-9_.-]", "_") : "sticker";
+                    if (base.isEmpty()) base = "sticker";
+                    File dir = new File(getCacheDir(), "stickers");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    out = new File(dir, "hgstk_" + base + (video ? ".mp4" : ".png"));
+                    if (!src.getAbsolutePath().equals(out.getAbsolutePath())) {
+                        try (java.io.InputStream in = new java.io.FileInputStream(src);
+                             java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                        }
+                    }
+                } else {
+                    throw new java.io.IOException("empty sticker");
+                }
+                String kind = video ? MediaStore.KIND_VIDEO : MediaStore.KIND_IMAGE;
+                String caption = video ? "" : "\uD83D\uDCF7\u0001HGSTK1";
+                ok = XmppManager.get(this).sendChannelCommentMedia(
+                        channelJid, postId, postPreview, Uri.fromFile(out), kind, caption, 0, null);
+            } catch (Throwable t) {
+                DiagLog.w("COMMENT", "sticker send failed: " + t);
+            }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                if (!done) Toast.makeText(this, R.string.channel_comment_send_failed, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        }, "send-comment-sticker").start();
     }
 
     private void insertEmoji(String emoji) {
