@@ -61,17 +61,31 @@ def _cache_put(store, key, ttl, value):
         store[key] = (time.time() + ttl, value)
 
 _inflight = {}  # endpoint key -> Event, while one thread computes it
+_cache_generation = 0
+
+def _refresh_in_background(key, ttl, fn, ev, gen):
+    try:
+        value = fn()
+        with _cache_lock:
+            if gen == _cache_generation:
+                _cache[key] = (time.time() + ttl, value)
+    except BaseException as e:
+        print(json.dumps({"time": int(time.time() * 1000), "cache_refresh_error": key, "error": str(e)}, ensure_ascii=False), flush=True)
+    finally:
+        with _cache_lock:
+            _inflight.pop(key, None)
+        ev.set()
 
 def cached(key, ttl, fn):
-    """Return a cached snapshot, computing it once if stale (coalesced)."""
+    """Return a cached snapshot. Expired values are served stale while a single
+    background thread refreshes them, so requests never wait for a cold read."""
     while True:
-        hit = _cache_get(_cache, key)
-        if hit is not None:
-            return hit
+        now = time.time()
         with _cache_lock:
-            hit = _cache_get(_cache, key)
-            if hit is not None:
-                return hit
+            gen = _cache_generation
+            hit = _cache.get(key)
+            if hit is not None and hit[0] > now:
+                return hit[1]
             ev = _inflight.get(key)
             if ev is None:
                 ev = threading.Event()
@@ -79,24 +93,37 @@ def cached(key, ttl, fn):
                 owner = True
             else:
                 owner = False
+            stale = hit[1] if hit is not None else None
+
         if not owner:
+            if stale is not None:
+                return stale
             ev.wait()
             continue
+
+        if stale is not None:
+            threading.Thread(target=_refresh_in_background, args=(key, ttl, fn, ev, gen),
+                             name="cache-refresh-" + str(key), daemon=True).start()
+            return stale
+
         try:
-            value = fn()  # may raise; exceptions are never cached
+            value = fn()  # no cached value yet: first caller pays the cold read once
         except BaseException:
             with _cache_lock:
                 _inflight.pop(key, None)
             ev.set()
             raise
-        _cache_put(_cache, key, ttl, value)
         with _cache_lock:
+            if gen == _cache_generation:
+                _cache[key] = (time.time() + ttl, value)
             _inflight.pop(key, None)
         ev.set()
         return value
 
 def invalidate_caches():
+    global _cache_generation
     with _cache_lock:
+        _cache_generation += 1
         _cache.clear()
         _ej_cache.clear()
 
@@ -570,6 +597,47 @@ def snapshot():
 def history():
     with _lock: return list(_history)
 
+# ---------------- Background cache warmer ----------------
+# Expensive reads are `docker exec ejabberdctl` calls (~1s each). Warming the
+# main snapshots in the background keeps the dashboard instant on first open
+# instead of paying the cold cost in the request path.
+WARM_ENABLED = os.environ.get("ADMIN_WARM_ENABLED", "1") == "1"
+WARM_INTERVAL = max(2.0, float(os.environ.get("ADMIN_WARM_INTERVAL", "5")))
+WARM_TARGETS = (
+    ("snapshot", 10, snapshot),
+    ("users", 10, user_rows),
+    ("rooms", 10, rooms),
+)
+
+_warm_state = {"lastRun": 0, "lastOk": 0, "lastError": None, "runs": 0, "failures": 0}
+
+
+def _warm_once():
+    for key, ttl, fn in WARM_TARGETS:
+        try:
+            cached(key, ttl, fn)
+            _warm_state["lastOk"] = int(time.time())
+        except Exception as e:
+            _warm_state["failures"] += 1
+            _warm_state["lastError"] = {"key": key, "error": str(e), "time": int(time.time())}
+            print(json.dumps({"time": int(time.time() * 1000), "warm_error": key, "error": str(e)}, ensure_ascii=False), flush=True)
+        # Stagger targets so parallel cold work does not spike CPU.
+        time.sleep(0.2)
+    _warm_state["runs"] += 1
+    _warm_state["lastRun"] = int(time.time())
+
+
+def _warm_loop():
+    # Let the HTTP server bind first; requests coalesce with the first warm.
+    time.sleep(1)
+    while True:
+        _warm_once()
+        time.sleep(WARM_INTERVAL)
+
+
+def warm_status():
+    return dict(_warm_state, interval=WARM_INTERVAL, enabled=WARM_ENABLED)
+
 # ---------------- Admin auth (single admin, no registration) ----------------
 import secrets
 import hashlib
@@ -773,6 +841,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
+            elif path == "/api/warm": self.send_json(warm_status())
             elif path == "/api/health": self.send_json({"ok": True})
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
             elif SERVE_STATIC: self.serve_static(path)
@@ -973,4 +1042,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: return self.send_json({"error":str(e)},500)
 
 if __name__ == "__main__":
+    if WARM_ENABLED:
+        threading.Thread(target=_warm_loop, name="admin-cache-warmer", daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
