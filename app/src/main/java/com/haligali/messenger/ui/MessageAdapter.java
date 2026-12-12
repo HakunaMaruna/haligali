@@ -302,6 +302,47 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleGesture.onTouchEvent(event);
             return false;
         };
+        // Article cover photo: like a regular photo it owns every tap —
+        // single tap opens it full-size in Android's image viewer, double
+        // tap likes the article, long press shows the message menu.
+        final android.view.GestureDetector articlePhotoGesture = new android.view.GestureDetector(v.getContext(),
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (actionListener != null && h.currentMsg != null) {
+                            android.view.View anchor = (h.articleCard != null && h.articleCard.getVisibility() == android.view.View.VISIBLE)
+                                    ? h.articleCard : h.bubble;
+                            actionListener.onLike(h.currentMsg, anchor);
+                        }
+                        return true;
+                    }
+                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        Object tag = h.articleImage != null ? h.articleImage.getTag() : null;
+                        if (tag instanceof String && !((String) tag).isEmpty()) {
+                            openArticlePhoto(h.articleImage, (String) tag);
+                        }
+                        return true;
+                    }
+                    @Override public void onLongPress(android.view.MotionEvent e) {
+                        if (suppressSpuriousLongPress()) return;
+                        Msg msg = h.currentMsg;
+                        if (msg == null || actionListener == null) return;
+                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard != null ? h.articleCard : h.bubble);
+                        if (selectionMode) { toggleSelection(msg); return; }
+                        pulseId = msg.id;
+                        int ap = h.getBindingAdapterPosition();
+                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+                        else actionListener.onMessageAction(msg, h.articleCard != null ? h.articleCard : h.bubble);
+                    }
+                });
+        android.view.View.OnTouchListener articlePhotoTouch = (view, event) -> {
+            articlePhotoGesture.onTouchEvent(event);
+            return true;
+        };
+        h.likeTouchListener = likeTouch;
+        h.articleTouchListener = articleTouch;
+        h.photoTouchListener = photoTouch;
+        h.articlePhotoTouchListener = articlePhotoTouch;
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
         if (h.articleCard != null) h.articleCard.setOnTouchListener(likeTouch);
@@ -309,7 +350,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.articleTitle != null) h.articleTitle.setOnTouchListener(articleTouch);
         if (h.articleSource != null) h.articleSource.setOnTouchListener(articleTouch);
         if (h.articleMeta != null) h.articleMeta.setOnTouchListener(articleTouch);
-        if (h.articleImage != null) h.articleImage.setOnTouchListener(articleTouch);
+        if (h.articleImage != null) h.articleImage.setOnTouchListener(articlePhotoTouch);
         if (h.articleMore != null) h.articleMore.setOnTouchListener(articleTouch);
         if (h.articleLock != null) h.articleLock.setOnTouchListener(articleTouch);
         if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnTouchListener(articleTouch);
@@ -897,6 +938,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
             if (h.commentActionRow != null) h.commentActionRow.setOnLongClickListener(actions);
             if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(actions);
+            if (h.metaRow != null) h.metaRow.setOnLongClickListener(actions);
+            if (h.linkPreview != null) h.linkPreview.setOnLongClickListener(actions);
+            if (h.albumContainer != null) h.albumContainer.setOnLongClickListener(actions);
+            if (h.pollContainer != null) h.pollContainer.setOnLongClickListener(actions);
+            if (h.buttonsContainer != null) h.buttonsContainer.setOnLongClickListener(actions);
+            if (h.reactionsRow != null) h.reactionsRow.setOnLongClickListener(actions);
+            if (h.articleReactionsRow != null) h.articleReactionsRow.setOnLongClickListener(actions);
             h.itemView.setOnLongClickListener(v -> {
                 if (suppressSpuriousLongPress()) return true;
                 if (!selectionMode) {
@@ -917,8 +965,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
             if (h.commentActionRow != null) h.commentActionRow.setOnLongClickListener(null);
             if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(null);
+            if (h.metaRow != null) h.metaRow.setOnLongClickListener(null);
+            if (h.linkPreview != null) h.linkPreview.setOnLongClickListener(null);
+            if (h.albumContainer != null) h.albumContainer.setOnLongClickListener(null);
+            if (h.pollContainer != null) h.pollContainer.setOnLongClickListener(null);
+            if (h.buttonsContainer != null) h.buttonsContainer.setOnLongClickListener(null);
+            if (h.reactionsRow != null) h.reactionsRow.setOnLongClickListener(null);
+            if (h.articleReactionsRow != null) h.articleReactionsRow.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
+        attachMessageGestures(h.itemView, h, false);
         applyLock(h, m);
     }
 
@@ -1004,6 +1060,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             h.articleLock.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         }
+        attachMessageGestures(h.itemView, h, false);
+    }
+
+    /**
+     * Attach the like/article gesture detectors to every child view, so
+     * double-tap-to-like and long-press work anywhere on the message (text,
+     * meta, album, poll, buttons, link preview), not only on zones whose
+     * clickable children let the touch bubble up to the bubble itself.
+     * Photo/file surfaces keep their own photo gesture (single tap opens),
+     * as does the article cover photo (single tap opens it full-size).
+     */
+    private void attachMessageGestures(View parent, H h, boolean inArticle) {
+        if (parent == null || !(parent instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) parent;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == h.image || child == h.fileRow || child == h.articleImage) continue;
+            boolean art = inArticle || child == h.articleCard;
+            View.OnTouchListener listener = art ? h.articleTouchListener : h.likeTouchListener;
+            if (listener != null) child.setOnTouchListener(listener);
+            if (child instanceof ViewGroup) attachMessageGestures(child, h, art);
+        }
     }
 
     /** Cover photo of an article: the first {@code <img>} in the body. */
@@ -1021,6 +1099,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // (fixed-height centerCrop cut wide covers like the release banner).
         h.articleImage.setAdjustViewBounds(true);
         h.articleImage.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        // Single tap opens the cover full-size in the system image viewer;
+        // attachMessageGestures deliberately skips this view.
+        if (h.articlePhotoTouchListener != null) {
+            h.articleImage.setOnTouchListener(h.articlePhotoTouchListener);
+        }
         h.articleImage.setVisibility(View.VISIBLE);
         com.haligali.messenger.util.LinkPreviewFetcher.loadImage(photo, 1200, bmp -> {
             if (bmp == null) return;
@@ -1323,6 +1406,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             plus.setLayoutParams(pLp);
             frame.addView(plus);
         }
+        if (h.photoTouchListener != null) frame.setOnTouchListener(h.photoTouchListener);
         frame.setOnClickListener(v -> openAlbumItem(ctx, src));
         // placeholder icon on load failure handled in loadAlbumImage
         return frame;
@@ -1360,6 +1444,100 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (!src.startsWith("http")) i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
             ctx.startActivity(i);
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Open an article cover photo at full size in Android's built-in image
+     * viewer. Web covers are downloaded (original bytes, not the downscaled
+     * list bitmap) into the cache and handed over via FileProvider, because
+     * many gallery apps cannot open http(s) URIs directly.
+     */
+    private void openArticlePhoto(View anchor, String src) {
+        if (anchor == null || src == null || src.trim().isEmpty()) return;
+        final Context ctx = anchor.getContext();
+        final String s = src.trim();
+        try {
+            if (s.startsWith("http://") || s.startsWith("https://")) {
+                new Thread(() -> {
+                    try {
+                        File dir = new File(ctx.getCacheDir(), "article-images");
+                        //noinspection ResultOfMethodCallIgnored
+                        dir.mkdirs();
+                        String ext = ".jpg";
+                        String lower = s.toLowerCase(Locale.ROOT);
+                        if (lower.contains(".png")) ext = ".png";
+                        else if (lower.contains(".webp")) ext = ".webp";
+                        else if (lower.contains(".gif")) ext = ".gif";
+                        File out = new File(dir, Integer.toHexString(s.hashCode()) + ext);
+                        if (!out.exists() || out.length() == 0) {
+                            java.net.HttpURLConnection c =
+                                    (java.net.HttpURLConnection) new java.net.URL(s).openConnection();
+                            c.setInstanceFollowRedirects(true);
+                            c.setConnectTimeout(15000);
+                            c.setReadTimeout(20000);
+                            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) HaliGali/1.0");
+                            String ct = c.getContentType();
+                            if (ct != null) {
+                                String ctl = ct.toLowerCase(Locale.ROOT);
+                                if (ctl.contains("png")) ext = ".png";
+                                else if (ctl.contains("webp")) ext = ".webp";
+                                else if (ctl.contains("gif")) ext = ".gif";
+                                out = new File(dir, Integer.toHexString(s.hashCode()) + ext);
+                            }
+                            try (java.io.InputStream in = c.getInputStream();
+                                 java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                                byte[] buf = new byte[8192];
+                                int n;
+                                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                            } finally {
+                                c.disconnect();
+                            }
+                            if (out.length() == 0) throw new java.io.IOException("empty image");
+                        }
+                        final File file = out;
+                        anchor.post(() -> openImageFileExternally(ctx, file));
+                    } catch (Throwable t) {
+                        anchor.post(() -> android.widget.Toast.makeText(
+                                ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show());
+                    }
+                }, "hg-article-photo").start();
+                return;
+            }
+            if (s.startsWith("/")) {
+                openImageFileExternally(ctx, new File(s));
+                return;
+            }
+            // file://, content:// and anything else: hand the URI over as-is.
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.parse(s), "image/*");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(i);
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openImageFileExternally(Context ctx, File f) {
+        if (ctx == null || f == null) return;
+        try {
+            Uri uri;
+            try {
+                uri = androidx.core.content.FileProvider.getUriForFile(
+                        ctx, ctx.getPackageName() + ".fileprovider", f);
+            } catch (Throwable t) {
+                uri = Uri.fromFile(f);
+            }
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "image/*");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                ctx.startActivity(i);
+            } catch (Throwable t) {
+                ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.open_file)));
+            }
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(ctx, R.string.download_failed, android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void bindImage(H h, Msg m) {
@@ -2341,6 +2519,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView articleLock;
         final ImageView articleImage;
         android.animation.ValueAnimator pulseAnim;
+        android.view.View.OnTouchListener likeTouchListener;
+        android.view.View.OnTouchListener articleTouchListener;
+        android.view.View.OnTouchListener photoTouchListener;
+        android.view.View.OnTouchListener articlePhotoTouchListener;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
