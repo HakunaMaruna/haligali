@@ -2023,8 +2023,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindVoice(H h, Msg m) {
-        boolean hasReply = (m.replyToId != null && !m.replyToId.isEmpty())
-                || (m.replyPreview != null && !m.replyPreview.isEmpty());
+        // In comments every message renders exactly like in a normal chat:
+        // a voice comment is a plain voice (its reply link to the post is
+        // not a quote), so no bubble plate around the capsule.
+        boolean hasReply = !commentsMode && ((m.replyToId != null && !m.replyToId.isEmpty())
+                || (m.replyPreview != null && !m.replyPreview.isEmpty()));
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the compact player inside one bubble (Telegram-style).
