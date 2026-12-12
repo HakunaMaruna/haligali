@@ -64,6 +64,12 @@
     <string name="channel_encryption_hint">Makes the channel private: posts are encrypted for all members. Off — plain text.</string>
     <string name="channel_encryption_enabled">OMEMO is on for this channel</string>
     <string name="channel_encryption_unavailable">OMEMO is unavailable: the server or room does not support group encryption</string>
+    <string name="chat_encryption_on">Encryption on</string>
+    <string name="chat_encryption_off">Encryption off</string>
+    <string name="chat_encryption_off_banner">The other person turned encryption off. This chat is not encrypted.</string>
+    <string name="chat_encryption_toggle_on">Turn encryption on</string>
+    <string name="chat_encryption_toggle_off">Turn encryption off</string>
+    <string name="channel_encryption_off_public">The channel is public again. OMEMO is off: it only works in a private channel.</string>
     <string name="channel_invite">Invite friends</string>
     <string name="channel_invite_hint">Friends from your contacts list receive a channel invitation.</string>
     <string name="channel_invite_action">Invite</string>
@@ -77,6 +83,20 @@
     <string name="channel_invite_cancel">Cancel</string>
     <string name="channel_invite_failed">Could not send the invitation</string>
     <string name="channel_invite_pick">Select friends to invite</string>
+    <string name="channel_invite_subscribers">Invite subscribers</string>
+    <string name="channel_invite_screen_hint">Pick friends or find a user. Only people who accept the invitation join the channel.</string>
+    <string name="channel_invite_already">Invitation already sent</string>
+    <string name="invite_preview_public">Public</string>
+    <string name="invite_preview_private">Private</string>
+    <string name="invite_preview_encrypted">OMEMO</string>
+    <string name="invite_preview_no_members">Members not loaded yet</string>
+    <string name="invite_preview_invited_by">Invited by %1$s</string>
+    <string name="invite_preview_accept">Accept invitation</string>
+    <string name="notify_channel_invite_title">Channel invitation</string>
+    <string name="notify_channel_invite_body">%1$s invites you to the channel “%2$s”</string>
+    <string name="enc_off_title">Turn off encryption?</string>
+    <string name="enc_off_message">Messages in this chat will be sent as plain text. The server can read them.</string>
+    <string name="enc_off_continue">Turn off</string>
     <string name="channel_settings">Channel settings</string>
     <string name="channel_no_messages">No messages yet</string>
     <string name="menu_channel_search">Search in channel</string>
@@ -165,4 +185,52 @@
     <string name="channel_link_expires">until %1$s</string>
     <string name="channel_link_copy_hint">Tap to copy</string>
     <string name="channel_link_empty">No links yet</string>
+
+    <!-- Channel article -->
+    <string name="attach_article">Article</string>
+    <string name="article_editor_title">Article</string>
+    <string name="article_title_hint">Title</string>
+    <string name="article_body_hint">Your text…</string>
+    <string name="article_undo">Undo</string>
+    <string name="article_redo">Redo</string>
+    <string name="article_undo_glyph">↶</string>
+    <string name="article_redo_glyph">↷</string>
+    <string name="article_h1">Heading</string>
+    <string name="article_h2">Subheading</string>
+    <string name="article_h1_glyph">H1</string>
+    <string name="article_h2_glyph">H2</string>
+    <string name="article_bullet_glyph">•</string>
+    <string name="article_numbered_glyph">1.</string>
+    <string name="article_bullet">Bulleted list</string>
+    <string name="article_numbered">Numbered list</string>
+    <string name="article_send">Send article</string>
+    <string name="article_read_more">Read more</string>
+    <string name="article_empty">Add a title or text first</string>
+    <string name="article_sent">Article sent</string>
+    <string name="article_send_failed">Could not send the article</string>
+    <string name="article_draft_saved">Article saved as a draft</string>
+    <string name="article_counter">%1$d words · %2$d characters</string>
+    <string name="article_sample">Sample</string>
+    <string name="msg_encrypted_on">Message is encrypted</string>
+    <string name="msg_encrypted_off">Message is not encrypted</string>
+
+    <!-- Wall feed -->
+    <string name="wall_settings_title">Wall settings</string>
+    <string name="wall_only_articles">Articles only</string>
+    <string name="wall_newest_first">Newest first</string>
+    <string name="wall_channels_section">Channels on the wall</string>
+    <string name="wall_settings_close">Done</string>
+    <string name="wall_empty">The wall is empty</string>
+    <string name="wall_empty_hint">Subscribe to channels and their posts show up here.</string>
+    <string name="wall_open_catalog">Open the channel catalog</string>
+    <string name="contacts_title">Phone book</string>
+    <string name="contacts_search_hint">Search by name or JID</string>
+    <string name="contacts_empty">No contacts yet</string>
+    <string name="contacts_invite">Invite friends</string>
+    <string name="contacts_invite_text">Add me on HaliGali: %1$s</string>
+    <string name="contacts_write">Message</string>
+    <string name="contacts_accept">Accept</string>
+    <string name="contacts_add">Add</string>
+    <string name="contacts_requested">Request sent</string>
+    <string name="contacts_find">Find</string>
 </resources>

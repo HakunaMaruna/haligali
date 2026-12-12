@@ -152,7 +152,7 @@
 ### Task 5: Verify and ship
 
 **Files:**
-- Modify: `docs/plans/<PII type="DATE" id="36"/>-unified-modals-design.md` (status/checklist notes if needed)
+- Modify: `docs/plans/2026-12-08-unified-modals-design.md` (status/checklist notes if needed)
 
 - [ ] **Step 1: Static checks**
   Run: `git diff --check` and targeted `rg` for old duplicated popup styling where replaced.

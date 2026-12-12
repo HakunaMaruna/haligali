@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/articleRoot"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <!-- Header: close, the article name and a test article. -->
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="@dimen/hg_header_height"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="8dp">
+        <ImageButton android:id="@+id/articleClose"
+            android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="12dp" android:scaleType="centerInside"
+            android:contentDescription="@string/cancel"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="4dp"
+            android:text="@string/article_editor_title"
+            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:fontFamily="sans-serif-medium"/>
+        <ImageButton android:id="@+id/articleCollapse"
+            android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_arrow_down" android:tint="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="12dp" android:scaleType="centerInside"
+            android:contentDescription="@string/article_collapse"/>
+                <TextView android:id="@+id/articleClear"
+            android:layout_width="wrap_content" android:layout_height="@dimen/hg_touch_target"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:text="@string/article_clear"
+            android:textColor="@color/text_secondary" android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="?attr/selectableItemBackground"/>
+<TextView android:id="@+id/articleSample"
+            android:layout_width="wrap_content" android:layout_height="@dimen/hg_touch_target"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:text="@string/article_sample"
+            android:textColor="@color/hg_primary_text" android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="?attr/selectableItemBackground"/>
+    </LinearLayout>
+
+    <!-- Title: an app input field, not a bare line. -->
+    <EditText android:id="@+id/articleTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="2dp"
+        android:minHeight="56dp"
+        android:hint="@string/article_title_hint"
+        android:background="@drawable/bg_field"
+        android:paddingStart="14dp" android:paddingEnd="14dp"
+        android:paddingTop="12dp" android:paddingBottom="12dp"
+        android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+        android:textSize="22sp" android:textStyle="bold"
+        android:inputType="textCapSentences|textMultiLine"
+        android:maxLines="3" android:singleLine="false"/>
+
+    <!-- The document: a local editor page with the buttons at the bottom. -->
+    <WebView android:id="@+id/articleBody"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/screen_bg"/>
+
+
+    <!-- Formatting island: same pill contours/width as the main pill,
+         appears above it when the "А" button is tapped. -->
+    <LinearLayout android:id="@+id/articleFormatPopup"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_editor_pill"
+        android:elevation="6dp"
+        android:paddingStart="10dp" android:paddingEnd="10dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center">
+<TextView android:id="@+id/tbH1" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h1" android:text="H1"/><TextView android:id="@+id/tbH2" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h2" android:text="H2"/><TextView android:id="@+id/tbBold" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="Жирный" android:text="B"/><TextView android:id="@+id/tbItalic" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="italic" android:contentDescription="Курсив" android:text="I"/><TextView android:id="@+id/tbUnderline" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Подчёркнутый" android:text="U"/><TextView android:id="@+id/tbStrike" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Зачёркнутый" android:text="S"/><TextView android:id="@+id/tbBullet" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_bullet" android:text="•"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal" android:gravity="center">
+<TextView android:id="@+id/tbOrdered" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_numbered" android:text="1."/><TextView android:id="@+id/tbQuote" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Цитата" android:text="“”"/><TextView android:id="@+id/tbLink" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Ссылка" android:text="🔗"/><TextView android:id="@+id/tbUndo" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_undo" android:text="↶"/><TextView android:id="@+id/tbRedo" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_redo" android:text="↷"/><TextView android:id="@+id/tbClean" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
+            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Снять форматирование" android:text="Tx"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Floating pill: photo/file + formats + counter + send in one row,
+         same width (12dp margins) and height as the title field. -->
+    <LinearLayout android:id="@+id/articleBottomPanel"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="8dp" android:layout_marginBottom="12dp"
+        android:minHeight="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/bg_editor_pill"
+        android:elevation="6dp"
+        android:paddingStart="8dp" android:paddingEnd="6dp"
+        android:paddingTop="6dp" android:paddingBottom="6dp">
+
+        <LinearLayout android:id="@+id/articleToolbar"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal" android:gravity="center_vertical">
+<LinearLayout android:id="@+id/tbPhoto"
+                android:layout_width="58dp" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center_horizontal"
+                android:paddingTop="2dp" android:paddingBottom="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:focusable="false"
+                android:contentDescription="@string/article_insert_photo">
+                <ImageView android:layout_width="26dp" android:layout_height="26dp"
+                    android:src="@drawable/ic_image" android:tint="@color/text_primary"
+                    android:scaleType="centerInside"
+                    android:clickable="false" android:focusable="false"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Фото" android:textSize="10sp"
+                    android:textColor="@color/text_secondary"
+                    android:clickable="false" android:focusable="false"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/tbFile"
+                android:layout_width="58dp" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center_horizontal"
+                android:paddingTop="2dp" android:paddingBottom="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:focusable="false"
+                android:contentDescription="@string/article_insert_file">
+                <ImageView android:layout_width="26dp" android:layout_height="26dp"
+                    android:src="@drawable/ic_attach" android:tint="@color/text_primary"
+                    android:scaleType="centerInside"
+                    android:clickable="false" android:focusable="false"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Файл" android:textSize="10sp"
+                    android:textColor="@color/text_secondary"
+                    android:clickable="false" android:focusable="false"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/tbFormatBox"
+                android:layout_width="54dp" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:orientation="vertical" android:gravity="center_horizontal"
+                android:paddingTop="2dp" android:paddingBottom="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:focusable="false"
+                android:contentDescription="@string/article_format">
+                <TextView android:id="@+id/tbFormat"
+                    android:layout_width="wrap_content" android:layout_height="26dp"
+                    android:gravity="center"
+                    android:text="А" android:textSize="22sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:clickable="false" android:focusable="false"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/article_format" android:textSize="10sp"
+                    android:textColor="@color/text_secondary"
+                    android:clickable="false" android:focusable="false"/>
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/articleCounterBox"
+                android:layout_width="68dp" android:layout_height="wrap_content"
+                android:layout_marginStart="4dp" android:layout_marginEnd="2dp"
+                android:orientation="vertical" android:gravity="center"
+                android:visibility="gone">
+            <TextView android:id="@+id/articleCounterWords"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:maxLines="1" android:ellipsize="end"
+                    android:textColor="@color/text_secondary" android:textSize="11sp"
+                    android:fontFeatureSettings="tnum"/>
+            <TextView android:id="@+id/articleCounterChars"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:maxLines="1" android:ellipsize="end"
+                    android:textColor="@color/text_secondary" android:textSize="11sp"
+                    android:fontFeatureSettings="tnum"/>
+        </LinearLayout>
+        <ImageButton android:id="@+id/articleSend"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:src="@drawable/ic_send" android:background="@drawable/bg_circle_blue"
+                android:tint="@color/hg_on_primary"
+                android:padding="12dp" android:scaleType="centerInside"
+                android:contentDescription="@string/article_send"/>
+    </LinearLayout>
+</LinearLayout>

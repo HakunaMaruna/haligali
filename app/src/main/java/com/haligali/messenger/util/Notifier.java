@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.ui.RichText;
 import com.haligali.messenger.ui.ChatKitChatActivity;
 import com.haligali.messenger.ui.ChatsActivity;
 
@@ -120,6 +121,16 @@ public final class Notifier {
     }
 
     public static void show(Context ctx, String peer, String text, boolean silentPost) {
+        // Control stanzas (reactions, reposts, retractions, clears, ciphertext)
+        // must never leak into a notification as raw text.
+        if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)
+                || text.startsWith(XmppManager.REPOST_PREFIX)
+                || text.startsWith(XmppManager.DEL_PREFIX)
+                || text.startsWith(XmppManager.CLEAR_PREFIX)
+                || text.startsWith(XmppManager.ENC_PREFIX)
+                || text.startsWith(Crypto.KEY_PREFIX))) {
+            return;
+        }
         try {
             init(ctx);
             if (!canNotify(ctx)) return;
@@ -129,7 +140,10 @@ public final class Notifier {
 
             String title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));
-            String body = text == null ? "" : text.trim();
+            // A channel article shows its title in the notification, not the header.
+            String articleTitle = Article.title(text);
+            String body = articleTitle != null ? articleTitle
+                    : stripMarkdownMarkers(RichText.toPlain(text == null ? "" : text.trim()));
             if (body.isEmpty()) body = ctx.getString(R.string.notify_new_message);
             if (body.length() > 300) body = body.substring(0, 300) + "…";
 
@@ -171,6 +185,51 @@ public final class Notifier {
             updateSummary(ctx);
         } catch (Throwable t) {
             DiagLog.w("NOTIFY", "failed: " + t);
+        }
+    }
+
+    /**
+     * A channel invitation: its own notification, so an invite is never mixed
+     * with a new post of that channel. A tap opens the chat list, where the
+     * invitation card waits with Accept and Decline.
+     */
+    public static void showChannelInvite(Context ctx, String room, String inviterJid,
+                                         String channelName) {
+        try {
+            init(ctx);
+            if (!canNotify(ctx)) return;
+            String inviter = XmppManager.displayName(inviterJid);
+            if (inviter == null || inviter.trim().isEmpty()) inviter = inviterJid == null ? "" : inviterJid;
+            String name = channelName == null || channelName.trim().isEmpty()
+                    ? XmppManager.displayName(room) : channelName;
+            String body = ctx.getString(R.string.notify_channel_invite_body, inviter, name);
+
+            int id = idFor("invite:" + room);
+            Intent intent = new Intent(ctx, ChatsActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
+
+            Notification n = new NotificationCompat.Builder(ctx, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat_hy)
+                    .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setLargeIcon(appLargeIcon(ctx))
+                    .setContentTitle(ctx.getString(R.string.notify_channel_invite_title))
+                    .setContentText(body)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setSortKey("invite:" + room)
+                    .build();
+            NotificationManagerCompat.from(ctx).notify(id, n);
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "invite notification failed: " + t);
         }
     }
 
@@ -256,5 +315,16 @@ public final class Notifier {
     private static int pendingFlags() {
         return PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+    }
+
+    /** Strip paired markdown markers (**bold**, ~~strike~~, `code`) for one-line previews. */
+    private static String stripMarkdownMarkers(String t) {
+        if (t == null || t.isEmpty()) return t == null ? "" : t;
+        String out = t;
+        out = out.replaceAll("\\*\\*(.+?)\\*\\*", "$1");
+        out = out.replaceAll("__([^_]+)__", "$1");
+        out = out.replaceAll("~~(.+?)~~", "$1");
+        out = out.replaceAll("`([^`]+)`", "$1");
+        return out.trim();
     }
 }

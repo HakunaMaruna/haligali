@@ -16,9 +16,12 @@ import androidx.appcompat.widget.SwitchCompat;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
-import com.haligali.messenger.pet.PetStore;
+import android.content.res.ColorStateList;
+
+import androidx.core.content.ContextCompat;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.ThemePrefs;
+import com.haligali.messenger.util.WallpaperStore;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -50,16 +53,19 @@ public class SettingsActivity extends AppCompatActivity {
         loadMyPhoto();
 
         SwitchCompat noir = findViewById(R.id.noirSwitch);
+        styleSwitch(noir);
         noir.setChecked(ThemePrefs.isNoir(this));
         noir.setOnCheckedChangeListener((b, checked) -> { ThemePrefs.setNoir(this, checked); recreate(); });
 
         SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
+        styleSwitch(autoplay);
         if (autoplay != null) {
             autoplay.setChecked(com.haligali.messenger.util.MediaPrefs.isAutoplay(this));
             autoplay.setOnCheckedChangeListener((b, checked) ->
                     com.haligali.messenger.util.MediaPrefs.setAutoplay(this, checked));
         }
         SwitchCompat sound = findViewById(R.id.soundSwitch);
+        styleSwitch(sound);
         if (sound != null) {
             sound.setChecked(com.haligali.messenger.util.MediaPrefs.isSoundOn(this));
             sound.setOnCheckedChangeListener((b, checked) -> {
@@ -68,10 +74,20 @@ public class SettingsActivity extends AppCompatActivity {
             });
         }
 
-        View petRow = findViewById(R.id.petRow);
-        if (PetStore.featureOn()) {
-            petRow.setVisibility(View.VISIBLE);
-            petRow.setOnClickListener(v -> startActivity(new Intent(this, PetSettingsActivity.class)));
+        TextView fontScaleValue = findViewById(R.id.fontScaleValue);
+        if (fontScaleValue != null) {
+            final float[] scales = {0.9f, 1.0f, 1.15f, 1.3f};
+            fontScaleValue.setText(Math.round(ThemePrefs.getFontScale(this) * 100) + "%");
+            Runnable cycleFont = () -> {
+                float cur = ThemePrefs.getFontScale(this);
+                float next = scales[0];
+                for (float sc : scales) { if (sc > cur + 0.001f) { next = sc; break; } }
+                ThemePrefs.setFontScale(this, next);
+                fontScaleValue.setText(Math.round(next * 100) + "%");
+            };
+            fontScaleValue.setOnClickListener(v -> cycleFont.run());
+            View fontRow = findViewById(R.id.fontScaleRow);
+            if (fontRow != null) fontRow.setOnClickListener(v -> cycleFont.run());
         }
 
         TextView appVersion = findViewById(R.id.appVersion);
@@ -86,6 +102,7 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.logsRow).setOnClickListener(v -> showLogsDialog());
 
         SwitchCompat folders = findViewById(R.id.foldersSwitch);
+        styleSwitch(folders);
         folders.setChecked(com.haligali.messenger.util.ChatFolders.isEnabled(this));
         folders.setOnCheckedChangeListener((b, checked) -> {
             com.haligali.messenger.util.ChatFolders.setEnabled(this, checked);
@@ -96,23 +113,7 @@ public class SettingsActivity extends AppCompatActivity {
 
         // Cache section
         updateCacheInfo();
-        android.widget.SeekBar cacheSize = findViewById(R.id.cacheSizeGb);
-        android.widget.TextView cacheSizeValue = findViewById(R.id.cacheSizeValue);
-        if (cacheSize != null) {
-            int gb0 = com.haligali.messenger.util.HgCache.getCacheSizeGb(this);
-            cacheSize.setMin(com.haligali.messenger.util.HgCache.MIN_GB);
-            cacheSize.setProgress(gb0);
-            if (cacheSizeValue != null) cacheSizeValue.setText(gb0 + " ГБ");
-            cacheSize.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
-                    int gb = Math.max(com.haligali.messenger.util.HgCache.MIN_GB, progress);
-                    if (cacheSizeValue != null) cacheSizeValue.setText(gb + " ГБ");
-                    if (fromUser) { com.haligali.messenger.util.HgCache.setCacheSizeGb(SettingsActivity.this, gb); updateCacheInfo(); }
-                }
-                public void onStartTrackingTouch(android.widget.SeekBar sb) {}
-                public void onStopTrackingTouch(android.widget.SeekBar sb) { updateCacheInfo(); }
-            });
-        }
+        setupCacheChips();
         View clearMedia = findViewById(R.id.clearMediaCache);
         if (clearMedia != null) clearMedia.setOnClickListener(v -> {
             com.haligali.messenger.util.HgCache.clearMediaCache(this); updateCacheInfo();
@@ -125,8 +126,51 @@ public class SettingsActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.pickPhoto).setOnClickListener(v -> pickImage.launch("image/*"));
+        View wallpaperRow = findViewById(R.id.wallpaperRow);
+        if (wallpaperRow != null) wallpaperRow.setOnClickListener(v ->
+                startActivity(new Intent(this, WallpaperSettingsActivity.class)));
+
         findViewById(R.id.back).setOnClickListener(v -> finish());
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
+    }
+
+    private void styleSwitch(SwitchCompat sw) {
+        if (sw == null) return;
+        int on = ContextCompat.getColor(this, R.color.hg_primary);
+        int off = ContextCompat.getColor(this, R.color.hg_outline);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setTrackTintList(new ColorStateList(states, new int[]{on, off}));
+        int white = 0xFFFFFFFF;
+        sw.setThumbTintList(new ColorStateList(states, new int[]{white, white}));
+    }
+
+    private void setupCacheChips() {
+        final int[] sizes = {5, 10, 20, 50};
+        final int[] chipIds = {R.id.cacheChip5, R.id.cacheChip10, R.id.cacheChip20, R.id.cacheChip50};
+        for (int i = 0; i < sizes.length; i++) {
+            final int gb = sizes[i];
+            View chip = findViewById(chipIds[i]);
+            if (chip != null) chip.setOnClickListener(v -> {
+                com.haligali.messenger.util.HgCache.setCacheSizeGb(this, gb);
+                refreshCacheChips();
+                updateCacheInfo();
+            });
+        }
+        refreshCacheChips();
+    }
+
+    private void refreshCacheChips() {
+        int cur = com.haligali.messenger.util.HgCache.getCacheSizeGb(this);
+        int[] sizes = {5, 10, 20, 50};
+        int[] chipIds = {R.id.cacheChip5, R.id.cacheChip10, R.id.cacheChip20, R.id.cacheChip50};
+        for (int i = 0; i < sizes.length; i++) {
+            TextView chip = findViewById(chipIds[i]);
+            if (chip == null) continue;
+            boolean sel = sizes[i] == cur;
+            chip.setSelected(sel);
+            chip.setTextColor(ContextCompat.getColor(this,
+                    sel ? android.R.color.white : R.color.text_secondary));
+        }
     }
 
     private void updateFoldersInfo() {
@@ -276,6 +320,15 @@ public class SettingsActivity extends AppCompatActivity {
         super.onResume();
         updateCacheInfo();
         updateLogsInfo();
+        TextView wi = findViewById(R.id.wallpaperInfo);
+        if (wi != null) {
+            int p = WallpaperStore.effectivePreset(this, null);
+            if (p == WallpaperStore.CUSTOM) wi.setText("Своё фото");
+            else {
+                String[] labels = WallpaperStore.presetLabels();
+                wi.setText(labels[Math.max(0, Math.min(p, labels.length - 1))]);
+            }
+        }
         BottomIsland.updateBadges(this);
     }
 }

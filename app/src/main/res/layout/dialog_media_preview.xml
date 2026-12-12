@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared preview before sending a picked photo or video: media on top, caption
+     and the "no recompression" switch below, one send button.
+     The whole card scrolls, so the caption, the switch and the buttons stay
+     reachable when the keyboard is open. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mediaScroll"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_media_sheet"
+    android:clipToOutline="true"
+    android:fillViewport="true"
+    android:scrollbars="none"
+    android:overScrollMode="never">
+
+    <LinearLayout
+        android:id="@+id/mediaContent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp"
+        android:background="@drawable/bg_dialog_card">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/mediaTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/media_preview_photo"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold"/>
+
+            <ImageButton
+                android:id="@+id/menuClose"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:src="@drawable/ic_close"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/close"/>
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/mediaHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/bg_card"
+            android:clipToOutline="true">
+
+            <ImageView
+                android:id="@+id/mediaPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:maxHeight="220dp"
+                android:minHeight="96dp"
+                android:scaleType="centerCrop"
+                android:contentDescription="@string/attach_photo"/>
+
+            <ImageView
+                android:id="@+id/mediaPlayBadge"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_play"
+                android:tint="@color/hg_on_primary"
+                android:background="@drawable/bg_circle_blue"
+                android:padding="17dp"
+                android:scaleType="centerInside"
+                android:visibility="gone"
+                android:importantForAccessibility="no"/>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/mediaFileName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:maxLines="2"
+            android:ellipsize="middle"
+            android:visibility="gone"/>
+
+        <include layout="@layout/composer_format_panel"/>
+
+        <com.haligali.messenger.ui.RichEditText
+            android:id="@+id/mediaCaptionInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:hint="@string/add_caption"
+            android:background="@drawable/bg_input"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="15sp"
+            android:maxLines="5"
+            android:minLines="1"
+            android:gravity="top|start"
+            android:inputType="textCapSentences|textMultiLine"
+            android:autofillHints=""/>
+
+        <LinearLayout
+            android:id="@+id/mediaNoCompressRow"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/no_compress"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/no_compress_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"/>
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/mediaNoCompress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/no_compress"/>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/mediaAsFile"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:paddingStart="2dp"
+            android:paddingEnd="8dp"
+            android:text="@string/send_as_file"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:background="@drawable/tab_ripple"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"/>
+
+            <TextView
+                android:id="@+id/mediaCancel"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@android:string/cancel"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:background="@drawable/tab_ripple"/>
+
+            <TextView
+                android:id="@+id/mediaSend"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="6dp"
+                android:gravity="center"
+                android:minWidth="88dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/send"
+                android:textColor="@color/hg_on_primary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:background="@drawable/bg_send_pill"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

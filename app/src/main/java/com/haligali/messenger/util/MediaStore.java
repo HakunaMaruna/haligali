@@ -35,7 +35,7 @@ public final class MediaStore {
     public static final String KIND_FILE = "file";
 
     // Demo media endpoint (tiny Python store on the HaliGali VPS).
-    public static final String UPLOAD_URL = "http://194.226.187.109:8081/upload";
+    public static final String UPLOAD_URL = "http://201.8.90.241:8081/upload";
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;
@@ -65,6 +65,94 @@ public final class MediaStore {
         String url = httpPut(cipher, progress);
         if (progress != null) progress.onProgress(100);
         return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
+    }
+
+    /**
+     * Upload WITHOUT encryption (article media: channel posts are plain
+     * text, so embedded images/files are addressed by a plain URL).
+     * Streams the source so multi-gigabyte files never load into memory.
+     */
+    public static String uploadPlain(Context ctx, Uri source, ProgressListener progress) throws Exception {
+        // Fast path: a real file on disk — stream it with its exact length.
+        if ("file".equals(source.getScheme())) {
+            File f = new File(source.getPath());
+            if (f.isFile()) {
+                try (InputStream in = new FileInputStream(f)) {
+                    return httpPutStream(in, f.length(), progress);
+                }
+            }
+        }
+        long length = querySize(ctx, source);
+        // Spool to a temp file first: provider-reported sizes are not always
+        // exact, and a fixed-length POST must match the real byte count
+        // precisely (the media server rejects short or chunked bodies).
+        // The streaming copy keeps memory flat for multi-gigabyte files.
+        File tmp = new File(ctx.getCacheDir(), "upload_plain_" + System.currentTimeMillis() + ".bin");
+        try {
+            try (InputStream in = ctx.getContentResolver().openInputStream(source);
+                 OutputStream os = new FileOutputStream(tmp)) {
+                if (in == null) throw new IllegalArgumentException("cannot open " + source);
+                byte[] buf = new byte[65536];
+                long done = 0;
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    os.write(buf, 0, n);
+                    done += n;
+                    if (progress != null && length > 0) {
+                        progress.onProgress(Math.min(49, (int) (50L * done / length)));
+                    }
+                }
+                os.flush();
+            }
+            try (InputStream in = new FileInputStream(tmp)) {
+                return httpPutStream(in, tmp.length(), progress);
+            }
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+    }
+
+    private static long querySize(Context ctx, Uri uri) {
+        try {
+            android.database.Cursor c = ctx.getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
+            if (c != null) {
+                try { if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0); }
+                finally { c.close(); }
+            }
+        } catch (Throwable ignored) {}
+        return -1;
+    }
+
+    private static String httpPutStream(InputStream in, long length, ProgressListener progress) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(UPLOAD_URL).openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(300000);
+        c.setRequestProperty("Content-Type", "application/octet-stream");
+        if (length <= Integer.MAX_VALUE) c.setFixedLengthStreamingMode((int) length);
+        else c.setChunkedStreamingMode(65536);
+        try (OutputStream os = c.getOutputStream()) {
+            byte[] buf = new byte[65536];
+            long done = 0;
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                os.write(buf, 0, n);
+                done += n;
+                if (progress != null && length > 0) {
+                    progress.onProgress(Math.min(99, (int) (100L * done / length)));
+                }
+            }
+            os.flush();
+        }
+        int code = c.getResponseCode();
+        InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+        String body = new String(readStream(is), "UTF-8").trim();
+        if (code < 200 || code >= 300) throw new RuntimeException("upload " + code + ": " + body);
+        if (!body.startsWith("http")) throw new RuntimeException("bad upload response: " + body);
+        return body;
     }
 
     /** Compress image to JPEG for "normal" send; returns a temp file Uri. */
@@ -204,6 +292,12 @@ public final class MediaStore {
 
     public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
                                         long durationMs, String waveform, String caption) {
+        return buildMediaBody(kind, up, mime, name, durationMs, waveform, caption, false);
+    }
+
+    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
+                                        long durationMs, String waveform, String caption,
+                                        boolean original) {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 1);
@@ -215,9 +309,50 @@ public final class MediaStore {
             if (durationMs > 0) o.put("dur", durationMs);
             if (waveform != null) o.put("wave", waveform);
             if (caption != null) o.put("caption", caption);
+            // The sender chose "Не сжимать": the receiver keeps the original quality.
+            if (original) o.put("orig", true);
             return "HGMEDIA1:" + o.toString();
         } catch (Throwable t) {
             return "HGMEDIA1:{\"url\":\"" + up.url + "\"}";
+        }
+    }
+
+    /** Build a media descriptor carrying several images (an album) in one message. */
+    public static String buildAlbumBody(java.util.List<UploadResult> ups,
+                                        java.util.List<String> mimes,
+                                        java.util.List<String> names,
+                                        String caption, boolean original) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("v", 1);
+            o.put("kind", KIND_IMAGE);
+            org.json.JSONArray items = new org.json.JSONArray();
+            String firstUrl = null, firstKey = null;
+            for (int i = 0; i < ups.size(); i++) {
+                UploadResult up = ups.get(i);
+                if (up == null) continue;
+                JSONObject it = new JSONObject();
+                it.put("url", up.url);
+                it.put("key", up.keyB64);
+                String mime = (mimes != null && i < mimes.size()) ? mimes.get(i) : null;
+                String name = (names != null && i < names.size()) ? names.get(i) : null;
+                if (mime != null) it.put("mime", mime);
+                if (name != null) it.put("name", name);
+                items.put(it);
+                if (firstUrl == null) { firstUrl = up.url; firstKey = up.keyB64; }
+            }
+            o.put("items", items);
+            // Back-compat single fields (first item).
+            if (firstUrl != null) { o.put("url", firstUrl); o.put("key", firstKey); }
+            if (caption != null) o.put("caption", caption);
+            if (original) o.put("orig", true);
+            return "HGMEDIA1:" + o.toString();
+        } catch (Throwable t) {
+            // Fallback: send first image only.
+            if (ups != null && !ups.isEmpty() && ups.get(0) != null) {
+                return buildMediaBody(KIND_IMAGE, ups.get(0), null, null, 0, null, caption, original);
+            }
+            return "HGMEDIA1:{}";
         }
     }
 
@@ -238,13 +373,42 @@ public final class MediaStore {
             m.waveform = o.optString("wave", null);
             String caption = o.optString("caption", "");
             m.text = caption;
+            m.original = o.optBoolean("orig", false);
+            // Album (multiple images) support.
+            if (o.has("items")) {
+                org.json.JSONArray items = o.optJSONArray("items");
+                if (items != null && items.length() > 0) {
+                    java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+                    java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject it = items.optJSONObject(i);
+                        if (it == null) continue;
+                        String u = it.optString("url", null);
+                        String k = it.optString("key", null);
+                        if (u != null && !u.isEmpty()) urls.add(u);
+                        if (k != null && !k.isEmpty()) keys.add(k);
+                    }
+                    if (!urls.isEmpty()) {
+                        m.albumMediaUrls = urls;
+                        m.albumMediaKeys = keys;
+                        if (m.mediaUrl == null) m.mediaUrl = urls.get(0);
+                        if (m.mediaKey == null && !keys.isEmpty()) m.mediaKey = keys.get(0);
+                    }
+                }
+            }
             // legacy field for image rendering in existing UI
             if (KIND_IMAGE.equals(m.mediaKind) && m.mediaLocalPath != null) m.imageUri = Uri.fromFile(new File(m.mediaLocalPath)).toString();
         } catch (Throwable ignored) {}
     }
 
+    public static boolean isSticker(com.haligali.messenger.model.Msg m) {
+        return m != null && KIND_IMAGE.equals(m.mediaKind)
+                && m.fileName != null && m.fileName.startsWith("hgstk_");
+    }
+
     public static String displayLabel(com.haligali.messenger.model.Msg m) {
         if (m == null || m.mediaKind == null) return m == null ? "" : m.text;
+        if (isSticker(m)) return "Стикер";
         switch (m.mediaKind) {
             case KIND_VOICE: return "🎤 Голосовое сообщение";
             case KIND_IMAGE: return "📷 Фото";
