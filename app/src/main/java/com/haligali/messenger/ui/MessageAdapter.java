@@ -278,26 +278,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
 
-        // Article card children are TextViews: the body swallows touches, so
-        // View long-click never fires there. Route long press through a
-        // gesture detector like photos do, keeping double-tap like.
-        final android.view.GestureDetector articleGesture = new android.view.GestureDetector(v.getContext(),
-                new android.view.GestureDetector.SimpleOnGestureListener() {
-                    @Override public void onLongPress(android.view.MotionEvent e) {
-                        Msg msg = h.currentMsg;
-                        if (msg == null || actionListener == null) return;
-                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard != null ? h.articleCard : h.bubble);
-                        if (selectionMode) { toggleSelection(msg); return; }
-                        pulseId = msg.id;
-                        int ap = h.getBindingAdapterPosition();
-                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
-                        else actionListener.onMessageAction(msg, h.articleCard != null ? h.articleCard : h.bubble);
-                    }
-                });
+        // Article long-press is timed manually in trackArticlePress()
+        // (menu only after a deliberate ~450ms hold). The framework
+        // long-press timeout raced quick taps into opening the menu:
+        // GestureDetector and View long-click both use the device hold
+        // delay, which can be far shorter than a normal tap.
         android.view.View.OnTouchListener articleTouch = (view, event) -> {
             likeGesture.onTouchEvent(event);
-            articleGesture.onTouchEvent(event);
+            trackArticlePress(h, event);
             return false;
         };
         // Article cover photo: like a regular photo it owns every tap —
@@ -320,21 +308,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         }
                         return true;
                     }
-                    @Override public void onLongPress(android.view.MotionEvent e) {
-                        if (suppressSpuriousLongPress()) return;
-                        Msg msg = h.currentMsg;
-                        if (msg == null || actionListener == null) return;
-                        com.haligali.messenger.util.UiHaptics.longPress(h.articleCard != null ? h.articleCard : h.bubble);
-                        if (selectionMode) { toggleSelection(msg); return; }
-                        pulseId = msg.id;
-                        int ap = h.getBindingAdapterPosition();
-                        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
-                        else actionListener.onMessageAction(msg, h.articleCard != null ? h.articleCard : h.bubble);
-                    }
+                    // Long-press menu: manual timer in trackArticlePress().
                 });
         android.view.View.OnTouchListener articlePhotoTouch = (view, event) -> {
             articlePhotoGesture.onTouchEvent(event);
+            trackArticlePress(h, event);
             return true;
         };
         h.likeTouchListener = likeTouch;
@@ -716,6 +694,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setPadding(out ? 0 : dp(h, 8), 0, out ? dp(h, 8) : 0, 0);
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
         if (h.authorRow != null) h.authorRow.setVisibility(View.GONE);
+        cancelArticlePress(h);
         bindAuthorHeader(h, m);
 
         // Article: a full-width card instead of a narrow bubble. Rendered in
@@ -932,17 +911,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.replyBlock != null) h.replyBlock.setOnLongClickListener(actions);
             if (h.voiceRow != null) h.voiceRow.setOnLongClickListener(actions);
             if (h.fileRow != null) h.fileRow.setOnLongClickListener(actions);
-            if (h.articleCard != null) h.articleCard.setOnLongClickListener(actions);
+            // Article surfaces (card, its comment row, its reactions) get no
+            // View long-click: their menu comes from the timed manual press
+            // in trackArticlePress(), so quick taps can never trigger it.
+            if (h.articleCard != null) h.articleCard.setOnLongClickListener(null);
             if (h.commentActionRow != null) h.commentActionRow.setOnLongClickListener(actions);
-            if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(actions);
+            if (h.articleCommentActionRow != null) h.articleCommentActionRow.setOnLongClickListener(null);
             if (h.metaRow != null) h.metaRow.setOnLongClickListener(actions);
             if (h.linkPreview != null) h.linkPreview.setOnLongClickListener(actions);
             if (h.albumContainer != null) h.albumContainer.setOnLongClickListener(actions);
             if (h.pollContainer != null) h.pollContainer.setOnLongClickListener(actions);
             if (h.buttonsContainer != null) h.buttonsContainer.setOnLongClickListener(actions);
             if (h.reactionsRow != null) h.reactionsRow.setOnLongClickListener(actions);
-            if (h.articleReactionsRow != null) h.articleReactionsRow.setOnLongClickListener(actions);
+            if (h.articleReactionsRow != null) h.articleReactionsRow.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(v -> {
+                if (com.haligali.messenger.util.Article.isArticle(m.text)) return false;
+                if (suppressSpuriousLongPress()) return true;
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
                     startSelection(m);
@@ -1057,6 +1041,74 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.articleLock.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         }
         attachMessageGestures(h.itemView, h, false);
+    }
+
+    /**
+     * Manual article long-press: the menu opens only after a deliberate
+     * ~450ms hold without moving. Quick taps (including double-tap like
+     * attempts) cancel the timer on UP, so they can never open the menu —
+     * unlike the framework detectors/View long-click, whose delay is the
+     * device "touch & hold" setting and can be shorter than a tap.
+     */
+    private void trackArticlePress(H h, android.view.MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case android.view.MotionEvent.ACTION_DOWN: {
+                cancelArticlePress(h);
+                h.articlePressActive = true;
+                h.articlePressX = e.getX();
+                h.articlePressY = e.getY();
+                final long token = ++h.articlePressToken;
+                Runnable r = () -> {
+                    if (h.articlePressActive && h.articlePressToken == token) {
+                        h.articlePressActive = false;
+                        showArticleMenu(h);
+                    }
+                };
+                h.articlePressRunnable = r;
+                h.itemView.postDelayed(r, 450);
+                break;
+            }
+            case android.view.MotionEvent.ACTION_MOVE: {
+                if (h.articlePressActive) {
+                    float dx = e.getX() - h.articlePressX;
+                    float dy = e.getY() - h.articlePressY;
+                    int slop = android.view.ViewConfiguration.get(h.itemView.getContext())
+                            .getScaledTouchSlop();
+                    if (dx * dx + dy * dy > (float) slop * slop) cancelArticlePress(h);
+                }
+                break;
+            }
+            case android.view.MotionEvent.ACTION_UP:
+            case android.view.MotionEvent.ACTION_CANCEL:
+                cancelArticlePress(h);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void cancelArticlePress(H h) {
+        h.articlePressActive = false;
+        h.articlePressToken++;
+        if (h.articlePressRunnable != null) {
+            h.itemView.removeCallbacks(h.articlePressRunnable);
+            h.articlePressRunnable = null;
+        }
+    }
+
+    private void showArticleMenu(H h) {
+        if (suppressSpuriousLongPress()) return;
+        Msg msg = h.currentMsg;
+        if (msg == null || actionListener == null) return;
+        View anchor = (h.articleCard != null && h.articleCard.getVisibility() == View.VISIBLE)
+                ? h.articleCard : h.bubble;
+        com.haligali.messenger.util.UiHaptics.longPress(anchor);
+        if (selectionMode) { toggleSelection(msg); return; }
+        pulseId = msg.id;
+        int ap = h.getBindingAdapterPosition();
+        if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+        else actionListener.onMessageAction(msg, anchor);
     }
 
     /**
@@ -1980,14 +2032,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // padding, which other bind paths reset): quote, player and meta
             // all share the same left/right/top/bottom inset from the plate.
             h.bubble.setPadding(0, 0, 0, 0);
-            // Size the bubble to the player (not the fixed bubbleMax width):
-            // short voices get a compact bubble centered on the player instead
-            // of a capsule stretched flush to the plate's right edge.
-            ViewGroup.LayoutParams blp = h.bubble.getLayoutParams();
-            if (blp != null) {
-                blp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-                h.bubble.setLayoutParams(blp);
-            }
+            // Bubble keeps its normal size (the same bubbleMax width a plain
+            // voice capsule gets in bind()); quote, player and meta are
+            // centered inside it with equal insets on both sides instead of
+            // sizing the plate to a fixed-width player.
             if (h.replyBlock != null) {
                 setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 6);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
@@ -1997,18 +2045,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) {
                 setChildMarginsDp(h, h.voiceRow, 12, 0, 12, 0);
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
-                int durSec = (int) Math.max(0, m.durationMs / 1000);
-                vlp.width = dp(h, 210 + Math.min(110, durSec * 3));
+                vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            setChildMarginsDp(h, h.metaRow, 12, 0, 12, 12);
-            if (h.meta != null) h.meta.setPadding(0, dp(h, 2), 0, 0);
+            setChildMarginsDp(h, h.metaRow, 12, 2, 12, 10);
+            if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
             h.bubble.setElevation(0f);
             h.bubble.setPadding(0, 0, 0, 0);
             setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
+            if (h.voiceRow != null) {
+                ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
+                if (vlp != null) {
+                    vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    h.voiceRow.setLayoutParams(vlp);
+                }
+            }
         }
         h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
@@ -2519,6 +2573,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         android.view.View.OnTouchListener articleTouchListener;
         android.view.View.OnTouchListener photoTouchListener;
         android.view.View.OnTouchListener articlePhotoTouchListener;
+        Runnable articlePressRunnable;
+        long articlePressToken;
+        boolean articlePressActive;
+        float articlePressX;
+        float articlePressY;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
@@ -2589,29 +2648,88 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
 
-    /** Author header (photo + name) inside a comment bubble for other people's comments. */
+    /**
+     * Author header inside a comment bubble: just the sender's clickable
+     * name (no photo — the bubble width is too tight for it). Shown for
+     * other people's comments and for your own; a tap opens the profile
+     * (BotProfile for bots), a long press behaves like anywhere else.
+     */
     private void bindAuthorHeader(H h, Msg m) {
-        if (h.authorRow == null || !commentsMode || m == null || m.outgoing) return;
-        String authorJid = authorJidOf(m);
-        if (authorJid == null) return;
+        if (h.authorRow == null || !commentsMode || m == null) return;
         Context ctx = h.itemView.getContext();
+        String authorJid = authorJidOf(m);
+        if ((authorJid == null || authorJid.isEmpty()) && m.outgoing) {
+            // Locally sent comments carry no author; fall back to our own JID.
+            try { authorJid = com.haligali.messenger.XmppManager.get(ctx).ownBareJid(); }
+            catch (Throwable ignored) {}
+        }
+        if (authorJid == null || authorJid.isEmpty()) return;
         String at = com.haligali.messenger.util.Usernames.atName(authorJid);
         String name = at.isEmpty() ? com.haligali.messenger.XmppManager.displayName(authorJid) : at;
-        if (h.authorName != null) h.authorName.setText(name);
-        android.graphics.Bitmap bmp = com.haligali.messenger.util.AvatarStore.load(ctx, authorJid);
-        if (bmp != null && h.authorPhoto != null) {
-            h.authorPhoto.setImageBitmap(bmp);
-            h.authorPhoto.setVisibility(View.VISIBLE);
-            if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
-        } else {
-            if (h.authorPhoto != null) h.authorPhoto.setVisibility(View.GONE);
-            if (h.authorAvatar != null) {
-                h.authorAvatar.setVisibility(View.VISIBLE);
-                String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.getDefault());
-                h.authorAvatar.setText(authorJid.toLowerCase(Locale.ROOT).startsWith("botfather@") ? "🤖" : letter);
+        if (h.authorName != null) {
+            h.authorName.setText(name);
+            h.authorName.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.white : R.color.hg_primary_text));
+            if (h.authorName.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp =
+                        (ViewGroup.MarginLayoutParams) h.authorName.getLayoutParams();
+                mlp.setMarginStart(0);
+                h.authorName.setLayoutParams(mlp);
             }
         }
+        // Name only: hide the whole avatar block (photo/letter) with its frame.
+        if (h.authorAvatar != null && h.authorAvatar.getParent() instanceof View) {
+            ((View) h.authorAvatar.getParent()).setVisibility(View.GONE);
+        }
+        if (h.authorPhoto != null) h.authorPhoto.setVisibility(View.GONE);
+        if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
+        h.authorRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 4));
+        try {
+            android.util.TypedValue tv = new android.util.TypedValue();
+            if (ctx.getTheme().resolveAttribute(
+                    android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+                android.graphics.drawable.Drawable fg = ctx.getDrawable(tv.resourceId);
+                if (fg != null) h.authorRow.setForeground(fg);
+            }
+        } catch (Throwable ignored) {}
+        final String profileJid = authorJid;
+        final String profileTitle = name;
+        h.authorRow.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+            openAuthorProfile(ctx, profileJid, profileTitle);
+        });
+        h.authorRow.setOnLongClickListener(v -> {
+            if (suppressSpuriousLongPress()) return true;
+            com.haligali.messenger.util.UiHaptics.longPress(v);
+            if (selectionMode) { toggleSelection(m); return true; }
+            if (actionListener == null) return true;
+            pulseId = m.id;
+            int ap = h.getBindingAdapterPosition();
+            if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+            if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+            else actionListener.onMessageAction(m, v);
+            return true;
+        });
         h.authorRow.setVisibility(View.VISIBLE);
+    }
+
+    private void openAuthorProfile(Context ctx, String jid, String title) {
+        if (ctx == null || jid == null || jid.isEmpty()) return;
+        try {
+            Intent i;
+            if (com.haligali.messenger.util.Usernames.isBot(jid)) {
+                i = new Intent(ctx, BotProfileActivity.class);
+                i.putExtra(BotProfileActivity.EXTRA_JID, jid);
+            } else {
+                i = new Intent(ctx, ProfileActivity.class);
+                i.putExtra(ProfileActivity.EXTRA_JID, jid);
+                i.putExtra(ProfileActivity.EXTRA_TITLE, title);
+            }
+            if (!(ctx instanceof android.app.Activity)) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            ctx.startActivity(i);
+        } catch (Throwable ignored) {}
     }
 
     private static String authorJidOf(Msg m) {
