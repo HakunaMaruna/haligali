@@ -146,6 +146,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private Uri pendingCameraUri;
     private File pendingCameraFile;
     private static final int REQ_CAMERA_LEGACY = 4711;
+    private static final int REQ_CAMERA_PERM = 4712;
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_IMAGE); });
     private final ActivityResultLauncher<String> pickVideo =
@@ -708,6 +709,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void launchCamera() {
+            // Honor/Huawei camera blocks ACTION_IMAGE_CAPTURE for apps whose
+            // CAMERA runtime permission is not granted ("with revoked
+            // permission android.permission.CAMERA"), even though the system
+            // camera app does the actual capture. Request it first (system
+            // dialog), then retry automatically from the permission callback.
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                androidx.core.app.ActivityCompat.requestPermissions(
+                        this, new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_PERM);
+                return;
+            }
             // Primary: result-contract capture into a FileProvider file.
             try {
                 pendingCameraFile = newCameraCacheFile();
@@ -746,6 +757,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 startActivityForResult(intent, REQ_CAMERA_LEGACY);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("CAMERA", "legacy thumbnail capture failed: " + t);
+                Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+            if (requestCode != REQ_CAMERA_PERM) return;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                launchCamera();
+            } else {
+                com.haligali.messenger.util.DiagLog.w("CAMERA", "permission denied by user");
                 Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
             }
         }
